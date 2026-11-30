@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext } from "react";
+import type { DailyHabitState } from "@/lib/local-backup";
 import type {
   ClipItem,
   TicketSummary,
@@ -31,6 +32,10 @@ export interface AppShellContextValue {
   ticketSummary: TicketSummary;
   unreadKudosCount: number;
   setUnreadKudosCount: React.Dispatch<React.SetStateAction<number>>;
+  habitState: DailyHabitState;
+  refreshHabitState: () => void;
+  performCheckIn: () => void;
+  openGachaModal: () => void;
   openSubmitSheet: (preferredMission?: 1 | 2 | 3) => void;
   showToast: (
     message: string,

@@ -3,7 +3,6 @@
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { toast } from "@yusufceng1z/ding-react";
 import { M3eCard } from "@m3e/react/card";
-import { M3eAvatar } from "@m3e/react/avatar";
 import { M3eFormField, type M3eFormFieldElement } from "@m3e/react/form-field";
 import { M3eButton } from "@m3e/react/button";
 import { M3eHeading } from "@m3e/react/heading";
@@ -12,6 +11,7 @@ import { M3eDivider } from "@m3e/react/divider";
 import {
   Crown,
   ExternalLink,
+  Flame,
   GraduationCap,
   Lightbulb,
   Lock,
@@ -24,7 +24,6 @@ import { signOutAction, updateProfileAction } from "@/app/actions";
 import {
   getClipVideoLinks,
   getClipWave,
-  getInitials,
   getWaveMeta,
   platformLabel,
   type WeekCountdown,
@@ -43,6 +42,7 @@ import {
 import { UniversityCombobox } from "@/components/shared/UniversityCombobox";
 import { SocialLinksEditor } from "@/components/shared/SocialLinksEditor";
 import { SquadReferralButton } from "@/components/shared/SquadReferralButton";
+import { UserAvatar } from "@/components/shared/UserAvatar";
 import { useAppShell } from "@/components/shell/AppShellContext";
 import { AchievementsShowcase } from "./AchievementsShowcase";
 import { ProfileVideoGallery } from "./ProfileVideoGallery";
@@ -56,6 +56,7 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
     profile,
     setProfile,
     wallet,
+    habitState,
     ticketSummary,
     weeklySupportCount,
     openSubmitSheet,
@@ -226,26 +227,11 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
         <div slot="content" className="flex flex-col gap-5">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="flex items-center gap-4">
-              <M3eAvatar
-                style={
-                  {
-                    "--m3e-avatar-size": "56px",
-                    "--m3e-avatar-color": "#E8F0FE",
-                    "--m3e-avatar-label-color": "#174EA6",
-                  } as React.CSSProperties
-                }
-              >
-                {profile.avatar_url ? (
-                  <img
-                    src={profile.avatar_url}
-                    alt={profile.nickname ?? t.nav.newMember}
-                    referrerPolicy="no-referrer"
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  getInitials(profile.nickname || profile.email)
-                )}
-              </M3eAvatar>
+              <UserAvatar
+                src={profile.avatar_url}
+                name={profile.nickname || profile.email}
+                size="xl"
+              />
 
               <div className="flex flex-col gap-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -255,6 +241,16 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
                   <span className="tabular-nums rounded-md bg-[#E8F0FE] px-2 py-1 text-xs font-medium text-[#174EA6]">
                     {profile.gsa_id || t.profile.notSet}
                   </span>
+                  {habitState.streakCount > 0 ? (
+                    <span className="tabular-nums inline-flex items-center gap-1 rounded-md bg-[#FCE8E6] px-2 py-1 text-xs font-semibold text-[#C5221F]">
+                      <Flame className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+                      <span>
+                        {locale === "th"
+                          ? `${habitState.streakCount} วัน`
+                          : `${habitState.streakCount}d streak`}
+                      </span>
+                    </span>
+                  ) : null}
                 </div>
                 <span className="text-xs text-[#575752]">{profile.email}</span>
               </div>

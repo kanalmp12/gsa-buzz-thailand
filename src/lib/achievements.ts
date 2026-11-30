@@ -51,6 +51,7 @@ export interface AchievementEvalContext {
   retroRescuedCount?: number;
   dethronedKingCount?: number;
   referralCount?: number;
+  gachaBadgeIds?: string[];
 }
 
 export interface EvaluatedAchievement extends AchievementDefinition {
@@ -473,6 +474,40 @@ export const GSA_ACHIEVEMENTS: AchievementDefinition[] = [
     unitEn: "Badges",
     isMetaCount: true,
     evaluate: () => 0,
+  },
+  // 23. GACHA LEGENDARY: Golden Bee
+  {
+    id: "gacha_golden_bee",
+    category: "LEGEND",
+    rarity: "MYTHIC",
+    uniPoints: 40,
+    iconKey: "crown",
+    titleTh: "ผึ้งทองคำ (กาชาพิเศษ)",
+    titleEn: "Golden Bee (Gacha Exclusive)",
+    descTh: "สุ่มได้ตราตำนานผึ้งทองคำจากกาชารังผึ้ง ปักหมุดโชว์ได้ทุกหน้า",
+    descEn: "Pulled the rare Golden Bee flex badge from Honey Gacha.",
+    target: 1,
+    unitTh: "ครั้ง",
+    unitEn: "Pull",
+    evaluate: ({ gachaBadgeIds }) =>
+      gachaBadgeIds?.includes("gacha_golden_bee") ? 1 : 0,
+  },
+  // 24. GACHA LEGENDARY: God of Luck
+  {
+    id: "gacha_luck_god",
+    category: "LEGEND",
+    rarity: "MYTHIC",
+    uniPoints: 40,
+    iconKey: "sparkles",
+    titleTh: "เทพเจ้าแห่งดวง (กาชาพิเศษ)",
+    titleEn: "God of Luck (Gacha Exclusive)",
+    descTh: "สุ่มได้ตราตำนานเทพเจ้าแห่งดวงจากกาชารังผึ้ง ปักหมุดโชว์ได้ทุกหน้า",
+    descEn: "Pulled the rare God of Luck flex badge from Honey Gacha.",
+    target: 1,
+    unitTh: "ครั้ง",
+    unitEn: "Pull",
+    evaluate: ({ gachaBadgeIds }) =>
+      gachaBadgeIds?.includes("gacha_luck_god") ? 1 : 0,
   },
 ];
 

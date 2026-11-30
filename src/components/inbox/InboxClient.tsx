@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "@yusufceng1z/ding-react";
-import { M3eAvatar } from "@m3e/react/avatar";
 import { M3eButton } from "@m3e/react/button";
 import { M3eCard } from "@m3e/react/card";
 import { M3eFilterChip, M3eFilterChipSet } from "@m3e/react/chips";
@@ -26,10 +25,10 @@ import {
 import { awardHoneyAction, flagFakeSupportAction } from "@/app/actions";
 import { useLocale } from "@/components/i18n/LocaleContext";
 import { PlatformIcon } from "@/components/icons/PlatformIcons";
+import { UserAvatar } from "@/components/shared/UserAvatar";
 import { useAppShell } from "@/components/shell/AppShellContext";
 import {
   formatRelativeBangkok,
-  getInitials,
   isSameUniversity,
   platformLabel,
 } from "@/lib/buzz";
@@ -59,6 +58,7 @@ export function InboxClient({ kudosItems, currentWeekId }: InboxClientProps) {
     myClips,
     setMyClips,
     setUnreadKudosCount,
+    refreshHabitState,
     openSubmitSheet,
     ticketSummary,
     showToast,
@@ -289,8 +289,9 @@ export function InboxClient({ kudosItems, currentWeekId }: InboxClientProps) {
       });
     }
 
-    // Auto-mark as read once rewarded
+    // Auto-mark as read once rewarded and refresh Daily Quests
     handleMarkOneRead(item.support_id);
+    refreshHabitState();
 
     // Update local inbox rows & clip remaining budgets optimistically
     setItems((prev) =>
@@ -434,17 +435,12 @@ export function InboxClient({ kudosItems, currentWeekId }: InboxClientProps) {
       >
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
-            <M3eAvatar
-              style={
-                {
-                  "--m3e-avatar-color": "#FEF7E0",
-                  "--m3e-avatar-label-color": "#291F00",
-                  "--m3e-avatar-size": "42px",
-                } as React.CSSProperties
-              }
-            >
-              {getInitials(item.supporter_name)}
-            </M3eAvatar>
+            <UserAvatar
+              src={item.supporter_avatar_url}
+              name={item.supporter_name}
+              size="lg"
+              highlight="gold"
+            />
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
                 <p className="thai-safe truncate text-base font-semibold text-[#1A1A18]">

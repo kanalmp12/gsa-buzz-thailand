@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "@yusufceng1z/ding-react";
-import { M3eAvatar } from "@m3e/react/avatar";
 import { M3eButton } from "@m3e/react/button";
 import { M3eCard } from "@m3e/react/card";
 import { M3eHeading } from "@m3e/react/heading";
@@ -40,8 +39,10 @@ import {
   fetchBuzzQueueAction,
   fetchWaveFeedAction,
 } from "@/app/actions";
+import { DailyQuestsBar } from "@/components/habits/DailyQuestsBar";
 import { useLocale } from "@/components/i18n/LocaleContext";
 import { HoneyIcon, PlatformIcon } from "@/components/icons/PlatformIcons";
+import { UserAvatar } from "@/components/shared/UserAvatar";
 import { useAppShell } from "@/components/shell/AppShellContext";
 import {
   MAX_DAILY_SKIPS,
@@ -51,14 +52,15 @@ import {
   formatRelativeBangkok,
   getClipVideoLinks,
   getClipWave,
-  getInitials,
   getWaveMeta,
   isBountyClip,
   isRetroClip,
   platformLabel,
 } from "@/lib/buzz";
 import {
+  activateFreeGachaVipPin,
   activateLocalVipPin,
+  consumeGachaBoostOnBuzz,
   decrementLocalVipPin,
   getDailySkippedIds,
   getLocalSupportedClipIds,
@@ -120,6 +122,8 @@ export function BuzzHubClient({
     profile,
     wallet,
     setWallet,
+    habitState,
+    refreshHabitState,
     ticketSummary,
     setWeeklySupportCount,
     myClips,
@@ -300,7 +304,9 @@ export function BuzzHubClient({
     skippedIdsRef.current.delete(confirmedClip.clip_id);
 
     const isBounty = isBountyClip(confirmedClip);
-    const awardedPts = result.buzz_more_awarded || (isBounty ? 20 : 10);
+    const baseAwardedPts = result.buzz_more_awarded || (isBounty ? 20 : 10);
+    const gachaBoost = consumeGachaBoostOnBuzz(profile.uid);
+    const awardedPts = gachaBoost.boosted ? baseAwardedPts * 2 : baseAwardedPts;
 
     saveLocalBuzz(
       profile.uid,
@@ -400,11 +406,16 @@ export function BuzzHubClient({
       ),
     );
 
+    const boostSuffix = gachaBoost.boosted
+      ? isTh
+        ? ` · กาชาบูสต์ x2 (เหลือ ${gachaBoost.remaining})`
+        : ` · Gacha 2x (${gachaBoost.remaining} left)`
+      : "";
     const buzzMoreBadge = isBounty
-      ? `+${awardedPts} pts (2x Bounty)`
+      ? `+${awardedPts} pts (2x Bounty)${boostSuffix}`
       : result.is_retro_bonus
-        ? `+${awardedPts} pts (1.5x Retro)`
-        : `+${awardedPts} pts`;
+        ? `+${awardedPts} pts (1.5x Retro)${boostSuffix}`
+        : `+${awardedPts} pts${boostSuffix}`;
 
     if (result.unlocked_tickets > prevUnlocked) {
       const unlockedMission = Math.min(
@@ -432,7 +443,21 @@ export function BuzzHubClient({
       );
     }
 
+    refreshHabitState();
     refreshAppData();
+  };
+
+  const handleUseFreeGachaVipPin = (clip: ClipItem) => {
+    const activated = activateFreeGachaVipPin(profile.uid, clip);
+    if (!activated) return;
+    setVipPin(activated);
+    refreshHabitState();
+    showToast(
+      isTh
+        ? "ใช้บัตรปักหมุด VIP ฟรีสำเร็จ · ปักหมุดบนสุดจนครบ 5 Buzz จริง"
+        : "Free VIP Pin active · Pinned on top for 5 verified Buzzes",
+      "success",
+    );
   };
 
   const handleActivateSpotlight = async (clip: ClipItem) => {
@@ -733,6 +758,9 @@ export function BuzzHubClient({
         </button>
       </div>
 
+      {/* Row 1B: Collapsible Daily Micro-Quests & Live Gacha Ticker */}
+      <DailyQuestsBar />
+
       {/* Expandable Full Ticket & Hive Stats Drawer */}
       {showStatsDrawer ? (
         <section
@@ -757,9 +785,17 @@ export function BuzzHubClient({
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
-              <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#FBBC04] text-[#451A03]">
-                <Crown className="h-5 w-5 stroke-[2.2]" aria-hidden="true" />
-              </span>
+              <div className="relative shrink-0">
+                <UserAvatar
+                  src={dailyKing.avatar_url}
+                  name={dailyKing.nickname}
+                  size="lg"
+                  highlight="gold"
+                />
+                <span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-[#FBBC04] text-[#451A03] ring-2 ring-[#0F172A]">
+                  <Crown className="h-3 w-3 stroke-[2.2]" aria-hidden="true" />
+                </span>
+              </div>
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-[#FBBC04]">
@@ -1318,21 +1354,37 @@ export function BuzzHubClient({
                             </button>
                           </div>
                         ) : (
-                          <button
-                            type="button"
-                            disabled={!canAffordSpotlight || hasActiveSpotlight}
-                            onClick={() => setConfirmSpotlightClipId(clip.clip_id)}
-                            className="thai-safe inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-[#FBBC04] px-2.5 py-1 text-xs font-semibold text-[#291F00] transition-colors hover:bg-[#F2B400] disabled:cursor-not-allowed disabled:bg-[#E6E6E1] disabled:text-[#7A7A74]"
-                          >
-                            <Sparkles className="h-3.5 w-3.5 stroke-[1.75]" aria-hidden="true" />
-                            <span>
-                              {canAffordSpotlight
-                                ? isTh
-                                  ? "ปักหมุด VIP การันตี 10 Buzz (5 Honey)"
-                                  : "VIP 10-Buzz Pin (5 Honey)"
-                                : t.hub.spotlightNeedHoney}
-                            </span>
-                          </button>
+                          <div className="flex flex-wrap items-center gap-2">
+                            {habitState.gachaVipFreeTickets > 0 && !hasActiveSpotlight ? (
+                              <button
+                                type="button"
+                                onClick={() => handleUseFreeGachaVipPin(clip)}
+                                className="thai-safe inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-[#0F172A] px-2.5 py-1 text-xs font-semibold text-[#FBBC04] transition-colors hover:bg-[#1E293B]"
+                              >
+                                <Ticket className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+                                <span>
+                                  {isTh
+                                    ? `ใช้บัตร VIP ฟรี (5 Buzz) ×${habitState.gachaVipFreeTickets}`
+                                    : `Use Free 5-Buzz VIP Pin ×${habitState.gachaVipFreeTickets}`}
+                                </span>
+                              </button>
+                            ) : null}
+                            <button
+                              type="button"
+                              disabled={!canAffordSpotlight || hasActiveSpotlight}
+                              onClick={() => setConfirmSpotlightClipId(clip.clip_id)}
+                              className="thai-safe inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-[#FBBC04] px-2.5 py-1 text-xs font-semibold text-[#291F00] transition-colors hover:bg-[#F2B400] disabled:cursor-not-allowed disabled:bg-[#E6E6E1] disabled:text-[#7A7A74]"
+                            >
+                              <Sparkles className="h-3.5 w-3.5 stroke-[1.75]" aria-hidden="true" />
+                              <span>
+                                {canAffordSpotlight
+                                  ? isTh
+                                    ? "ปักหมุด VIP การันตี 10 Buzz (5 Honey)"
+                                    : "VIP 10-Buzz Pin (5 Honey)"
+                                  : t.hub.spotlightNeedHoney}
+                              </span>
+                            </button>
+                          </div>
                         )}
                       </div>
 
@@ -1527,18 +1579,12 @@ export function BuzzHubClient({
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex min-w-0 items-center gap-2">
-                        <M3eAvatar
-                          style={
-                            {
-                              "--m3e-avatar-color": "#FEF7E0",
-                              "--m3e-avatar-label-color": "#291F00",
-                              "--m3e-avatar-size": "32px",
-                              "--m3e-avatar-font-size": "12px",
-                            } as React.CSSProperties
-                          }
-                        >
-                          {getInitials(item.supporter_name)}
-                        </M3eAvatar>
+                        <UserAvatar
+                          src={item.supporter_avatar_url}
+                          name={item.supporter_name}
+                          size="sm"
+                          highlight="gold"
+                        />
                         <div className="min-w-0">
                           <p className="thai-safe truncate text-sm font-semibold text-[#1A1A18]">
                             {item.supporter_name}

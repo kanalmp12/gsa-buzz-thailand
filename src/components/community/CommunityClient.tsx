@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "@yusufceng1z/ding-react";
-import { M3eAvatar } from "@m3e/react/avatar";
 import { M3eCard } from "@m3e/react/card";
 import { M3eFilterChip, M3eFilterChipSet } from "@m3e/react/chips";
 import { M3eHeading } from "@m3e/react/heading";
@@ -41,6 +40,7 @@ import {
 } from "@/components/icons/PlatformIcons";
 import { AchievementSvgIcon } from "@/components/profile/AchievementsShowcase";
 import { SquadReferralButton } from "@/components/shared/SquadReferralButton";
+import { UserAvatar } from "@/components/shared/UserAvatar";
 import { useAppShell } from "@/components/shell/AppShellContext";
 import {
   computePublicShowcaseBadges,
@@ -50,7 +50,6 @@ import {
 import {
   MIN_WATCH_DURATION_SEC,
   getBangkokWeekCountdown,
-  getInitials,
 } from "@/lib/buzz";
 import {
   getPinnedBadgeIds,
@@ -114,6 +113,8 @@ export function CommunityClient({
     myClips,
     wallet,
     setWallet,
+    habitState,
+    refreshHabitState,
     setWeeklySupportCount,
     showToast,
     refreshAppData,
@@ -383,6 +384,7 @@ export function CommunityClient({
       weekly_buzz_more: prev.weekly_buzz_more + 5,
       season_buzz_more: prev.season_buzz_more + 5,
     }));
+    refreshHabitState();
     showToast(
       isTh
         ? `ส่งกำลังใจให้ ${member.nickname} สำเร็จ! +5 แต้มเข้ามหาลัยของคุณ`
@@ -579,29 +581,29 @@ export function CommunityClient({
                           </div>
 
                           <div className="flex min-w-0 items-center gap-3">
-                            <M3eAvatar
-                              style={
-                                {
-                                  "--m3e-avatar-color": theme.avatarColor,
-                                  "--m3e-avatar-label-color": theme.avatarInk,
-                                  "--m3e-avatar-size": "44px",
-                                } as React.CSSProperties
-                              }
-                            >
-                              {entry.avatar_url ? (
-                                <img
-                                  src={entry.avatar_url}
-                                  alt={entry.nickname}
-                                  className="h-full w-full object-cover"
-                                />
-                              ) : (
-                                getInitials(entry.nickname)
-                              )}
-                            </M3eAvatar>
+                            <UserAvatar
+                              src={entry.is_self ? (profile.avatar_url || entry.avatar_url) : entry.avatar_url}
+                              name={entry.nickname}
+                              size="lg"
+                              highlight={entry.rank === 1 ? "gold" : entry.is_self ? "blue" : "none"}
+                            />
                             <div className="min-w-0">
-                              <p className="thai-safe truncate text-base font-semibold">
-                                {entry.nickname}
-                              </p>
+                              <div className="flex items-center gap-1.5">
+                                <p className="thai-safe truncate text-base font-semibold">
+                                  {entry.nickname}
+                                </p>
+                                {(() => {
+                                  const streak = entry.is_self
+                                    ? habitState.streakCount
+                                    : (entry.streak_count ?? 0);
+                                  return streak > 0 ? (
+                                    <span className="tabular-nums inline-flex shrink-0 items-center gap-0.5 rounded-md bg-[#FCE8E6] px-1.5 py-0.5 text-[10px] font-semibold text-[#C5221F]">
+                                      <Flame className="h-2.5 w-2.5 stroke-[2.2]" aria-hidden="true" />
+                                      <span>{streak}</span>
+                                    </span>
+                                  ) : null;
+                                })()}
+                              </div>
                               <p className="tabular-nums truncate text-xs opacity-80">
                                 {entry.gsa_id}
                                 {compactUni ? ` · ${compactUni}` : ""}
@@ -673,6 +675,9 @@ export function CommunityClient({
                             weeklyPoints: entry.weekly_buzz_more,
                             weeklyHoney: entry.weekly_honey_earned,
                           });
+                          const rowStreak = entry.is_self
+                            ? habitState.streakCount
+                            : (entry.streak_count ?? 0);
 
                           return (
                             <M3eListItem
@@ -696,29 +701,12 @@ export function CommunityClient({
                                 <span className="tabular-nums w-6 text-center text-sm font-semibold text-[#475569]">
                                   #{entry.rank}
                                 </span>
-                                <M3eAvatar
-                                  style={
-                                    {
-                                      "--m3e-avatar-color": entry.is_self
-                                        ? "#1A73E8"
-                                        : "#F1F5F9",
-                                      "--m3e-avatar-label-color": entry.is_self
-                                        ? "#FFFFFF"
-                                        : "#0F172A",
-                                      "--m3e-avatar-size": "36px",
-                                    } as React.CSSProperties
-                                  }
-                                >
-                                  {entry.avatar_url ? (
-                                    <img
-                                      src={entry.avatar_url}
-                                      alt={entry.nickname}
-                                      className="h-full w-full object-cover"
-                                    />
-                                  ) : (
-                                    getInitials(entry.nickname)
-                                  )}
-                                </M3eAvatar>
+                                <UserAvatar
+                                  src={entry.is_self ? (profile.avatar_url || entry.avatar_url) : entry.avatar_url}
+                                  name={entry.nickname}
+                                  size="md"
+                                  highlight={entry.is_self ? "blue" : "none"}
+                                />
                               </div>
 
                               <span className="thai-safe inline-flex flex-wrap items-center gap-1.5 font-semibold text-[#0F172A]">
@@ -726,6 +714,12 @@ export function CommunityClient({
                                   {entry.nickname}
                                   {entry.is_self ? ` (${t.community.youBadge})` : ""}
                                 </span>
+                                {rowStreak > 0 ? (
+                                  <span className="tabular-nums inline-flex items-center gap-0.5 rounded-md bg-[#FCE8E6] px-1.5 py-0.5 text-[10px] font-semibold text-[#C5221F]">
+                                    <Flame className="h-2.5 w-2.5 stroke-[2.2]" aria-hidden="true" />
+                                    <span>{rowStreak}</span>
+                                  </span>
+                                ) : null}
                                 {badges.slice(0, 2).map((b) => (
                                   <span
                                     key={b.id}
@@ -940,10 +934,33 @@ export function CommunityClient({
                                     Buzz More
                                   </span>
                                   {uni ? (
-                                    <span className="tabular-nums text-[10px] text-[#64748B]">
-                                      {uni.contributor_count}{" "}
-                                      {locale === "th" ? "คน" : "peers"}
-                                    </span>
+                                    <div className="mt-1 flex flex-col items-center gap-1">
+                                      {uni.top_contributor_avatars &&
+                                      uni.top_contributor_avatars.length > 0 ? (
+                                        <div className="flex items-center -space-x-1.5">
+                                          {uni.top_contributor_avatars
+                                            .slice(0, 3)
+                                            .map((c) => (
+                                              <UserAvatar
+                                                key={c.uid}
+                                                src={
+                                                  c.uid === profile.uid
+                                                    ? profile.avatar_url ||
+                                                      c.avatar_url
+                                                    : c.avatar_url
+                                                }
+                                                name={c.nickname}
+                                                size="xs"
+                                                className="ring-2 ring-white"
+                                              />
+                                            ))}
+                                        </div>
+                                      ) : null}
+                                      <span className="tabular-nums text-[10px] text-[#64748B]">
+                                        {uni.contributor_count}{" "}
+                                        {locale === "th" ? "คน" : "peers"}
+                                      </span>
+                                    </div>
                                   ) : null}
                                 </div>
                               </div>
@@ -986,15 +1003,40 @@ export function CommunityClient({
                                 #{uni.rank}
                               </td>
                               <td className="thai-safe px-4 py-3 font-semibold text-[#0F172A]">
-                                {displayName}
-                                {uni.is_my_university ? (
-                                  <span className="ml-2 rounded-md bg-[#FBBC04] px-1.5 py-0.5 text-[11px] font-bold text-[#451A03]">
-                                    {t.community.myUniBadge}
-                                  </span>
-                                ) : null}
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span>{displayName}</span>
+                                  {uni.is_my_university ? (
+                                    <span className="rounded-md bg-[#FBBC04] px-1.5 py-0.5 text-[11px] font-bold text-[#451A03]">
+                                      {t.community.myUniBadge}
+                                    </span>
+                                  ) : null}
+                                </div>
                               </td>
                               <td className="tabular-nums px-4 py-3 text-right text-[#475569]">
-                                {uni.contributor_count}
+                                <div className="inline-flex items-center justify-end gap-2">
+                                  {uni.top_contributor_avatars &&
+                                  uni.top_contributor_avatars.length > 0 ? (
+                                    <span className="hidden items-center -space-x-1.5 sm:inline-flex">
+                                      {uni.top_contributor_avatars
+                                        .slice(0, 3)
+                                        .map((c) => (
+                                          <UserAvatar
+                                            key={c.uid}
+                                            src={
+                                              c.uid === profile.uid
+                                                ? profile.avatar_url ||
+                                                  c.avatar_url
+                                                : c.avatar_url
+                                            }
+                                            name={c.nickname}
+                                            size="xs"
+                                            className="ring-2 ring-white"
+                                          />
+                                        ))}
+                                    </span>
+                                  ) : null}
+                                  <span>{uni.contributor_count}</span>
+                                </div>
                               </td>
                               <td className="tabular-nums px-4 py-3 text-right font-medium text-[#B45309]">
                                 {uni.total_honey}
@@ -1521,29 +1563,16 @@ export function CommunityClient({
                     >
                       <div className="flex flex-col gap-2.5">
                         <div className="flex min-w-0 items-center gap-3">
-                          <M3eAvatar
-                            style={
-                              {
-                                "--m3e-avatar-color": isSelfMember
-                                  ? "#1A73E8"
-                                  : "#E8F0FE",
-                                "--m3e-avatar-label-color": isSelfMember
-                                  ? "#FFFFFF"
-                                  : "#1A73E8",
-                                "--m3e-avatar-size": "44px",
-                              } as React.CSSProperties
+                          <UserAvatar
+                            src={
+                              isSelfMember
+                                ? profile.avatar_url || member.avatar_url
+                                : member.avatar_url
                             }
-                          >
-                            {member.avatar_url ? (
-                              <img
-                                src={member.avatar_url}
-                                alt={member.nickname}
-                                className="h-full w-full object-cover"
-                              />
-                            ) : (
-                              getInitials(member.nickname)
-                            )}
-                          </M3eAvatar>
+                            name={member.nickname}
+                            size="lg"
+                            highlight={isSelfMember ? "blue" : "none"}
+                          />
 
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-1.5">
@@ -1653,27 +1682,16 @@ export function CommunityClient({
               {/* Modal Header */}
               <div className="flex items-start justify-between gap-3 border-b border-[#E2E8F0] bg-white p-5">
                 <div className="flex min-w-0 items-center gap-3.5">
-                  <M3eAvatar
-                    style={
-                      {
-                        "--m3e-avatar-color": modalIsSelf ? "#1A73E8" : "#FEF7E0",
-                        "--m3e-avatar-label-color": modalIsSelf
-                          ? "#FFFFFF"
-                          : "#451A03",
-                        "--m3e-avatar-size": "52px",
-                      } as React.CSSProperties
+                  <UserAvatar
+                    src={
+                      modalIsSelf
+                        ? profile.avatar_url || modalMember.avatar_url
+                        : modalMember.avatar_url
                     }
-                  >
-                    {modalMember.avatar_url ? (
-                      <img
-                        src={modalMember.avatar_url}
-                        alt={modalMember.nickname}
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      getInitials(modalMember.nickname)
-                    )}
-                  </M3eAvatar>
+                    name={modalMember.nickname}
+                    size="xl"
+                    highlight={modalIsSelf ? "blue" : "gold"}
+                  />
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <h2 className="thai-safe truncate text-lg font-bold text-[#0F172A]">
@@ -1804,7 +1822,14 @@ export function CommunityClient({
                       {modalClips.map((clip) => (
                         <ClipQueueCard
                           key={`modal-${clip.clip_id}`}
-                          clip={clip}
+                          clip={{
+                            ...clip,
+                            creator_avatar_url:
+                              clip.creator_avatar_url ||
+                              (modalIsSelf
+                                ? profile.avatar_url || modalMember.avatar_url
+                                : modalMember.avatar_url),
+                          }}
                           source="DIRECTORY"
                           currentCampaignWeek={campaignWeek}
                           myUniversity={profile.university}

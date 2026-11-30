@@ -43,6 +43,7 @@ export interface UnifiedScoringSnapshot {
   userSupportCountByUid: Record<string, number>;
   userDailyCountByUid: Record<string, number>;
   userHoneyByUid: Record<string, number>;
+  userAvatarByUid: Record<string, string | null>;
   totalSupportsAllTime: number;
 }
 
@@ -297,12 +298,14 @@ export async function computeUnifiedScoringSnapshot(
   const userSupportCountByUid: Record<string, number> = {};
   const userDailyCountByUid: Record<string, number> = {};
   const userHoneyByUid: Record<string, number> = {};
+  const userAvatarByUid: Record<string, string | null> = {};
 
   for (const u of usersMap.values()) {
     userPointsByUid[u.uid] = u.totalPoints;
     userSupportCountByUid[u.uid] = u.supportCount;
     userDailyCountByUid[u.uid] = u.dailySupportCount;
     userHoneyByUid[u.uid] = u.honeyEarned;
+    userAvatarByUid[u.uid] = u.avatar_url;
   }
 
   // Build Top Bosses (individual leaderboard)
@@ -330,7 +333,7 @@ export async function computeUnifiedScoringSnapshot(
     is_self: Boolean(currentUserId && u.uid === currentUserId),
   }));
 
-  // Build Unified University Rankings (aggregating ALL real actions)
+  // Build Unified University Rankings (aggregating ALL real actions + top contributor avatars)
   const uniMap = new Map<
     string,
     {
@@ -339,6 +342,12 @@ export async function computeUnifiedScoringSnapshot(
       totalHoney: number;
       contributors: number;
       members: number;
+      contributorList: Array<{
+        uid: string;
+        nickname: string;
+        avatar_url: string | null;
+        points: number;
+      }>;
     }
   >();
 
@@ -352,12 +361,19 @@ export async function computeUnifiedScoringSnapshot(
       totalHoney: 0,
       contributors: 0,
       members: 0,
+      contributorList: [],
     };
     prev.totalPoints += u.totalPoints;
     prev.totalHoney += u.honeyEarned;
     prev.members += 1;
     if (u.totalPoints > 0 || u.clipCount > 0 || u.supportCount > 0) {
       prev.contributors += 1;
+      prev.contributorList.push({
+        uid: u.uid,
+        nickname: u.nickname,
+        avatar_url: u.avatar_url,
+        points: u.totalPoints,
+      });
     }
     uniMap.set(key, prev);
   }
@@ -377,6 +393,14 @@ export async function computeUnifiedScoringSnapshot(
     weekly_buzz_more: u.totalPoints,
     total_honey: u.totalHoney,
     contributor_count: Math.max(1, u.contributors),
+    top_contributor_avatars: [...u.contributorList]
+      .sort((a, b) => b.points - a.points)
+      .slice(0, 4)
+      .map((c) => ({
+        uid: c.uid,
+        nickname: c.nickname,
+        avatar_url: c.avatar_url,
+      })),
     is_my_university: Boolean(
       myUniversity &&
         u.university.trim().toLowerCase() === myUniversity.trim().toLowerCase(),
@@ -418,6 +442,7 @@ export async function computeUnifiedScoringSnapshot(
     kingCandidates[0] ??
     null;
 
+  const kingClip = kingUser ? (latestClipByUid.get(kingUser.uid) ?? null) : null;
   const dailyKing: DailyKingInfo | null = kingUser
     ? {
         uid: kingUser.uid,
@@ -427,7 +452,9 @@ export async function computeUnifiedScoringSnapshot(
         avatar_url: kingUser.avatar_url,
         daily_count: kingUser.dailySupportCount,
         all_time_count: kingUser.supportCount,
-        latest_clip: latestClipByUid.get(kingUser.uid) ?? null,
+        latest_clip: kingClip
+          ? { ...kingClip, creator_avatar_url: kingUser.avatar_url }
+          : null,
       }
     : null;
 
@@ -444,6 +471,7 @@ export async function computeUnifiedScoringSnapshot(
     userSupportCountByUid,
     userDailyCountByUid,
     userHoneyByUid,
+    userAvatarByUid,
     totalSupportsAllTime: supportsRows.length,
   };
 }

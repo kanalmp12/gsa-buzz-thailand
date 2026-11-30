@@ -131,7 +131,14 @@ export default async function HubPage() {
 
     const allClips = (
       (allClipsRes.error ? [] : allClipsRes.data) ?? []
-    ).map((r) => normalizeClip(r as Record<string, unknown>));
+    ).map((r) => {
+      const normalized = normalizeClip(r as Record<string, unknown>);
+      return {
+        ...normalized,
+        creator_avatar_url:
+          snapshot.userAvatarByUid[normalized.creator_uid] ?? null,
+      };
+    });
 
     initialDailyKing = snapshot.dailyKing;
     initialTopUniversityName = snapshot.topUniversityName;
@@ -151,7 +158,14 @@ export default async function HubPage() {
     // Spotlight / VIP Pin (safe null if RPC not yet migrated)
     if (!spotlightRes.error && Array.isArray(spotlightRes.data)) {
       const spotlightList = spotlightRes.data as SpotlightClipItem[];
-      initialSpotlight = spotlightList[0] ?? null;
+      const spot = spotlightList[0] ?? null;
+      initialSpotlight = spot
+        ? {
+            ...spot,
+            creator_avatar_url:
+              snapshot.userAvatarByUid[spot.creator_uid] ?? null,
+          }
+        : null;
     }
 
     // Build wave feed with accurate `is_supported_by_me` and `is_own_clip`
@@ -246,6 +260,8 @@ export default async function HubPage() {
         supporter_name: row.supporter_name,
         supporter_gsa_id: row.supporter_gsa_id,
         supporter_university: row.supporter_university ?? null,
+        supporter_avatar_url:
+          snapshot.userAvatarByUid[row.supporter_uid] ?? null,
         creator_uid: row.creator_uid,
         week_id: row.week_id,
         kudos_message: row.kudos_message,

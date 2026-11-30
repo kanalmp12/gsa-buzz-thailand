@@ -78,6 +78,7 @@ export interface ClipItem {
   creator_name: string;
   creator_gsa_id: string;
   creator_university: string;
+  creator_avatar_url?: string | null;
   week_id: string;
   mission_week?: number;
   submitted_week?: number;
@@ -118,6 +119,7 @@ export interface SupportKudosItem {
   supporter_name: string;
   supporter_gsa_id: string;
   supporter_university?: string | null;
+  supporter_avatar_url?: string | null;
   creator_uid: string;
   week_id: string;
   kudos_message: string;
@@ -152,7 +154,14 @@ export interface LeaderboardEntry {
   weekly_honey_earned: number;
   weekly_buzz_more: number;
   weekly_support_count: number;
+  streak_count?: number;
   is_self: boolean;
+}
+
+export interface UniversityContributorAvatar {
+  uid: string;
+  nickname: string;
+  avatar_url: string | null;
 }
 
 export interface UniversityRankingEntry {
@@ -161,6 +170,7 @@ export interface UniversityRankingEntry {
   weekly_buzz_more: number;
   total_honey: number;
   contributor_count: number;
+  top_contributor_avatars?: UniversityContributorAvatar[];
   is_my_university: boolean;
 }
 

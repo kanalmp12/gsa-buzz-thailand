@@ -89,8 +89,15 @@ export function AchievementSvgIcon({
 export function AchievementsShowcase() {
   const { locale } = useLocale();
   const isTh = locale === "th";
-  const { profile, wallet, setWallet, myClips, weeklySupportCount, showToast } =
-    useAppShell();
+  const {
+    profile,
+    wallet,
+    setWallet,
+    habitState,
+    myClips,
+    weeklySupportCount,
+    showToast,
+  } = useAppShell();
 
   const [expanded, setExpanded] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState<
@@ -102,6 +109,7 @@ export function AchievementsShowcase() {
     retroRescuedCount: 0,
     dethronedKingCount: 0,
     referralCount: 0,
+    gachaBadgeIds: [] as string[],
   });
 
   useEffect(() => {
@@ -112,8 +120,14 @@ export function AchievementsShowcase() {
       retroRescuedCount: backup.retroRescuedCount,
       dethronedKingCount: backup.dethronedKingCount,
       referralCount: backup.referralCount,
+      gachaBadgeIds: backup.gachaUnlockedBadgeIds,
     });
-  }, [profile.uid, wallet.daily_buzz_count, wallet.weekly_buzz_more]);
+  }, [
+    profile.uid,
+    wallet.daily_buzz_count,
+    wallet.weekly_buzz_more,
+    habitState.gachaUnlockedBadgeIds.length,
+  ]);
 
   const evaluated = useMemo<EvaluatedAchievement[]>(
     () =>
@@ -126,6 +140,7 @@ export function AchievementsShowcase() {
         retroRescuedCount: localMetrics.retroRescuedCount,
         dethronedKingCount: localMetrics.dethronedKingCount,
         referralCount: localMetrics.referralCount,
+        gachaBadgeIds: localMetrics.gachaBadgeIds,
       }),
     [profile, wallet, myClips, weeklySupportCount, localMetrics],
   );

@@ -59,6 +59,22 @@ export default async function AuthenticatedAppLayout({
         .select("*")
         .single();
       profile = (insertedRes.data as Record<string, unknown> | null) ?? null;
+    } else if (avatarUrl && profile.avatar_url !== avatarUrl) {
+      // Keep Google profile picture synced in DB for One Tap & OAuth logins
+      const { data: updated } = await supabase
+        .from("users")
+        .update({
+          avatar_url: avatarUrl,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("uid", user.id)
+        .select("*")
+        .maybeSingle();
+      if (updated) {
+        profile = updated as Record<string, unknown>;
+      } else {
+        profile = { ...profile, avatar_url: avatarUrl };
+      }
     }
   } catch {
     profile = null;

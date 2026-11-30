@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { M3eAvatar } from "@m3e/react/avatar";
 import {
   CheckCircle2,
   Clock,
@@ -19,6 +18,7 @@ import {
   Zap,
 } from "lucide-react";
 import { HoneyIcon, PlatformIcon } from "@/components/icons/PlatformIcons";
+import { UserAvatar } from "@/components/shared/UserAvatar";
 import { useLocale } from "@/components/i18n/LocaleContext";
 import {
   BUZZ_MORE_RETRO_POINTS,
@@ -28,7 +28,6 @@ import {
   formatRelativeBangkok,
   getClipVideoLinks,
   getClipWave,
-  getInitials,
   getWaveMeta,
   isBountyClip,
   isRetroClip,
@@ -359,18 +358,11 @@ export function ClipQueueCard({
       {/* 1. Top Compact Creator + Bounty/Priority/VIP Badges */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
         <div className="flex min-w-0 items-center gap-2.5">
-          <M3eAvatar
-            style={
-              {
-                "--m3e-avatar-color": "#E8F0FE",
-                "--m3e-avatar-label-color": "#174EA6",
-                "--m3e-avatar-size": "36px",
-                "--m3e-avatar-font-size": "12px",
-              } as React.CSSProperties
-            }
-          >
-            {getInitials(clip.creator_name)}
-          </M3eAvatar>
+          <UserAvatar
+            src={clip.creator_avatar_url}
+            name={clip.creator_name}
+            size="md"
+          />
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
               <p className="thai-safe truncate text-sm font-semibold text-[#0F172A]">
@@ -643,12 +635,21 @@ export function ClipQueueCard({
                   className="rounded-lg bg-white px-2.5 py-1.5 text-xs ring-1 ring-[#E2E8F0]"
                 >
                   <div className="flex items-center justify-between gap-1">
-                    <span className="font-semibold text-[#0F172A]">{c.supporter_name}</span>
-                    <span className="text-[10px] text-[#94A3B8]">
+                    <span className="inline-flex min-w-0 items-center gap-1.5">
+                      <UserAvatar
+                        src={c.supporter_avatar_url}
+                        name={c.supporter_name}
+                        size="xs"
+                      />
+                      <span className="truncate font-semibold text-[#0F172A]">
+                        {c.supporter_name}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-[10px] text-[#94A3B8]">
                       {formatRelativeBangkok(c.created_at, locale)}
                     </span>
                   </div>
-                  <p className="thai-safe text-[#475569]">{c.kudos_message}</p>
+                  <p className="thai-safe mt-1 text-[#475569]">{c.kudos_message}</p>
                 </div>
               ))}
             </div>

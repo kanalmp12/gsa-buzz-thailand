@@ -10,6 +10,9 @@ import { M3eNavItem } from "@m3e/react/nav-bar";
 import {
   BookOpen,
   Bug,
+  Check,
+  Flame,
+  Hexagon,
   Inbox,
   PanelLeftClose,
   PanelLeftOpen,
@@ -22,14 +25,20 @@ import { BuzzBoltIcon, HoneyIcon } from "@/components/icons/PlatformIcons";
 import { computeTicketSummary } from "@/lib/buzz";
 import {
   claimPendingReferralOnLogin,
+  getDailyHabitState,
   getReadKudosIds,
   mergeClipsWithLocalBackup,
   mergeWalletWithLocalBackup,
+  performDailyCheckIn,
   readLocalBackup,
+  saveLocalAvatarUrl,
+  type DailyHabitState,
 } from "@/lib/local-backup";
 import { formatUniversityCompact } from "@/lib/universities";
 import type { ClipItem, UserProfile, WalletSummary } from "@/types/buzz";
 import { useLocale, LocaleSwitcher } from "@/components/i18n/LocaleContext";
+import { HoneyGachaModal } from "@/components/habits/HoneyGachaModal";
+import { UserAvatar } from "@/components/shared/UserAvatar";
 import {
   AppShellContext,
   type AppShellContextValue,
@@ -87,6 +96,10 @@ function AppShellInner({
   );
   const [wallet, setWallet] = useState<WalletSummary>(initialWallet);
   const [unreadKudosCount, setUnreadKudosCount] = useState<number>(initialKudosCount);
+  const [habitState, setHabitState] = useState<DailyHabitState>(() =>
+    getDailyHabitState(initialProfile.uid, initialWallet.daily_buzz_count),
+  );
+  const [gachaOpen, setGachaOpen] = useState(false);
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
 
@@ -113,6 +126,11 @@ function AppShellInner({
     );
 
     const backup = readLocalBackup(initialProfile.uid);
+    const resolvedAvatar = initialProfile.avatar_url || backup.avatarUrl || null;
+    if (resolvedAvatar) {
+      saveLocalAvatarUrl(initialProfile.uid, resolvedAvatar);
+    }
+
     const mergedClips = mergeClipsWithLocalBackup(
       initialProfile.uid,
       initialMyClips,
@@ -126,6 +144,7 @@ function AppShellInner({
     );
     setProfile({
       ...initialProfile,
+      avatar_url: resolvedAvatar,
       total_supports_all_time: Math.max(
         initialProfile.total_supports_all_time ?? 0,
         merged.weeklySupportCount,
@@ -135,6 +154,9 @@ function AppShellInner({
     setMyClips(mergedClips);
     setWallet(merged.wallet);
     setWeeklySupportCount(merged.weeklySupportCount);
+    setHabitState(
+      getDailyHabitState(initialProfile.uid, merged.wallet.daily_buzz_count),
+    );
 
     if (referralResult.claimed) {
       showToast(
@@ -157,6 +179,45 @@ function AppShellInner({
     const readIds = getReadKudosIds(initialProfile.uid);
     setUnreadKudosCount(Math.max(0, initialKudosCount - readIds.size));
   }, [initialKudosCount, initialProfile.uid]);
+
+  const refreshHabitState = useCallback(() => {
+    setHabitState(getDailyHabitState(profile.uid, wallet.daily_buzz_count));
+  }, [profile.uid, wallet.daily_buzz_count]);
+
+  useEffect(() => {
+    setHabitState(getDailyHabitState(profile.uid, wallet.daily_buzz_count));
+  }, [profile.uid, wallet.daily_buzz_count, wallet.weekly_buzz_more]);
+
+  const performCheckIn = useCallback(() => {
+    const res = performDailyCheckIn(profile.uid, profile.university);
+    if (!res.checkedIn) {
+      showToast(
+        locale === "th"
+          ? `เช็กอินวันนี้แล้ว · ไฟต่อเนื่อง ${res.streakCount} วัน`
+          : `Already checked in today · ${res.streakCount}-day streak`,
+        "info",
+      );
+      return;
+    }
+
+    setWallet((prev) => ({
+      ...prev,
+      weekly_buzz_more: prev.weekly_buzz_more + res.pointsAwarded,
+      season_buzz_more: prev.season_buzz_more + res.pointsAwarded,
+    }));
+    setHabitState(getDailyHabitState(profile.uid, wallet.daily_buzz_count));
+
+    showToast(
+      locale === "th"
+        ? `เช็กอินรับไฟต่อเนื่อง ${res.streakCount} วัน · รับ +${res.pointsAwarded} แต้มมหาลัย`
+        : `Daily Check-In · ${res.streakCount}-day streak (+${res.pointsAwarded} Uni Pts)`,
+      "success",
+    );
+  }, [locale, profile.uid, profile.university, showToast, wallet.daily_buzz_count]);
+
+  const openGachaModal = useCallback(() => {
+    setGachaOpen(true);
+  }, []);
 
   const toggleSidebar = useCallback(() => {
     setSidebarCollapsed((prev) => {
@@ -220,6 +281,10 @@ function AppShellInner({
       ticketSummary,
       unreadKudosCount,
       setUnreadKudosCount,
+      habitState,
+      refreshHabitState,
+      performCheckIn,
+      openGachaModal,
       openSubmitSheet,
       showToast,
       refreshAppData,
@@ -231,6 +296,10 @@ function AppShellInner({
       wallet,
       ticketSummary,
       unreadKudosCount,
+      habitState,
+      refreshHabitState,
+      performCheckIn,
+      openGachaModal,
       openSubmitSheet,
       showToast,
       refreshAppData,
@@ -494,34 +563,125 @@ function AppShellInner({
             </M3eNavRail>
           )}
 
-          {/* Desktop Footer: Wallet + Locale + Profile */}
+          {/* Desktop Footer: Daily Check-In Streak + Honey Gacha + Wallet + Profile */}
           {sidebarCollapsed ? (
             <div className="flex flex-col items-center gap-2 border-t border-[#E2E8F0] px-2 py-3">
-              <div
-                title={`${wallet.daily_buzz_count} Buzz Today (Unlimited)`}
-                className="tabular-nums flex h-9 w-11 items-center justify-center gap-1 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-[11px] font-bold text-[#0F172A]"
+              <button
+                type="button"
+                onClick={performCheckIn}
+                title={
+                  habitState.checkedInToday
+                    ? locale === "th"
+                      ? `ไฟต่อเนื่อง ${habitState.streakCount} วัน (เช็กอินแล้ว)`
+                      : `${habitState.streakCount}-day streak`
+                    : locale === "th"
+                      ? `เช็กอินรายวัน (+${habitState.nextCheckInReward} แต้ม)`
+                      : `Daily Check-In (+${habitState.nextCheckInReward} pts)`
+                }
+                className={`tabular-nums flex h-9 w-11 items-center justify-center gap-1 rounded-xl border text-[11px] font-semibold transition-colors ${
+                  habitState.checkedInToday
+                    ? "border-[#E2E8F0] bg-[#F8FAFC] text-[#EA4335]"
+                    : "border-[#FBBC04] bg-[#FEF7E0] text-[#9A4A00] hover:bg-[#FDE68A]"
+                }`}
               >
-                <BuzzBoltIcon className="h-3 w-3" />
-                <span>{wallet.daily_buzz_count}</span>
-              </div>
-              <div
-                title={`${wallet.honey_spendable} Spendable Honey`}
-                className="tabular-nums flex h-9 w-11 items-center justify-center gap-1 rounded-xl border border-[#FBBC04]/45 bg-[#FEF7E0] text-[11px] font-bold text-[#451A03]"
+                <Flame className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+                <span>{habitState.streakCount}</span>
+              </button>
+              <button
+                type="button"
+                onClick={openGachaModal}
+                title={locale === "th" ? "กาชารังผึ้ง (Honey Gacha)" : "Honey Gacha"}
+                className="relative flex h-9 w-11 items-center justify-center rounded-xl border border-[#FBBC04]/50 bg-[#FEF7E0] text-[#9A4A00] transition-colors hover:bg-[#FDE68A]"
               >
-                <HoneyIcon className="h-3 w-3" />
-                <span>{wallet.honey_spendable}</span>
-              </div>
+                <Hexagon className="h-4 w-4 stroke-[2]" aria-hidden="true" />
+                {habitState.freeGachaSpins > 0 ? (
+                  <span className="tabular-nums absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#1A73E8] px-1 text-[10px] font-semibold text-white">
+                    {habitState.freeGachaSpins}
+                  </span>
+                ) : null}
+              </button>
+              <Link
+                href="/profile"
+                title={profile.nickname || t.nav.profile}
+                className="rounded-full"
+              >
+                <UserAvatar
+                  src={profile.avatar_url}
+                  name={profile.nickname || profile.email}
+                  size="sm"
+                />
+              </Link>
               <LocaleSwitcher compact />
             </div>
           ) : (
-            <div className="flex flex-col gap-3 border-t border-[#E2E8F0] p-4">
+            <div className="flex flex-col gap-2.5 border-t border-[#E2E8F0] p-4">
+              {/* Sleek Daily Check-In & Fire Streak Widget */}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={performCheckIn}
+                  className={`taste-btn thai-safe flex min-h-[40px] items-center justify-between gap-1.5 rounded-xl border px-2.5 py-1.5 text-left transition-colors ${
+                    habitState.checkedInToday
+                      ? "border-[#E2E8F0] bg-[#F8FAFC] text-[#0F172A]"
+                      : "border-[#FBBC04] bg-[#FFFBEB] text-[#451A03] hover:bg-[#FEF3C7]"
+                  }`}
+                >
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <Flame
+                      className={`h-4 w-4 shrink-0 stroke-[2] ${
+                        habitState.streakCount > 0
+                          ? "text-[#EA4335]"
+                          : "text-[#B45309]"
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <span className="truncate text-xs font-semibold">
+                      {habitState.checkedInToday
+                        ? locale === "th"
+                          ? `${habitState.streakCount} วัน`
+                          : `${habitState.streakCount}d`
+                        : locale === "th"
+                          ? "เช็กอิน"
+                          : "Check-in"}
+                    </span>
+                  </span>
+                  {habitState.checkedInToday ? (
+                    <Check className="h-3.5 w-3.5 shrink-0 text-[#188038] stroke-[2.2]" aria-hidden="true" />
+                  ) : (
+                    <span className="tabular-nums shrink-0 text-[11px] font-semibold text-[#9A4A00]">
+                      +{habitState.nextCheckInReward}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={openGachaModal}
+                  className="taste-btn thai-safe relative flex min-h-[40px] items-center justify-between gap-1.5 rounded-xl border border-[#FBBC04]/55 bg-[#FEF7E0] px-2.5 py-1.5 text-left text-[#451A03] transition-colors hover:bg-[#FDE68A]"
+                >
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <Hexagon className="h-4 w-4 shrink-0 text-[#9A4A00] stroke-[2]" aria-hidden="true" />
+                    <span className="truncate text-xs font-semibold">
+                      {locale === "th" ? "กาชา" : "Gacha"}
+                    </span>
+                  </span>
+                  <span className="tabular-nums shrink-0 rounded-md bg-white/80 px-1.5 py-0.5 text-[10px] font-semibold text-[#9A4A00]">
+                    {habitState.freeGachaSpins > 0
+                      ? locale === "th"
+                        ? `ฟรี ${habitState.freeGachaSpins}`
+                        : `${habitState.freeGachaSpins} Free`
+                      : `${wallet.honey_spendable}H`}
+                  </span>
+                </button>
+              </div>
+
               <div className="grid grid-cols-2 gap-2">
                 <div className="flex flex-col rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
                   <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#64748B]">
                     <BuzzBoltIcon className="h-3 w-3" />
                     <span>{t.ticketBar.dailyBuzzLabel}</span>
                   </span>
-                  <span className="tabular-nums text-sm font-bold text-[#0F172A]">
+                  <span className="tabular-nums text-sm font-semibold text-[#0F172A]">
                     {wallet.daily_buzz_count}
                   </span>
                 </div>
@@ -530,7 +690,7 @@ function AppShellInner({
                     <HoneyIcon className="h-3 w-3" />
                     <span>Honey</span>
                   </span>
-                  <span className="tabular-nums text-sm font-bold text-[#451A03]">
+                  <span className="tabular-nums text-sm font-semibold text-[#451A03]">
                     {wallet.honey_spendable}
                   </span>
                 </div>
@@ -540,7 +700,7 @@ function AppShellInner({
                 <span className="font-medium text-[#475569]">
                   W{wallet.current_campaign_week} Buzz More
                 </span>
-                <span className="tabular-nums font-bold text-[#1A73E8]">
+                <span className="tabular-nums font-semibold text-[#1A73E8]">
                   {wallet.weekly_buzz_more} pts
                 </span>
               </div>
@@ -554,12 +714,25 @@ function AppShellInner({
 
               <Link
                 href="/profile"
-                className="taste-btn flex items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5 hover:border-[#CBD5E1] hover:bg-[#F1F5F9]"
+                className="taste-btn flex items-center gap-2.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5 transition-colors hover:border-[#CBD5E1] hover:bg-[#F1F5F9]"
               >
-                <div className="min-w-0">
-                  <p className="thai-safe truncate text-sm font-semibold text-[#0F172A]">
-                    {profile.nickname || t.nav.newMember}
-                  </p>
+                <UserAvatar
+                  src={profile.avatar_url}
+                  name={profile.nickname || profile.email}
+                  size="sm"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <p className="thai-safe truncate text-sm font-semibold text-[#0F172A]">
+                      {profile.nickname || t.nav.newMember}
+                    </p>
+                    {habitState.streakCount > 0 ? (
+                      <span className="tabular-nums inline-flex shrink-0 items-center gap-0.5 rounded-md bg-[#FCE8E6] px-1.5 py-0.5 text-[10px] font-semibold text-[#C5221F]">
+                        <Flame className="h-2.5 w-2.5 stroke-[2.2]" aria-hidden="true" />
+                        <span>{habitState.streakCount}</span>
+                      </span>
+                    ) : null}
+                  </div>
                   <p className="tabular-nums truncate text-xs text-[#64748B]">
                     {profile.gsa_id || t.nav.setupRequired}
                     {compactUni ? ` · ${compactUni}` : ""}
@@ -596,19 +769,43 @@ function AppShellInner({
               {t.brand.name}
             </span>
             <div slot="trailing" className="flex items-center gap-1.5 pr-2">
-              <span
-                className="tabular-nums inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-[#FBBC04]/45 bg-[#FEF7E0] px-2 py-1 text-xs font-bold text-[#451A03]"
-                aria-label={`Honey ${wallet.honey_spendable}`}
+              <button
+                type="button"
+                onClick={performCheckIn}
+                aria-label={locale === "th" ? "เช็กอินรายวัน" : "Daily Check-In"}
+                className={`tabular-nums inline-flex min-h-[30px] items-center gap-1 rounded-lg border px-2 py-1 text-xs font-semibold ${
+                  habitState.checkedInToday
+                    ? "border-[#E2E8F0] bg-[#F8FAFC] text-[#C5221F]"
+                    : "border-[#FBBC04] bg-[#FFFBEB] text-[#9A4A00]"
+                }`}
+              >
+                <Flame className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+                <span>
+                  {habitState.checkedInToday
+                    ? habitState.streakCount
+                    : `+${habitState.nextCheckInReward}`}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={openGachaModal}
+                aria-label={locale === "th" ? "กาชารังผึ้ง" : "Honey Gacha"}
+                className="tabular-nums inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-[#FBBC04]/45 bg-[#FEF7E0] px-2 py-1 text-xs font-semibold text-[#451A03]"
               >
                 <HoneyIcon className="h-3.5 w-3.5" />
                 <span>{wallet.honey_spendable}</span>
-              </span>
+              </button>
               <LocaleSwitcher compact />
               <Link
                 href="/profile"
-                className="tabular-nums inline-flex min-h-[32px] max-w-[116px] items-center gap-1 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-1 text-xs font-semibold text-[#0F172A]"
+                aria-label={t.nav.profile}
+                className="inline-flex items-center rounded-full"
               >
-                <span className="truncate">{profile.gsa_id ?? t.nav.setupRequired}</span>
+                <UserAvatar
+                  src={profile.avatar_url}
+                  name={profile.nickname || profile.email}
+                  size="sm"
+                />
               </Link>
             </div>
           </M3eAppBar>
@@ -674,6 +871,10 @@ function AppShellInner({
           open={submitSheetOpen}
           onClose={closeSubmitSheet}
           initialMission={preferredMission}
+        />
+        <HoneyGachaModal
+          open={gachaOpen}
+          onClose={() => setGachaOpen(false)}
         />
       </div>
     </AppShellContext.Provider>

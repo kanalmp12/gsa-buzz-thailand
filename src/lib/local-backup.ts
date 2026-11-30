@@ -44,6 +44,117 @@ export interface LocalVipPinEntry {
   activated_at: string;
 }
 
+export type GachaPrizeId =
+  | "pts_20"
+  | "pts_50"
+  | "boost_2x"
+  | "vip_pin_5"
+  | "legendary_badge";
+
+export type GachaRarity = "COMMON" | "UNCOMMON" | "RARE" | "LEGENDARY";
+
+export interface GachaPrizeDef {
+  id: GachaPrizeId;
+  rarity: GachaRarity;
+  weight: number; // sums to 100
+  titleTh: string;
+  titleEn: string;
+  subtitleTh: string;
+  subtitleEn: string;
+  uniPoints: number;
+}
+
+export interface GachaPullLog {
+  id: string;
+  nickname: string;
+  university: string;
+  prizeId: GachaPrizeId;
+  rarity: GachaRarity;
+  prizeLabelTh: string;
+  prizeLabelEn: string;
+  badgeId?: string;
+  created_at: string;
+}
+
+export interface DailyQuestItem {
+  id: "checkin" | "buzz_2" | "kindness_1";
+  titleTh: string;
+  titleEn: string;
+  progress: number;
+  target: number;
+  done: boolean;
+}
+
+export interface DailyHabitState {
+  today: string;
+  checkedInToday: boolean;
+  streakCount: number;
+  nextCheckInReward: number;
+  quests: DailyQuestItem[];
+  completedQuestCount: number;
+  allQuestsDone: boolean;
+  dailyBoxClaimed: boolean;
+  freeGachaSpins: number;
+  gachaBoostRemaining: number;
+  gachaVipFreeTickets: number;
+  gachaUnlockedBadgeIds: string[];
+  gachaHoneySpent: number;
+  recentTicker: GachaPullLog[];
+}
+
+export const GACHA_PRIZES: GachaPrizeDef[] = [
+  {
+    id: "pts_20",
+    rarity: "COMMON",
+    weight: 40,
+    titleTh: "แต้มมหาลัย +20 pts",
+    titleEn: "University +20 pts",
+    subtitleTh: "เข้าคะแนนรวมมหาลัยทันที",
+    subtitleEn: "Added straight to your campus total",
+    uniPoints: 20,
+  },
+  {
+    id: "pts_50",
+    rarity: "UNCOMMON",
+    weight: 25,
+    titleTh: "แต้มมหาลัย +50 pts",
+    titleEn: "University +50 pts",
+    subtitleTh: "แจ็คพอตแต้มแบกมหาลัย",
+    subtitleEn: "Big campus score surge",
+    uniPoints: 50,
+  },
+  {
+    id: "boost_2x",
+    rarity: "RARE",
+    weight: 15,
+    titleTh: "บูสต์แต้ม x2 (3 คลิปถัดไป)",
+    titleEn: "2x Points Boost (Next 3 Clips)",
+    subtitleTh: "คูณสองแต้มมหาลัยทุกคลิปที่ช่วย 3 ครั้งถัดไป",
+    subtitleEn: "Doubles University Pts on your next 3 Buzzes",
+    uniPoints: 0,
+  },
+  {
+    id: "vip_pin_5",
+    rarity: "RARE",
+    weight: 10,
+    titleTh: "บัตรปักหมุด VIP ฟรี (การันตี 5 Buzz)",
+    titleEn: "Free VIP Pin Ticket (5 Buzzes)",
+    subtitleTh: "ใช้ปักหมุดคลิปของคุณบนสุดฟรีในหน้า Buzz Hub",
+    subtitleEn: "Pin any of your clips on top for 5 verified Buzzes",
+    uniPoints: 0,
+  },
+  {
+    id: "legendary_badge",
+    rarity: "LEGENDARY",
+    weight: 10,
+    titleTh: "ตราพิเศษกาชา: ผึ้งทองคำ / เทพเจ้าแห่งดวง",
+    titleEn: "Exclusive Flex Badge: Golden Bee / God of Luck",
+    subtitleTh: "ปลดล็อกตราปักหมุดโชว์ + รับ +40 แต้มมหาลัย",
+    subtitleEn: "Pinnable legendary flex badge + 40 Uni Pts",
+    uniPoints: 40,
+  },
+];
+
 export interface UserLocalBackup {
   clips: ClipItem[];
   supports: LocalBuzzEntry[];
@@ -55,6 +166,7 @@ export interface UserLocalBackup {
   dailySkips: { date: string; clipIds: string[] };
   vipPin: LocalVipPinEntry | null;
   socialHandle: string | null;
+  avatarUrl: string | null;
   readKudosIds: string[];
   pinnedBadgeIds: string[];
   claimedAchievementIds: string[];
@@ -66,12 +178,43 @@ export interface UserLocalBackup {
   referralCount: number;
   referralBonusPoints: number;
   claimedReferralCode: string | null;
+  streakCount: number;
+  lastCheckInDate: string | null;
+  checkInBonusPoints: number;
+  dailyQuestClaimDate: string | null;
+  dailyQuestBonusPoints: number;
+  freeGachaSpins: number;
+  gachaBonusPoints: number;
+  gachaHoneySpent: number;
+  gachaBoostRemaining: number;
+  gachaVipFreeTickets: number;
+  gachaUnlockedBadgeIds: string[];
   updated_at: string;
 }
 
 type BackupStore = Record<string, UserLocalBackup>;
 
 const PENDING_REF_STORAGE_KEY = "gsa_buzz_pending_ref";
+const GACHA_TICKER_STORAGE_KEY = "gsa_buzz_gacha_ticker_v1";
+
+function getYesterdayBangkokDate(todayStr: string): string {
+  try {
+    const [y, m, d] = todayStr.split("-").map((n) => Number.parseInt(n, 10));
+    const dt = new Date(Date.UTC(y, (m || 1) - 1, (d || 1) - 1));
+    const yy = dt.getUTCFullYear();
+    const mm = String(dt.getUTCMonth() + 1).padStart(2, "0");
+    const dd = String(dt.getUTCDate()).padStart(2, "0");
+    return `${yy}-${mm}-${dd}`;
+  } catch {
+    return "";
+  }
+}
+
+export function getCheckInRewardForStreak(nextStreak: number): number {
+  if (nextStreak >= 7) return 50;
+  if (nextStreak >= 3) return 25;
+  return 10;
+}
 
 function emptyBackup(): UserLocalBackup {
   const today = getBangkokDateString();
@@ -86,6 +229,7 @@ function emptyBackup(): UserLocalBackup {
     dailySkips: { date: today, clipIds: [] },
     vipPin: null,
     socialHandle: null,
+    avatarUrl: null,
     readKudosIds: [],
     pinnedBadgeIds: [],
     claimedAchievementIds: [],
@@ -97,6 +241,17 @@ function emptyBackup(): UserLocalBackup {
     referralCount: 0,
     referralBonusPoints: 0,
     claimedReferralCode: null,
+    streakCount: 0,
+    lastCheckInDate: null,
+    checkInBonusPoints: 0,
+    dailyQuestClaimDate: null,
+    dailyQuestBonusPoints: 0,
+    freeGachaSpins: 0,
+    gachaBonusPoints: 0,
+    gachaHoneySpent: 0,
+    gachaBoostRemaining: 0,
+    gachaVipFreeTickets: 0,
+    gachaUnlockedBadgeIds: [],
     updated_at: "",
   };
 }
@@ -138,6 +293,7 @@ function normalizeEntry(raw: Partial<UserLocalBackup> | undefined): UserLocalBac
     dailySkips,
     vipPin: raw.vipPin && raw.vipPin.clip ? raw.vipPin : null,
     socialHandle: typeof raw.socialHandle === "string" ? raw.socialHandle : null,
+    avatarUrl: typeof raw.avatarUrl === "string" ? raw.avatarUrl : null,
     readKudosIds: Array.isArray(raw.readKudosIds) ? raw.readKudosIds : [],
     pinnedBadgeIds: Array.isArray(raw.pinnedBadgeIds)
       ? raw.pinnedBadgeIds.slice(0, 3)
@@ -156,6 +312,23 @@ function normalizeEntry(raw: Partial<UserLocalBackup> | undefined): UserLocalBac
       typeof raw.claimedReferralCode === "string"
         ? raw.claimedReferralCode
         : null,
+    streakCount: Number(raw.streakCount ?? 0),
+    lastCheckInDate:
+      typeof raw.lastCheckInDate === "string" ? raw.lastCheckInDate : null,
+    checkInBonusPoints: Number(raw.checkInBonusPoints ?? 0),
+    dailyQuestClaimDate:
+      typeof raw.dailyQuestClaimDate === "string"
+        ? raw.dailyQuestClaimDate
+        : null,
+    dailyQuestBonusPoints: Number(raw.dailyQuestBonusPoints ?? 0),
+    freeGachaSpins: Number(raw.freeGachaSpins ?? 0),
+    gachaBonusPoints: Number(raw.gachaBonusPoints ?? 0),
+    gachaHoneySpent: Number(raw.gachaHoneySpent ?? 0),
+    gachaBoostRemaining: Number(raw.gachaBoostRemaining ?? 0),
+    gachaVipFreeTickets: Number(raw.gachaVipFreeTickets ?? 0),
+    gachaUnlockedBadgeIds: Array.isArray(raw.gachaUnlockedBadgeIds)
+      ? raw.gachaUnlockedBadgeIds
+      : [],
     updated_at: typeof raw.updated_at === "string" ? raw.updated_at : "",
   };
 }
@@ -188,6 +361,23 @@ export function readLocalBackup(uid: string): UserLocalBackup {
   if (!uid) return emptyBackup();
   const store = readStore();
   return normalizeEntry(store[uid]);
+}
+
+export function saveLocalAvatarUrl(
+  uid: string,
+  avatarUrl: string | null | undefined,
+): void {
+  const clean = (avatarUrl ?? "").trim();
+  if (!uid || !clean) return;
+  const store = readStore();
+  const current = normalizeEntry(store[uid]);
+  if (current.avatarUrl === clean) return;
+  store[uid] = {
+    ...current,
+    avatarUrl: clean,
+    updated_at: new Date().toISOString(),
+  };
+  writeStore(store);
 }
 
 export function saveLocalSocialHandle(uid: string, handle: string): void {
@@ -246,7 +436,7 @@ export function applyLocalFakePenalty(
 
 /**
  * Returns ONLY local delta points from actions that haven't been persisted
- * to the DB yet (e.g., local-only clips, local honey awards, feedback).
+ * to the DB yet (e.g., local-only clips, local honey awards, check-ins, daily quests, gacha).
  */
 export function getLocalPendingBonusPoints(uid: string): number {
   if (!uid) return 0;
@@ -266,7 +456,10 @@ export function getLocalPendingBonusPoints(uid: string): number {
     localFeedbackPts +
     (backup.achievementBonusPoints || 0) +
     (backup.cheerBonusPoints || 0) +
-    (backup.referralBonusPoints || 0)
+    (backup.referralBonusPoints || 0) +
+    (backup.checkInBonusPoints || 0) +
+    (backup.dailyQuestBonusPoints || 0) +
+    (backup.gachaBonusPoints || 0)
   );
 }
 
@@ -935,6 +1128,10 @@ export function mergeWalletWithLocalBackup(
       todaySupports.length,
     ),
     weekly_buzz_earned: weeklySupportCount,
+    honey_spendable: Math.max(
+      0,
+      serverWallet.honey_spendable - (backup.gachaHoneySpent || 0),
+    ),
     weekly_buzz_more: unifiedWeeklyPts,
     season_buzz_more: unifiedSeasonPts,
     backlog_submitted_this_week: mergedBacklogSubmitted,
@@ -944,3 +1141,374 @@ export function mergeWalletWithLocalBackup(
 
   return { wallet, weeklySupportCount };
 }
+
+// ---------------------------------------------------------------------------
+// Daily Habit Retention Engine: Fire Streak, Daily Micro-Quests & Honey Gacha
+// ---------------------------------------------------------------------------
+
+function readGachaTicker(): GachaPullLog[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(GACHA_TICKER_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? (parsed as GachaPullLog[]).slice(0, 12) : [];
+  } catch {
+    return [];
+  }
+}
+
+function appendGachaTicker(log: GachaPullLog): GachaPullLog[] {
+  if (typeof window === "undefined") return [log];
+  const prev = readGachaTicker();
+  const next = [log, ...prev].slice(0, 12);
+  try {
+    window.localStorage.setItem(GACHA_TICKER_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage errors
+  }
+  return next;
+}
+
+export function getDailyHabitState(
+  uid: string,
+  dailyBuzzCount: number,
+): DailyHabitState {
+  const today = getBangkokDateString();
+  const yesterday = getYesterdayBangkokDate(today);
+  const backup = readLocalBackup(uid);
+
+  const checkedInToday = backup.lastCheckInDate === today;
+  const effectiveStreak =
+    backup.lastCheckInDate === today || backup.lastCheckInDate === yesterday
+      ? backup.streakCount
+      : 0;
+  const nextStreakIfCheckIn = checkedInToday
+    ? effectiveStreak
+    : effectiveStreak + 1;
+  const nextCheckInReward = getCheckInRewardForStreak(nextStreakIfCheckIn);
+
+  const todaySupportsLocal = backup.supports.filter(
+    (s) => s.bangkok_date === today,
+  ).length;
+  const effectiveDailyBuzz = Math.max(dailyBuzzCount, todaySupportsLocal);
+
+  const honeyGivenToday = Object.values(backup.honeyAwards).filter((a) => {
+    try {
+      const dt = new Date(a.created_at);
+      const parts = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Bangkok",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).formatToParts(dt);
+      const dStr = `${parts.find((p) => p.type === "year")?.value}-${parts.find((p) => p.type === "month")?.value}-${parts.find((p) => p.type === "day")?.value}`;
+      return dStr === today;
+    } catch {
+      return false;
+    }
+  }).length;
+
+  const cheeredTodayCount =
+    backup.cheeredToday.date === today ? backup.cheeredToday.uids.length : 0;
+  const kindnessProgress = Math.min(1, honeyGivenToday + cheeredTodayCount);
+
+  const quests: DailyQuestItem[] = [
+    {
+      id: "checkin",
+      titleTh: "เช็กอินรับไฟประจำวัน",
+      titleEn: "Daily Check-In",
+      progress: checkedInToday ? 1 : 0,
+      target: 1,
+      done: checkedInToday,
+    },
+    {
+      id: "buzz_2",
+      titleTh: "ช่วยดันคลิปเพื่อน 2 คลิป",
+      titleEn: "Support 2 peer clips",
+      progress: Math.min(2, effectiveDailyBuzz),
+      target: 2,
+      done: effectiveDailyBuzz >= 2,
+    },
+    {
+      id: "kindness_1",
+      titleTh: "ส่งกำลังใจ / แจก Honey 1 ครั้ง",
+      titleEn: "Award 1 Honey or Cheer a peer",
+      progress: kindnessProgress,
+      target: 1,
+      done: kindnessProgress >= 1,
+    },
+  ];
+
+  const completedQuestCount = quests.filter((q) => q.done).length;
+  const allQuestsDone = completedQuestCount === quests.length;
+  const dailyBoxClaimed = backup.dailyQuestClaimDate === today;
+
+  return {
+    today,
+    checkedInToday,
+    streakCount: effectiveStreak,
+    nextCheckInReward,
+    quests,
+    completedQuestCount,
+    allQuestsDone,
+    dailyBoxClaimed,
+    freeGachaSpins: backup.freeGachaSpins || 0,
+    gachaBoostRemaining: backup.gachaBoostRemaining || 0,
+    gachaVipFreeTickets: backup.gachaVipFreeTickets || 0,
+    gachaUnlockedBadgeIds: backup.gachaUnlockedBadgeIds || [],
+    gachaHoneySpent: backup.gachaHoneySpent || 0,
+    recentTicker: readGachaTicker(),
+  };
+}
+
+export function performDailyCheckIn(
+  uid: string,
+  university: string | null | undefined,
+): { checkedIn: boolean; streakCount: number; pointsAwarded: number } {
+  if (!uid) return { checkedIn: false, streakCount: 0, pointsAwarded: 0 };
+  const today = getBangkokDateString();
+  const yesterday = getYesterdayBangkokDate(today);
+  const store = readStore();
+  const current = normalizeEntry(store[uid]);
+
+  if (current.lastCheckInDate === today) {
+    return {
+      checkedIn: false,
+      streakCount: current.streakCount,
+      pointsAwarded: 0,
+    };
+  }
+
+  const nextStreak =
+    current.lastCheckInDate === yesterday ? current.streakCount + 1 : 1;
+  const pointsAwarded = getCheckInRewardForStreak(nextStreak);
+  const uni = (university ?? "").trim();
+  const prevUni = uni ? Number(current.universityBonusPoints[uni] ?? 0) : 0;
+
+  store[uid] = {
+    ...current,
+    streakCount: nextStreak,
+    lastCheckInDate: today,
+    checkInBonusPoints: (current.checkInBonusPoints || 0) + pointsAwarded,
+    universityBonusPoints: uni
+      ? { ...current.universityBonusPoints, [uni]: prevUni + pointsAwarded }
+      : current.universityBonusPoints,
+    updated_at: new Date().toISOString(),
+  };
+  writeStore(store);
+
+  return { checkedIn: true, streakCount: nextStreak, pointsAwarded };
+}
+
+export function claimDailyQuestBox(
+  uid: string,
+  university: string | null | undefined,
+): { claimed: boolean; pointsAwarded: number; freeSpinsAdded: number } {
+  if (!uid) return { claimed: false, pointsAwarded: 0, freeSpinsAdded: 0 };
+  const today = getBangkokDateString();
+  const store = readStore();
+  const current = normalizeEntry(store[uid]);
+
+  if (current.dailyQuestClaimDate === today) {
+    return { claimed: false, pointsAwarded: 0, freeSpinsAdded: 0 };
+  }
+
+  const pointsAwarded = 30;
+  const freeSpinsAdded = 1;
+  const uni = (university ?? "").trim();
+  const prevUni = uni ? Number(current.universityBonusPoints[uni] ?? 0) : 0;
+
+  store[uid] = {
+    ...current,
+    dailyQuestClaimDate: today,
+    dailyQuestBonusPoints: (current.dailyQuestBonusPoints || 0) + pointsAwarded,
+    freeGachaSpins: (current.freeGachaSpins || 0) + freeSpinsAdded,
+    universityBonusPoints: uni
+      ? { ...current.universityBonusPoints, [uni]: prevUni + pointsAwarded }
+      : current.universityBonusPoints,
+    updated_at: new Date().toISOString(),
+  };
+  writeStore(store);
+
+  return { claimed: true, pointsAwarded, freeSpinsAdded };
+}
+
+export interface GachaSpinResult {
+  ok: boolean;
+  error?: "INSUFFICIENT_FUNDS";
+  usedFreeSpin: boolean;
+  honeyCost: number;
+  prize?: GachaPrizeDef;
+  pointsAwarded: number;
+  unlockedBadgeId?: string;
+  unlockedBadgeNameTh?: string;
+  unlockedBadgeNameEn?: string;
+  ticker: GachaPullLog[];
+}
+
+export function spinHoneyGacha(
+  uid: string,
+  nickname: string,
+  university: string | null | undefined,
+  availableHoneySpendable: number,
+): GachaSpinResult {
+  if (!uid) {
+    return {
+      ok: false,
+      error: "INSUFFICIENT_FUNDS",
+      usedFreeSpin: false,
+      honeyCost: 0,
+      pointsAwarded: 0,
+      ticker: readGachaTicker(),
+    };
+  }
+
+  const store = readStore();
+  const current = normalizeEntry(store[uid]);
+  const hasFreeSpin = (current.freeGachaSpins || 0) > 0;
+  const honeyCost = hasFreeSpin ? 0 : 2;
+
+  if (!hasFreeSpin && availableHoneySpendable < 2) {
+    return {
+      ok: false,
+      error: "INSUFFICIENT_FUNDS",
+      usedFreeSpin: false,
+      honeyCost: 2,
+      pointsAwarded: 0,
+      ticker: readGachaTicker(),
+    };
+  }
+
+  // Weighted roll across GACHA_PRIZES (sum = 100)
+  const roll = Math.random() * 100;
+  let cumulative = 0;
+  let prize = GACHA_PRIZES[0];
+  for (const candidate of GACHA_PRIZES) {
+    cumulative += candidate.weight;
+    if (roll <= cumulative) {
+      prize = candidate;
+      break;
+    }
+  }
+
+  let pointsAwarded = prize.uniPoints;
+  let nextBoost = current.gachaBoostRemaining || 0;
+  let nextVipTickets = current.gachaVipFreeTickets || 0;
+  const nextBadgeIds = [...(current.gachaUnlockedBadgeIds || [])];
+  let unlockedBadgeId: string | undefined;
+  let unlockedBadgeNameTh: string | undefined;
+  let unlockedBadgeNameEn: string | undefined;
+
+  if (prize.id === "boost_2x") {
+    nextBoost += 3;
+  } else if (prize.id === "vip_pin_5") {
+    nextVipTickets += 1;
+  } else if (prize.id === "legendary_badge") {
+    const pickGolden =
+      !nextBadgeIds.includes("gacha_golden_bee")
+        ? true
+        : !nextBadgeIds.includes("gacha_luck_god")
+          ? false
+          : Math.random() < 0.5;
+    unlockedBadgeId = pickGolden ? "gacha_golden_bee" : "gacha_luck_god";
+    unlockedBadgeNameTh = pickGolden ? "ผึ้งทองคำ" : "เทพเจ้าแห่งดวง";
+    unlockedBadgeNameEn = pickGolden ? "Golden Bee" : "God of Luck";
+    if (!nextBadgeIds.includes(unlockedBadgeId)) {
+      nextBadgeIds.push(unlockedBadgeId);
+    }
+    pointsAwarded = 40;
+  }
+
+  const uni = (university ?? "").trim();
+  const prevUni = uni ? Number(current.universityBonusPoints[uni] ?? 0) : 0;
+
+  store[uid] = {
+    ...current,
+    freeGachaSpins: hasFreeSpin
+      ? Math.max(0, (current.freeGachaSpins || 0) - 1)
+      : current.freeGachaSpins || 0,
+    gachaHoneySpent: (current.gachaHoneySpent || 0) + honeyCost,
+    gachaBonusPoints: (current.gachaBonusPoints || 0) + pointsAwarded,
+    gachaBoostRemaining: nextBoost,
+    gachaVipFreeTickets: nextVipTickets,
+    gachaUnlockedBadgeIds: nextBadgeIds,
+    universityBonusPoints:
+      uni && pointsAwarded > 0
+        ? { ...current.universityBonusPoints, [uni]: prevUni + pointsAwarded }
+        : current.universityBonusPoints,
+    updated_at: new Date().toISOString(),
+  };
+  writeStore(store);
+
+  let ticker = readGachaTicker();
+  if (prize.rarity === "RARE" || prize.rarity === "LEGENDARY") {
+    ticker = appendGachaTicker({
+      id: `pull-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      nickname: nickname || "Ambassador",
+      university: uni || "GSA Thailand",
+      prizeId: prize.id,
+      rarity: prize.rarity,
+      prizeLabelTh: unlockedBadgeNameTh ?? prize.titleTh,
+      prizeLabelEn: unlockedBadgeNameEn ?? prize.titleEn,
+      badgeId: unlockedBadgeId,
+      created_at: new Date().toISOString(),
+    });
+  }
+
+  return {
+    ok: true,
+    usedFreeSpin: hasFreeSpin,
+    honeyCost,
+    prize,
+    pointsAwarded,
+    unlockedBadgeId,
+    unlockedBadgeNameTh,
+    unlockedBadgeNameEn,
+    ticker,
+  };
+}
+
+export function consumeGachaBoostOnBuzz(uid: string): {
+  boosted: boolean;
+  remaining: number;
+} {
+  if (!uid) return { boosted: false, remaining: 0 };
+  const store = readStore();
+  const current = normalizeEntry(store[uid]);
+  if ((current.gachaBoostRemaining || 0) <= 0) {
+    return { boosted: false, remaining: 0 };
+  }
+  const remaining = Math.max(0, current.gachaBoostRemaining - 1);
+  store[uid] = {
+    ...current,
+    gachaBoostRemaining: remaining,
+    updated_at: new Date().toISOString(),
+  };
+  writeStore(store);
+  return { boosted: true, remaining };
+}
+
+export function activateFreeGachaVipPin(
+  uid: string,
+  clip: ClipItem,
+): LocalVipPinEntry | null {
+  if (!uid) return null;
+  const store = readStore();
+  const current = normalizeEntry(store[uid]);
+  if ((current.gachaVipFreeTickets || 0) <= 0) return null;
+  const entry: LocalVipPinEntry = {
+    clip,
+    vip_buzz_remaining: 5,
+    activated_at: new Date().toISOString(),
+  };
+  store[uid] = {
+    ...current,
+    gachaVipFreeTickets: Math.max(0, current.gachaVipFreeTickets - 1),
+    vipPin: entry,
+    updated_at: new Date().toISOString(),
+  };
+  writeStore(store);
+  return entry;
+}
+
