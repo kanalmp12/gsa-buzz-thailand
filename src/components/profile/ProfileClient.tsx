@@ -52,6 +52,7 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
 
   const nicknameInputId = useId();
   const nicknameFieldRef = useRef<M3eFormFieldElement | null>(null);
+  const signOutToastIdRef = useRef<ReturnType<typeof toast.loading> | null>(null);
 
   const initialLinks = sanitizeSocialLinks(profile.social_links, profile.social_handle);
 
@@ -72,6 +73,15 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
       nicknameFieldRef.current?.notifyControlStateChange(false);
     });
   }, [profile]);
+
+  useEffect(() => {
+    return () => {
+      if (signOutToastIdRef.current !== null) {
+        toast.dismiss(signOutToastIdRef.current);
+        signOutToastIdRef.current = null;
+      }
+    };
+  }, []);
 
   function validateNickname(value: string): string | null {
     const clean = value.trim();
@@ -131,9 +141,15 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
   }
 
   function handleSignOut() {
-    toast.loading(t.profile.signingOut);
+    const toastId = toast.loading(t.profile.signingOut);
+    signOutToastIdRef.current = toastId;
     startSignOutTransition(async () => {
-      await signOutAction();
+      try {
+        await signOutAction();
+      } finally {
+        toast.dismiss(toastId);
+        signOutToastIdRef.current = null;
+      }
     });
   }
 
