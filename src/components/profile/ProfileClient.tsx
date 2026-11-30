@@ -42,6 +42,7 @@ import {
 } from "@/components/icons/PlatformIcons";
 import { UniversityCombobox } from "@/components/shared/UniversityCombobox";
 import { SocialLinksEditor } from "@/components/shared/SocialLinksEditor";
+import { SquadReferralButton } from "@/components/shared/SquadReferralButton";
 import { useAppShell } from "@/components/shell/AppShellContext";
 import { AchievementsShowcase } from "./AchievementsShowcase";
 import { ProfileVideoGallery } from "./ProfileVideoGallery";
@@ -198,13 +199,16 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <M3eHeading variant="headline" size="medium" level={1}>
-          {t.profile.title}
-        </M3eHeading>
-        <p className="thai-safe text-sm text-[#575752]">
-          {t.profile.subtitle}
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-col gap-1">
+          <M3eHeading variant="headline" size="medium" level={1}>
+            {t.profile.title}
+          </M3eHeading>
+          <p className="thai-safe text-sm text-[#575752]">
+            {t.profile.subtitle}
+          </p>
+        </div>
+        <SquadReferralButton variant="compact" />
       </div>
 
       {/* Ambassador Identity Card */}

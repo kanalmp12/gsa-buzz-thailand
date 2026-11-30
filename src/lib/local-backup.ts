@@ -55,12 +55,26 @@ export interface UserLocalBackup {
   dailySkips: { date: string; clipIds: string[] };
   vipPin: LocalVipPinEntry | null;
   socialHandle: string | null;
+  readKudosIds: string[];
+  pinnedBadgeIds: string[];
+  claimedAchievementIds: string[];
+  achievementBonusPoints: number;
+  cheeredToday: { date: string; uids: string[] };
+  cheerBonusPoints: number;
+  dethronedKingCount: number;
+  retroRescuedCount: number;
+  referralCount: number;
+  referralBonusPoints: number;
+  claimedReferralCode: string | null;
   updated_at: string;
 }
 
 type BackupStore = Record<string, UserLocalBackup>;
 
+const PENDING_REF_STORAGE_KEY = "gsa_buzz_pending_ref";
+
 function emptyBackup(): UserLocalBackup {
+  const today = getBangkokDateString();
   return {
     clips: [],
     supports: [],
@@ -69,9 +83,20 @@ function emptyBackup(): UserLocalBackup {
     feedbackItems: [],
     universityBonusPoints: {},
     universityPenaltyPoints: {},
-    dailySkips: { date: getBangkokDateString(), clipIds: [] },
+    dailySkips: { date: today, clipIds: [] },
     vipPin: null,
     socialHandle: null,
+    readKudosIds: [],
+    pinnedBadgeIds: [],
+    claimedAchievementIds: [],
+    achievementBonusPoints: 0,
+    cheeredToday: { date: today, uids: [] },
+    cheerBonusPoints: 0,
+    dethronedKingCount: 0,
+    retroRescuedCount: 0,
+    referralCount: 0,
+    referralBonusPoints: 0,
+    claimedReferralCode: null,
     updated_at: "",
   };
 }
@@ -84,6 +109,11 @@ function normalizeEntry(raw: Partial<UserLocalBackup> | undefined): UserLocalBac
     rawSkips && rawSkips.date === today && Array.isArray(rawSkips.clipIds)
       ? rawSkips
       : { date: today, clipIds: [] };
+  const rawCheers = raw.cheeredToday;
+  const cheeredToday =
+    rawCheers && rawCheers.date === today && Array.isArray(rawCheers.uids)
+      ? rawCheers
+      : { date: today, uids: [] };
 
   return {
     clips: Array.isArray(raw.clips) ? raw.clips : [],
@@ -108,6 +138,24 @@ function normalizeEntry(raw: Partial<UserLocalBackup> | undefined): UserLocalBac
     dailySkips,
     vipPin: raw.vipPin && raw.vipPin.clip ? raw.vipPin : null,
     socialHandle: typeof raw.socialHandle === "string" ? raw.socialHandle : null,
+    readKudosIds: Array.isArray(raw.readKudosIds) ? raw.readKudosIds : [],
+    pinnedBadgeIds: Array.isArray(raw.pinnedBadgeIds)
+      ? raw.pinnedBadgeIds.slice(0, 3)
+      : [],
+    claimedAchievementIds: Array.isArray(raw.claimedAchievementIds)
+      ? raw.claimedAchievementIds
+      : [],
+    achievementBonusPoints: Number(raw.achievementBonusPoints ?? 0),
+    cheeredToday,
+    cheerBonusPoints: Number(raw.cheerBonusPoints ?? 0),
+    dethronedKingCount: Number(raw.dethronedKingCount ?? 0),
+    retroRescuedCount: Number(raw.retroRescuedCount ?? 0),
+    referralCount: Number(raw.referralCount ?? 0),
+    referralBonusPoints: Number(raw.referralBonusPoints ?? 0),
+    claimedReferralCode:
+      typeof raw.claimedReferralCode === "string"
+        ? raw.claimedReferralCode
+        : null,
     updated_at: typeof raw.updated_at === "string" ? raw.updated_at : "",
   };
 }
@@ -212,7 +260,266 @@ export function getLocalPendingBonusPoints(uid: string): number {
   const localFeedbackPts = backup.feedbackItems
     .filter((f) => f.feedback_id.startsWith("local-"))
     .reduce((sum, f) => sum + (Number(f.bonus_buzz_more_awarded) || 15), 0);
-  return localOnlyClipsPts + localHoneyAwardPts + localFeedbackPts;
+  return (
+    localOnlyClipsPts +
+    localHoneyAwardPts +
+    localFeedbackPts +
+    (backup.achievementBonusPoints || 0) +
+    (backup.cheerBonusPoints || 0) +
+    (backup.referralBonusPoints || 0)
+  );
+}
+
+// Kudos Inbox Read State (clears red sidebar badge)
+export function getReadKudosIds(uid: string): Set<string> {
+  return new Set(readLocalBackup(uid).readKudosIds);
+}
+
+export function markKudosRead(uid: string, supportId: string): string[] {
+  if (!uid || !supportId) return [];
+  const store = readStore();
+  const current = normalizeEntry(store[uid]);
+  if (current.readKudosIds.includes(supportId)) return current.readKudosIds;
+  const next = [...current.readKudosIds, supportId].slice(-300);
+  store[uid] = {
+    ...current,
+    readKudosIds: next,
+    updated_at: new Date().toISOString(),
+  };
+  writeStore(store);
+  return next;
+}
+
+export function markAllKudosRead(uid: string, supportIds: string[]): string[] {
+  if (!uid) return [];
+  const store = readStore();
+  const current = normalizeEntry(store[uid]);
+  const merged = Array.from(new Set([...current.readKudosIds, ...supportIds])).slice(-300);
+  store[uid] = {
+    ...current,
+    readKudosIds: merged,
+    updated_at: new Date().toISOString(),
+  };
+  writeStore(store);
+  return merged;
+}
+
+// Pin-to-Flex Achievements (up to 3 badges)
+export function getPinnedBadgeIds(uid: string): string[] {
+  return readLocalBackup(uid).pinnedBadgeIds;
+}
+
+export function togglePinnedBadge(uid: string, badgeId: string): string[] {
+  if (!uid || !badgeId) return [];
+  const store = readStore();
+  const current = normalizeEntry(store[uid]);
+  const exists = current.pinnedBadgeIds.includes(badgeId);
+  const next = exists
+    ? current.pinnedBadgeIds.filter((id) => id !== badgeId)
+    : [...current.pinnedBadgeIds, badgeId].slice(-3);
+  store[uid] = {
+    ...current,
+    pinnedBadgeIds: next,
+    updated_at: new Date().toISOString(),
+  };
+  writeStore(store);
+  return next;
+}
+
+// Auto-claim Achievement University Bonus Points (one-time per badge)
+export function claimUnlockedAchievementPoints(
+  uid: string,
+  university: string | null | undefined,
+  unlockedBadges: Array<{ id: string; uniPoints: number }>,
+): { newlyClaimedIds: string[]; addedPoints: number } {
+  if (!uid || unlockedBadges.length === 0) {
+    return { newlyClaimedIds: [], addedPoints: 0 };
+  }
+  const store = readStore();
+  const current = normalizeEntry(store[uid]);
+  const claimedSet = new Set(current.claimedAchievementIds);
+  const newlyClaimed: Array<{ id: string; uniPoints: number }> = [];
+
+  for (const badge of unlockedBadges) {
+    if (!claimedSet.has(badge.id) && badge.uniPoints > 0) {
+      newlyClaimed.push(badge);
+      claimedSet.add(badge.id);
+    }
+  }
+
+  if (newlyClaimed.length === 0) {
+    return { newlyClaimedIds: [], addedPoints: 0 };
+  }
+
+  const addedPoints = newlyClaimed.reduce((sum, b) => sum + b.uniPoints, 0);
+  const uni = (university ?? "").trim();
+  const prevUni = uni ? Number(current.universityBonusPoints[uni] ?? 0) : 0;
+
+  store[uid] = {
+    ...current,
+    claimedAchievementIds: Array.from(claimedSet),
+    achievementBonusPoints: (current.achievementBonusPoints || 0) + addedPoints,
+    universityBonusPoints: uni
+      ? { ...current.universityBonusPoints, [uni]: prevUni + addedPoints }
+      : current.universityBonusPoints,
+    updated_at: new Date().toISOString(),
+  };
+  writeStore(store);
+  return {
+    newlyClaimedIds: newlyClaimed.map((b) => b.id),
+    addedPoints,
+  };
+}
+
+// Ambassador Profile Cheer (+5 Uni Pts per friend per day)
+export function hasCheeredFriendToday(uid: string, targetUid: string): boolean {
+  const backup = readLocalBackup(uid);
+  return (
+    backup.cheeredToday.date === getBangkokDateString() &&
+    backup.cheeredToday.uids.includes(targetUid)
+  );
+}
+
+export function recordCheerFriend(
+  uid: string,
+  targetUid: string,
+  myUniversity: string | null | undefined,
+): boolean {
+  if (!uid || !targetUid || uid === targetUid) return false;
+  const store = readStore();
+  const current = normalizeEntry(store[uid]);
+  const today = getBangkokDateString();
+  const prevUids =
+    current.cheeredToday.date === today ? current.cheeredToday.uids : [];
+  if (prevUids.includes(targetUid)) return false;
+
+  const uni = (myUniversity ?? "").trim();
+  const prevUni = uni ? Number(current.universityBonusPoints[uni] ?? 0) : 0;
+
+  store[uid] = {
+    ...current,
+    cheeredToday: { date: today, uids: [...prevUids, targetUid] },
+    cheerBonusPoints: (current.cheerBonusPoints || 0) + 5,
+    universityBonusPoints: uni
+      ? { ...current.universityBonusPoints, [uni]: prevUni + 5 }
+      : current.universityBonusPoints,
+    updated_at: new Date().toISOString(),
+  };
+  writeStore(store);
+  return true;
+}
+
+export function recordKingDethrone(uid: string): void {
+  if (!uid) return;
+  const store = readStore();
+  const current = normalizeEntry(store[uid]);
+  store[uid] = {
+    ...current,
+    dethronedKingCount: (current.dethronedKingCount || 0) + 1,
+    updated_at: new Date().toISOString(),
+  };
+  writeStore(store);
+}
+
+export function recordRetroRescue(uid: string): void {
+  if (!uid) return;
+  const store = readStore();
+  const current = normalizeEntry(store[uid]);
+  store[uid] = {
+    ...current,
+    retroRescuedCount: (current.retroRescuedCount || 0) + 1,
+    updated_at: new Date().toISOString(),
+  };
+  writeStore(store);
+}
+
+// Viral Squad Referral (?ref=GSATHBxxxx -> +30 Uni Pts)
+export function setPendingReferralCode(code: string): void {
+  if (typeof window === "undefined") return;
+  const clean = code.trim().toUpperCase();
+  if (!clean) return;
+  try {
+    window.localStorage.setItem(PENDING_REF_STORAGE_KEY, clean);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function getPendingReferralCode(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage.getItem(PENDING_REF_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function claimPendingReferralOnLogin(
+  uid: string,
+  myGsaId: string | null | undefined,
+  myUniversity: string | null | undefined,
+): { claimed: boolean; refCode: string | null; bonusPoints: number } {
+  const refCode = getPendingReferralCode();
+  if (!uid || !refCode) return { claimed: false, refCode: null, bonusPoints: 0 };
+  if (myGsaId && myGsaId.toUpperCase() === refCode.toUpperCase()) {
+    return { claimed: false, refCode: null, bonusPoints: 0 };
+  }
+
+  const store = readStore();
+  const current = normalizeEntry(store[uid]);
+  if (current.claimedReferralCode) {
+    return { claimed: false, refCode: null, bonusPoints: 0 };
+  }
+
+  const uni = (myUniversity ?? "").trim();
+  const prevUni = uni ? Number(current.universityBonusPoints[uni] ?? 0) : 0;
+
+  store[uid] = {
+    ...current,
+    claimedReferralCode: refCode,
+    referralBonusPoints: (current.referralBonusPoints || 0) + 30,
+    universityBonusPoints: uni
+      ? { ...current.universityBonusPoints, [uni]: prevUni + 30 }
+      : current.universityBonusPoints,
+    updated_at: new Date().toISOString(),
+  };
+  writeStore(store);
+
+  try {
+    window.localStorage.removeItem(PENDING_REF_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+
+  return { claimed: true, refCode, bonusPoints: 30 };
+}
+
+export function recordSquadReferralShare(
+  uid: string,
+  myUniversity: string | null | undefined,
+): { referralCount: number; addedPoints: number } {
+  if (!uid) return { referralCount: 0, addedPoints: 0 };
+  const store = readStore();
+  const current = normalizeEntry(store[uid]);
+  const nextCount = (current.referralCount || 0) + 1;
+  // Credit immediate squad-builder incentive on first 3 unique shares (+30 pts each)
+  const shouldBonus = nextCount <= 3;
+  const addedPoints = shouldBonus ? 30 : 0;
+  const uni = (myUniversity ?? "").trim();
+  const prevUni = uni ? Number(current.universityBonusPoints[uni] ?? 0) : 0;
+
+  store[uid] = {
+    ...current,
+    referralCount: nextCount,
+    referralBonusPoints: (current.referralBonusPoints || 0) + addedPoints,
+    universityBonusPoints:
+      uni && addedPoints > 0
+        ? { ...current.universityBonusPoints, [uni]: prevUni + addedPoints }
+        : current.universityBonusPoints,
+    updated_at: new Date().toISOString(),
+  };
+  writeStore(store);
+  return { referralCount: nextCount, addedPoints };
 }
 
 export function getLocalUniversityBonus(

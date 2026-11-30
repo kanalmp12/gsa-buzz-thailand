@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "@yusufceng1z/ding-react";
 import { M3eAvatar } from "@m3e/react/avatar";
 import { M3eCard } from "@m3e/react/card";
@@ -14,13 +14,14 @@ import type { M3eTabsElement } from "@m3e/web/tabs";
 import {
   Award,
   Building2,
-  ChevronDown,
-  ChevronUp,
+  CheckCircle2,
   Crown,
   Flame,
+  Heart,
   Medal,
   Search,
   ShieldCheck,
+  Sparkles,
   Trophy,
   Users,
   Video,
@@ -38,13 +39,25 @@ import {
   HoneyIcon,
   SocialLinkIconRow,
 } from "@/components/icons/PlatformIcons";
+import { AchievementSvgIcon } from "@/components/profile/AchievementsShowcase";
+import { SquadReferralButton } from "@/components/shared/SquadReferralButton";
 import { useAppShell } from "@/components/shell/AppShellContext";
+import {
+  computePublicShowcaseBadges,
+  getAchievementById,
+  type AchievementDefinition,
+} from "@/lib/achievements";
 import {
   MIN_WATCH_DURATION_SEC,
   getBangkokWeekCountdown,
   getInitials,
 } from "@/lib/buzz";
-import { mergeUniversitiesWithLocalPoints } from "@/lib/local-backup";
+import {
+  getPinnedBadgeIds,
+  hasCheeredFriendToday,
+  mergeUniversitiesWithLocalPoints,
+  recordCheerFriend,
+} from "@/lib/local-backup";
 import {
   formatUniversityCompact,
   formatUniversityDisplay,
@@ -95,8 +108,10 @@ export function CommunityClient({
   directory,
 }: CommunityClientProps) {
   const { locale, t } = useLocale();
+  const isTh = locale === "th";
   const {
     profile,
+    myClips,
     wallet,
     setWallet,
     setWeeklySupportCount,
@@ -125,8 +140,8 @@ export function CommunityClient({
   const [backfillSecret, setBackfillSecret] = useState("");
   const [isSavingHof, setIsSavingHof] = useState(false);
 
-  // Directory clips lookup state (source='DIRECTORY' -> non-eligible for Honey)
-  const [expandedMemberUid, setExpandedMemberUid] = useState<string | null>(
+  // Full Ambassador Profile Modal + Directory clips lookup
+  const [selectedMember, setSelectedMember] = useState<DirectoryMember | null>(
     null,
   );
   const [clipsByMember, setClipsByMember] = useState<
@@ -138,9 +153,15 @@ export function CommunityClient({
     watchDurationSec: number;
     source: SupportSource;
   } | null>(null);
+  const [myPinnedBadgeIds, setMyPinnedBadgeIds] = useState<string[]>([]);
+  const [cheerVersion, setCheerVersion] = useState(0);
+
+  useEffect(() => {
+    setMyPinnedBadgeIds(getPinnedBadgeIds(profile.uid));
+  }, [profile.uid]);
 
   const countdown = useMemo(() => getBangkokWeekCountdown(), []);
-  const isDailyCapped = wallet.daily_buzz_count >= wallet.daily_buzz_limit;
+  const isDailyCapped = false;
 
   const { topBosses, topUniversities: serverTopUniversities } =
     leaderboards.liveWeeklyArena;
@@ -151,10 +172,24 @@ export function CommunityClient({
         profile.university,
         serverTopUniversities,
       ),
-    [profile.uid, profile.university, serverTopUniversities],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [profile.uid, profile.university, serverTopUniversities, cheerVersion, wallet.weekly_buzz_more],
   );
   const seasonGrandRanking = leaderboards.seasonGrandRanking;
   const campaignWeek = leaderboards.currentCampaignWeek;
+
+  const resolveMemberBadges = (
+    uid: string,
+    stats: { totalSupports: number; weeklyPoints?: number; weeklyHoney?: number },
+  ): AchievementDefinition[] => {
+    if (uid === profile.uid && myPinnedBadgeIds.length > 0) {
+      const pinned = myPinnedBadgeIds
+        .map((id) => getAchievementById(id))
+        .filter((b): b is AchievementDefinition => Boolean(b));
+      if (pinned.length > 0) return pinned.slice(0, 3);
+    }
+    return computePublicShowcaseBadges(stats);
+  };
 
   const topThreeBosses = useMemo(
     () => topBosses.filter((item) => item.rank <= 3),
@@ -301,28 +336,59 @@ export function CommunityClient({
     }
   };
 
-  const handleToggleMemberClips = async (memberUid: string) => {
-    if (expandedMemberUid === memberUid) {
-      setExpandedMemberUid(null);
-      return;
-    }
+  const handleOpenMemberProfile = async (member: DirectoryMember) => {
+    setSelectedMember(member);
+    if (clipsByMember[member.uid]) return;
 
-    setExpandedMemberUid(memberUid);
-    if (clipsByMember[memberUid]) return;
-
-    setLoadingClipsUid(memberUid);
-    const res = await fetchDirectoryClipsAction({ creator_uid: memberUid });
+    setLoadingClipsUid(member.uid);
+    const res = await fetchDirectoryClipsAction({ creator_uid: member.uid });
     setLoadingClipsUid(null);
 
-    if (!res.ok) {
-      showToast(res.error ?? t.hub.loadQueueError, "error");
-      return;
-    }
+    const serverClips = res.ok && res.data ? res.data : [];
+    const mergedClips: DirectoryClipItem[] =
+      member.uid === profile.uid
+        ? (() => {
+            const byId = new Map<string, DirectoryClipItem>();
+            for (const c of serverClips) byId.set(c.clip_id, c);
+            for (const own of myClips) {
+              if (!byId.has(own.clip_id)) {
+                byId.set(own.clip_id, { ...own, is_supported_by_me: false });
+              }
+            }
+            return Array.from(byId.values());
+          })()
+        : serverClips;
 
     setClipsByMember((prev) => ({
       ...prev,
-      [memberUid]: res.data ?? [],
+      [member.uid]: mergedClips,
     }));
+  };
+
+  const handleCheerMember = (member: DirectoryMember) => {
+    if (member.uid === profile.uid) return;
+    const ok = recordCheerFriend(profile.uid, member.uid, profile.university);
+    if (!ok) {
+      showToast(
+        isTh
+          ? `คุณส่งกำลังใจให้ ${member.nickname} ไปแล้ววันนี้`
+          : `You already cheered ${member.nickname} today`,
+        "info",
+      );
+      return;
+    }
+    setCheerVersion((v) => v + 1);
+    setWallet((prev) => ({
+      ...prev,
+      weekly_buzz_more: prev.weekly_buzz_more + 5,
+      season_buzz_more: prev.season_buzz_more + 5,
+    }));
+    showToast(
+      isTh
+        ? `ส่งกำลังใจให้ ${member.nickname} สำเร็จ! +5 แต้มเข้ามหาลัยของคุณ`
+        : `Cheered ${member.nickname}! +5 University Pts credited`,
+      "success",
+    );
   };
 
   const handleDirectoryBuzzConfirmed = (
@@ -472,13 +538,26 @@ export function CommunityClient({
                       const compactUni =
                         formatUniversityCompact(entry.university, locale) ||
                         entry.university;
+                      const badges = resolveMemberBadges(entry.uid, {
+                        totalSupports: entry.weekly_support_count,
+                        weeklyPoints: entry.weekly_buzz_more,
+                        weeklyHoney: entry.weekly_honey_earned,
+                      });
+                      const matchedDirMember = directory.find(
+                        (m) => m.uid === entry.uid,
+                      );
 
                       return (
                         <div
                           key={entry.uid}
+                          onClick={() => {
+                            if (matchedDirMember) {
+                              void handleOpenMemberProfile(matchedDirMember);
+                            }
+                          }}
                           className={`taste-card-interactive flex flex-col justify-between gap-3 rounded-2xl border p-4 transition-all ${theme.cardClass} ${
-                            entry.is_self ? "ring-2 ring-[#1A73E8]" : ""
-                          }`}
+                            matchedDirMember ? "cursor-pointer" : ""
+                          } ${entry.is_self ? "ring-2 ring-[#1A73E8]" : ""}`}
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span
@@ -530,10 +609,36 @@ export function CommunityClient({
                             </div>
                           </div>
 
-                          <SocialLinkIconRow
-                            links={entry.social_links}
-                            legacyHandle={entry.social_handle}
-                          />
+                          {badges.length > 0 ? (
+                            <div className="flex flex-wrap items-center gap-1">
+                              {badges.map((b) => (
+                                <span
+                                  key={b.id}
+                                  title={isTh ? b.titleTh : b.titleEn}
+                                  className="inline-flex items-center gap-1 rounded-full border border-black/10 bg-white/80 px-2 py-0.5 text-[10px] font-semibold text-[#0F172A]"
+                                >
+                                  <AchievementSvgIcon
+                                    iconKey={b.iconKey}
+                                    unlocked={true}
+                                    sizeClass="h-3 w-3"
+                                  />
+                                  <span className="thai-safe max-w-[11ch] truncate">
+                                    {isTh ? b.titleTh : b.titleEn}
+                                  </span>
+                                </span>
+                              ))}
+                            </div>
+                          ) : null}
+
+                          <div
+                            onClick={(e) => e.stopPropagation()}
+                            className="w-fit"
+                          >
+                            <SocialLinkIconRow
+                              links={entry.social_links}
+                              legacyHandle={entry.social_handle}
+                            />
+                          </div>
 
                           <div className="flex items-center justify-between border-t border-black/10 pt-3 text-xs">
                             <span className="tabular-nums inline-flex items-center gap-1.5 font-bold">
@@ -563,6 +668,11 @@ export function CommunityClient({
                           const compactUni =
                             formatUniversityCompact(entry.university, locale) ||
                             entry.university;
+                          const badges = resolveMemberBadges(entry.uid, {
+                            totalSupports: entry.weekly_support_count,
+                            weeklyPoints: entry.weekly_buzz_more,
+                            weeklyHoney: entry.weekly_honey_earned,
+                          });
 
                           return (
                             <M3eListItem
@@ -611,9 +721,24 @@ export function CommunityClient({
                                 </M3eAvatar>
                               </div>
 
-                              <span className="thai-safe font-semibold text-[#0F172A]">
-                                {entry.nickname}
-                                {entry.is_self ? ` (${t.community.youBadge})` : ""}
+                              <span className="thai-safe inline-flex flex-wrap items-center gap-1.5 font-semibold text-[#0F172A]">
+                                <span>
+                                  {entry.nickname}
+                                  {entry.is_self ? ` (${t.community.youBadge})` : ""}
+                                </span>
+                                {badges.slice(0, 2).map((b) => (
+                                  <span
+                                    key={b.id}
+                                    title={isTh ? b.titleTh : b.titleEn}
+                                    className="inline-flex items-center gap-0.5 rounded-full bg-[#F1F5F9] px-1.5 py-0.5 text-[10px] font-medium text-[#475569]"
+                                  >
+                                    <AchievementSvgIcon
+                                      iconKey={b.iconKey}
+                                      unlocked={true}
+                                      sizeClass="h-2.5 w-2.5"
+                                    />
+                                  </span>
+                                ))}
                               </span>
 
                               <span slot="supporting-text" className="tabular-nums">
@@ -674,20 +799,23 @@ export function CommunityClient({
 
             {/* Section 1B: Live Weekly University Arena — 3-Step Sports Podium | 2 | 1 | 3 | */}
             <section className="flex flex-col gap-4">
-              <div>
-                <h2 className="thai-safe inline-flex items-center gap-2 text-base font-bold text-[#0F172A]">
-                  <Building2 className="h-4 w-4 text-[#1A73E8] stroke-[2]" aria-hidden="true" />
-                  <span>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="thai-safe inline-flex items-center gap-2 text-base font-bold text-[#0F172A]">
+                    <Building2 className="h-4 w-4 text-[#1A73E8] stroke-[2]" aria-hidden="true" />
+                    <span>
+                      {locale === "th"
+                        ? `โพเดียมชิงแชมป์มหาลัย · Week ${campaignWeek}`
+                        : `Week ${campaignWeek} University Podium`}
+                    </span>
+                  </h2>
+                  <p className="thai-safe text-xs text-[#64748B]">
                     {locale === "th"
-                      ? `โพเดียมชิงแชมป์มหาลัย · Week ${campaignWeek}`
-                      : `Week ${campaignWeek} University Podium`}
-                  </span>
-                </h2>
-                <p className="thai-safe text-xs text-[#64748B]">
-                  {locale === "th"
-                    ? "ทุกแต้มจากการช่วยเพื่อน (+10/+20 Bounty) ส่งคลิป (+15) และแจก Honey (+10/Honey) ไหลรวมเข้าคะแนนมหาวิทยาลัยโดยตรง"
-                    : "All points from Buzzing (+10/+20 Bounty), submitting clips (+15), and Honey (+10/Honey) funnel directly into your university total."}
-                </p>
+                      ? "ทุกแต้มจากการช่วยเพื่อน (+10/+20 Bounty) ส่งคลิป (+15) และแจก Honey (+10/Honey) ไหลรวมเข้าคะแนนมหาวิทยาลัยโดยตรง"
+                      : "All points from Buzzing (+10/+20 Bounty), submitting clips (+15), and Honey (+10/Honey) funnel directly into your university total."}
+                  </p>
+                </div>
+                <SquadReferralButton variant="compact" />
               </div>
 
               {/* #1 University Priority Buff Banner */}
@@ -1359,33 +1487,49 @@ export function CommunityClient({
               </M3eCard>
             ) : (
               <div
-                className="grid grid-cols-1 gap-3 md:grid-cols-2"
+                className="grid grid-cols-1 items-stretch gap-3 sm:grid-cols-2 lg:grid-cols-3"
                 style={{
                   contentVisibility: "auto",
-                  containIntrinsicSize: "auto 4.5rem",
+                  containIntrinsicSize: "auto 12rem",
                 }}
               >
                 {filteredDirectory.map((member) => {
                   const fullUni =
                     formatUniversityDisplay(member.university, locale) ||
                     member.university;
-                  const isExpanded = expandedMemberUid === member.uid;
+                  const compactUni =
+                    formatUniversityCompact(member.university, locale) ||
+                    fullUni;
                   const isSelfMember = member.uid === profile.uid;
-                  const memberClips = clipsByMember[member.uid] ?? [];
-                  const isLoadingClips = loadingClipsUid === member.uid;
+                  const badges = resolveMemberBadges(member.uid, {
+                    totalSupports: member.total_supports_all_time,
+                  });
 
                   return (
                     <div
                       key={member.uid}
-                      className="flex flex-col gap-3 rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] p-4"
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => void handleOpenMemberProfile(member)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          void handleOpenMemberProfile(member);
+                        }
+                      }}
+                      className="group flex h-full cursor-pointer flex-col justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] p-4 text-left transition-all hover:border-[#1A73E8]/55 hover:shadow-[0_6px_18px_-10px_rgba(26,115,232,0.28)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8]"
                     >
-                      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                      <div className="flex flex-col gap-2.5">
                         <div className="flex min-w-0 items-center gap-3">
                           <M3eAvatar
                             style={
                               {
-                                "--m3e-avatar-color": "#E8F0FE",
-                                "--m3e-avatar-label-color": "#1A73E8",
+                                "--m3e-avatar-color": isSelfMember
+                                  ? "#1A73E8"
+                                  : "#E8F0FE",
+                                "--m3e-avatar-label-color": isSelfMember
+                                  ? "#FFFFFF"
+                                  : "#1A73E8",
                                 "--m3e-avatar-size": "44px",
                               } as React.CSSProperties
                             }
@@ -1401,98 +1545,73 @@ export function CommunityClient({
                             )}
                           </M3eAvatar>
 
-                          <div className="min-w-0">
-                            <p className="thai-safe truncate text-base font-semibold text-[#0F172A]">
-                              {member.nickname}
-                            </p>
-                            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#475569]">
-                              <span className="tabular-nums font-medium">
-                                {member.gsa_id}
-                              </span>
-                              {fullUni ? (
-                                <span className="thai-safe rounded-md bg-[#F1F5F9] px-2 py-1 font-medium text-[#0F172A]">
-                                  {fullUni}
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <p className="thai-safe truncate text-sm font-bold text-[#0F172A]">
+                                {member.nickname}
+                              </p>
+                              {isSelfMember ? (
+                                <span className="shrink-0 rounded-full bg-[#1A73E8] px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                                  {t.community.youBadge}
                                 </span>
                               ) : null}
-                              <span className="tabular-nums text-[#64748B]">
-                                {member.total_supports_all_time}{" "}
-                                {t.community.allTimeSupportsSuffix}
-                              </span>
                             </div>
+                            <p className="tabular-nums truncate text-xs text-[#64748B]">
+                              {member.gsa_id} · {member.total_supports_all_time}{" "}
+                              {t.community.allTimeSupportsSuffix}
+                            </p>
                           </div>
                         </div>
 
-                        <div className="flex shrink-0 flex-wrap items-center gap-2">
+                        {compactUni ? (
+                          <p
+                            title={fullUni}
+                            className="thai-safe line-clamp-1 w-fit max-w-full truncate rounded-md bg-[#F1F5F9] px-2 py-1 text-xs font-medium text-[#334155]"
+                          >
+                            {compactUni}
+                          </p>
+                        ) : null}
+
+                        {badges.length > 0 ? (
+                          <div className="flex flex-wrap items-center gap-1">
+                            {badges.slice(0, 3).map((b) => (
+                              <span
+                                key={b.id}
+                                title={isTh ? b.titleTh : b.titleEn}
+                                className="inline-flex items-center gap-1 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 text-[10px] font-semibold text-[#334155]"
+                              >
+                                <AchievementSvgIcon
+                                  iconKey={b.iconKey}
+                                  unlocked={true}
+                                  sizeClass="h-3 w-3"
+                                />
+                                <span className="thai-safe max-w-[10ch] truncate">
+                                  {isTh ? b.titleTh : b.titleEn}
+                                </span>
+                              </span>
+                            ))}
+                          </div>
+                        ) : null}
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 border-t border-[#F1F5F9] pt-2.5">
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="min-w-0"
+                        >
                           <SocialLinkIconRow
                             links={member.social_links}
                             legacyHandle={member.social_handle}
-                            showHandleOnSingle
                           />
-                          {!isSelfMember ? (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                void handleToggleMemberClips(member.uid)
-                              }
-                              className="thai-safe inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-2.5 py-1 text-xs font-medium text-[#0F172A] transition-colors hover:bg-[#F1F5F9]"
-                            >
-                              <Video
-                                className="h-3.5 w-3.5 text-[#1A73E8] stroke-[1.5]"
-                                aria-hidden="true"
-                              />
-                              <span>
-                                {isExpanded
-                                  ? t.community.hideClipsBtn
-                                  : t.community.viewClipsBtn}
-                              </span>
-                              {isExpanded ? (
-                                <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
-                              ) : (
-                                <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-                              )}
-                            </button>
-                          ) : null}
                         </div>
-                      </div>
 
-                      {isExpanded ? (
-                        <div className="flex flex-col gap-3 border-t border-[#E2E8F0] pt-3">
-                          {isLoadingClips ? (
-                            <p className="thai-safe text-xs text-[#475569]">
-                              {t.community.loadingClips}
-                            </p>
-                          ) : memberClips.length === 0 ? (
-                            <p className="thai-safe text-xs text-[#475569]">
-                              {t.community.noActiveClips}
-                            </p>
-                          ) : (
-                            memberClips.map((clip) => (
-                              <ClipQueueCard
-                                key={`dir-${clip.clip_id}`}
-                                clip={clip}
-                                source="DIRECTORY"
-                                currentCampaignWeek={campaignWeek}
-                                myUniversity={profile.university}
-                                dailyCapReached={isDailyCapped}
-                                alreadySupported={clip.is_supported_by_me}
-                                onConfirmClick={(c, watchSec, src) =>
-                                  setSelectedDirectoryBuzz({
-                                    clip: c,
-                                    watchDurationSec: watchSec,
-                                    source: src,
-                                  })
-                                }
-                                onWatchRequiredHint={() =>
-                                  showToast(t.hub.watchRequiredHint, "warning")
-                                }
-                                onDailyCapHint={() =>
-                                  showToast(t.hub.dailyCapHint, "warning")
-                                }
-                              />
-                            ))
-                          )}
-                        </div>
-                      ) : null}
+                        <span className="thai-safe inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#F0F7FF] px-2.5 py-1.5 text-xs font-semibold text-[#174EA6] transition-colors group-hover:bg-[#E8F0FE]">
+                          <Video className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+                          <span>
+                            {isTh ? "โปรไฟล์ & คลิป" : "Profile & Clips"}
+                          </span>
+                        </span>
+                      </div>
                     </div>
                   );
                 })}
@@ -1501,6 +1620,221 @@ export function CommunityClient({
           </div>
         </M3eTabPanel>
       </M3eTabs>
+
+      {/* Full Ambassador Profile Modal */}
+      {selectedMember ? (() => {
+        const modalMember = selectedMember;
+        const modalIsSelf = modalMember.uid === profile.uid;
+        const modalFullUni =
+          formatUniversityDisplay(modalMember.university, locale) ||
+          modalMember.university;
+        const modalClips = clipsByMember[modalMember.uid] ?? [];
+        const modalLoading = loadingClipsUid === modalMember.uid;
+        const modalCheered =
+          !modalIsSelf &&
+          cheerVersion >= 0 &&
+          hasCheeredFriendToday(profile.uid, modalMember.uid);
+        const modalBadges = resolveMemberBadges(modalMember.uid, {
+          totalSupports: modalMember.total_supports_all_time,
+        });
+
+        return (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={modalMember.nickname}
+            onClick={() => setSelectedMember(null)}
+            className="fixed inset-0 z-50 flex items-end justify-center bg-[#0F172A]/60 p-0 backdrop-blur-xs sm:items-center sm:p-4"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl border border-[#E2E8F0] bg-[#F8FAFC] shadow-2xl sm:rounded-3xl"
+            >
+              {/* Modal Header */}
+              <div className="flex items-start justify-between gap-3 border-b border-[#E2E8F0] bg-white p-5">
+                <div className="flex min-w-0 items-center gap-3.5">
+                  <M3eAvatar
+                    style={
+                      {
+                        "--m3e-avatar-color": modalIsSelf ? "#1A73E8" : "#FEF7E0",
+                        "--m3e-avatar-label-color": modalIsSelf
+                          ? "#FFFFFF"
+                          : "#451A03",
+                        "--m3e-avatar-size": "52px",
+                      } as React.CSSProperties
+                    }
+                  >
+                    {modalMember.avatar_url ? (
+                      <img
+                        src={modalMember.avatar_url}
+                        alt={modalMember.nickname}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      getInitials(modalMember.nickname)
+                    )}
+                  </M3eAvatar>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="thai-safe truncate text-lg font-bold text-[#0F172A]">
+                        {modalMember.nickname}
+                      </h2>
+                      <span className="tabular-nums rounded-md bg-[#E8F0FE] px-2 py-0.5 text-xs font-semibold text-[#174EA6]">
+                        {modalMember.gsa_id}
+                      </span>
+                    </div>
+                    {modalFullUni ? (
+                      <p className="thai-safe mt-0.5 text-xs font-medium text-[#475569]">
+                        {modalFullUni}
+                      </p>
+                    ) : null}
+                    <p className="tabular-nums mt-0.5 text-xs text-[#64748B]">
+                      {modalMember.total_supports_all_time}{" "}
+                      {t.community.allTimeSupportsSuffix}
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedMember(null)}
+                  aria-label={isTh ? "ปิดหน้าต่าง" : "Close modal"}
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
+                >
+                  <X className="h-4 w-4 stroke-[2]" aria-hidden="true" />
+                </button>
+              </div>
+
+              {/* Modal Body (Scrollable) */}
+              <div className="flex flex-col gap-4 overflow-y-auto p-5">
+                {/* Social Links + Cheer (+5 Uni Pts) Action Row */}
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-white p-3.5">
+                  <SocialLinkIconRow
+                    links={modalMember.social_links}
+                    legacyHandle={modalMember.social_handle}
+                    showHandleOnSingle
+                  />
+
+                  {!modalIsSelf ? (
+                    <button
+                      type="button"
+                      disabled={modalCheered}
+                      onClick={() => handleCheerMember(modalMember)}
+                      className={`taste-btn thai-safe inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-4 text-xs font-bold transition-colors ${
+                        modalCheered
+                          ? "border border-[#34A853]/35 bg-[#E6F4EA] text-[#137333]"
+                          : "bg-[#FBBC04] text-[#451A03] hover:bg-[#F5B400]"
+                      }`}
+                    >
+                      {modalCheered ? (
+                        <>
+                          <CheckCircle2 className="h-4 w-4 stroke-[2.2]" aria-hidden="true" />
+                          <span>
+                            {isTh
+                              ? "ส่งกำลังใจแล้ววันนี้ (+5 แต้ม)"
+                              : "Cheered today (+5 Pts)"}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <Heart className="h-4 w-4 stroke-[2.2]" aria-hidden="true" />
+                          <span>
+                            {isTh
+                              ? "ส่งกำลังใจ / เชียร์เพื่อน (+5 แต้มมหาลัย)"
+                              : "Cheer Ambassador (+5 Uni Pts)"}
+                          </span>
+                        </>
+                      )}
+                    </button>
+                  ) : null}
+                </div>
+
+                {/* Pinned / Showcase Badges */}
+                {modalBadges.length > 0 ? (
+                  <div className="flex flex-col gap-2 rounded-2xl border border-[#E2E8F0] bg-white p-4">
+                    <span className="thai-safe inline-flex items-center gap-1.5 text-xs font-bold text-[#0F172A]">
+                      <Sparkles className="h-3.5 w-3.5 text-[#B45309]" aria-hidden="true" />
+                      <span>
+                        {isTh ? "เหรียญเกียรติยศที่โชว์" : "Showcase Badges"}
+                      </span>
+                    </span>
+                    <div className="flex flex-wrap gap-2">
+                      {modalBadges.map((b) => (
+                        <span
+                          key={b.id}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-xs font-semibold text-[#0F172A]"
+                        >
+                          <AchievementSvgIcon
+                            iconKey={b.iconKey}
+                            unlocked={true}
+                            sizeClass="h-3.5 w-3.5"
+                          />
+                          <span className="thai-safe">
+                            {isTh ? b.titleTh : b.titleEn}
+                          </span>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+
+                {/* Submitted Clips Section */}
+                <div className="flex flex-col gap-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="thai-safe inline-flex items-center gap-1.5 text-sm font-bold text-[#0F172A]">
+                      <Video className="h-4 w-4 text-[#1A73E8]" aria-hidden="true" />
+                      <span>
+                        {isTh
+                          ? `คลิปที่ส่งเข้าระบบ (${modalClips.length})`
+                          : `Submitted Clips (${modalClips.length})`}
+                      </span>
+                    </h3>
+                  </div>
+
+                  {modalLoading ? (
+                    <div className="rounded-2xl border border-[#E2E8F0] bg-white p-6 text-center text-xs text-[#64748B]">
+                      {t.community.loadingClips}
+                    </div>
+                  ) : modalClips.length === 0 ? (
+                    <div className="rounded-2xl border border-[#E2E8F0] bg-white p-6 text-center text-xs text-[#64748B]">
+                      {t.community.noActiveClips}
+                    </div>
+                  ) : (
+                    <div className="flex flex-col gap-4">
+                      {modalClips.map((clip) => (
+                        <ClipQueueCard
+                          key={`modal-${clip.clip_id}`}
+                          clip={clip}
+                          source="DIRECTORY"
+                          currentCampaignWeek={campaignWeek}
+                          myUniversity={profile.university}
+                          dailyCapReached={isDailyCapped}
+                          alreadySupported={clip.is_supported_by_me}
+                          isOwnClip={modalIsSelf}
+                          defaultShowPlayer={true}
+                          onConfirmClick={(c, watchSec, src) =>
+                            setSelectedDirectoryBuzz({
+                              clip: c,
+                              watchDurationSec: watchSec,
+                              source: src,
+                            })
+                          }
+                          onWatchRequiredHint={() =>
+                            showToast(t.hub.watchRequiredHint, "warning")
+                          }
+                          onDailyCapHint={() =>
+                            showToast(t.hub.dailyCapHint, "warning")
+                          }
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })() : null}
 
       <KudosDrawer
         clip={selectedDirectoryBuzz?.clip ?? null}

@@ -1,29 +1,28 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
-  Archive,
   ArrowLeft,
   ArrowRight,
-  BookOpen,
   Bug,
   CheckCircle2,
+  ChevronDown,
   Cookie,
   Crown,
   Flame,
-  Lightbulb,
+  Heart,
+  Megaphone,
   ShieldCheck,
   Sparkles,
-  Ticket,
+  Target,
   Trophy,
   Zap,
 } from "lucide-react";
 import { getServerLocale } from "@/lib/i18n-server";
-import { BuzzBoltIcon, HoneyIcon } from "@/components/icons/PlatformIcons";
 
 export const metadata: Metadata = {
-  title: "Leader Playbook & Policies — GSA Buzz",
+  title: "15-Second Playbook & Policies — GSA Buzz",
   description:
-    "How to dominate the GSA Buzz feed, how Buzz Tickets and Honey work, 11-Week Waterfall rules, and Usage, Privacy & Cookie Policies.",
+    "Quick 3-step GSA Buzz playbook for Batch 2 ambassadors plus collapsible Terms, Privacy & Cookie policies.",
 };
 
 export default async function GuideAndPoliciesPage() {
@@ -32,15 +31,15 @@ export default async function GuideAndPoliciesPage() {
 
   return (
     <div className="min-h-dvh bg-[#F8FAFC] px-4 py-8 text-[#0F172A] md:px-8 md:py-12">
-      <div className="mx-auto flex w-full max-w-4xl flex-col gap-8">
-        {/* Top Navigation Row */}
+      <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
+        {/* Top Row */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link
             href="/hub"
-            className="taste-btn thai-safe inline-flex items-center gap-2 rounded-full border border-[#E2E8F0] bg-white px-4 py-2 text-xs font-semibold text-[#0F172A] shadow-2xs hover:bg-[#F1F5F9]"
+            className="taste-btn thai-safe inline-flex items-center gap-2 rounded-full border border-[#E2E8F0] bg-white px-4 py-2 text-xs font-semibold text-[#0F172A] hover:bg-[#F1F5F9]"
           >
             <ArrowLeft className="h-4 w-4 stroke-[2]" aria-hidden="true" />
-            <span>{isTh ? "กลับสู่ Buzz Hub" : "Back to Buzz Hub"}</span>
+            <span>{isTh ? "กลับไปป้อน Buzz" : "Back to Buzz Hub"}</span>
           </Link>
 
           <Link
@@ -49,409 +48,234 @@ export default async function GuideAndPoliciesPage() {
           >
             <Bug className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
             <span>
-              {isTh
-                ? "แจ้งบัค / เสนอแนะระบบ (รับคะแนนพิเศษจากแอดมิน)"
-                : "Report Bug / Suggest Idea (+Admin Bonus)"}
+              {isTh ? "แจ้งบัค / เสนอไอเดีย (+15 แต้ม)" : "Bug Bounty (+15 Pts)"}
             </span>
           </Link>
         </div>
 
-        {/* Hero Header */}
-        <header className="relative overflow-hidden rounded-3xl border border-[#E2E8F0] bg-white p-6 shadow-[0_2px_12px_rgba(15,23,42,0.03)] md:p-8">
-          <div className="flex flex-col gap-3">
-            <div className="inline-flex w-fit items-center gap-2 rounded-full border border-[#1A73E8]/25 bg-[#E8F0FE] px-3 py-1 text-xs font-bold text-[#174EA6]">
-              <BookOpen className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
-              <span>
-                {isTh
-                  ? "คัมภีร์ผู้นำ GSA Buzz & นโยบายระบบ (11-Week Campaign)"
-                  : "GSA Buzz Leader Playbook & Official Policies"}
-              </span>
-            </div>
-
-            <h1 className="thai-safe text-2xl font-extrabold tracking-tight text-[#0F172A] md:text-3xl">
-              {isTh
-                ? "เทคนิคการเป็นผู้นำ ชิงคะแนนดันคลิปขึ้นฟีด และกติกาเศรษฐกิจ GSA Buzz"
-                : "How to Dominate the Feed, Master Buzz & Honey, and Win the 11-Week Season"}
-            </h1>
-            <p className="thai-safe max-w-2xl text-sm leading-relaxed text-[#475569]">
-              {isTh
-                ? "คู่มือฉบับสมบูรณ์สำหรับ Google Student Ambassadors Batch 2 ทั้ง 500 คน: เข้าใจกลไกตั๋ว Buzz, วิธีหา Honey ขึ้นแท่น Weekly Boss, ทริคดันคลิปให้โดดเด่นบนฟีด และนโยบายการใช้งาน ความเป็นส่วนตัว และคุกกี้"
-                : "The complete handbook for 500 Batch 2 Google Student Ambassadors: master Buzz Tickets, earn creator-verified Honey, boost your clips across the 4-Wave Feed, and review our Usage, Privacy, and Cookie policies."}
-            </p>
-          </div>
+        {/* Ultra-Simple Hero */}
+        <header className="rounded-3xl border border-[#E2E8F0] bg-white p-6 md:p-8">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E8F0FE] px-3 py-1 text-xs font-bold text-[#174EA6]">
+            <Zap className="h-3.5 w-3.5 stroke-[2.2]" aria-hidden="true" />
+            <span>
+              {isTh ? "อ่านจบใน 15 วินาที · GSA Buzz Batch 2" : "15-Second Playbook · GSA Buzz"}
+            </span>
+          </span>
+          <h1 className="thai-safe mt-3 text-2xl font-bold tracking-tight text-[#0F172A] md:text-3xl">
+            {isTh
+              ? "เล่น GSA Buzz ยังไงให้คลิปแมส และพามหาลัยขึ้นอันดับ 1?"
+              : "How to Go Viral & Carry Your University to #1 in 3 Steps"}
+          </h1>
+          <p className="thai-safe mt-1.5 text-sm text-[#64748B]">
+            {isTh
+              ? "กติกาสั้นๆ 3 ข้อที่ชาว #TeamGoogle ใช้ป้อนอาหารอัลกอริทึมไปด้วยกัน"
+              : "Three simple rules 500 #TeamGoogle ambassadors use to feed the algorithm together."}
+          </p>
         </header>
 
-        {/* SECTION 1: Dual-Currency Tokenomics (What is Buzz? What is Honey?) */}
-        <section className="flex flex-col gap-4">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#0F172A] text-white">
-              <Zap className="h-4 w-4 stroke-[2]" aria-hidden="true" />
-            </div>
-            <h2 className="thai-safe text-xl font-bold text-[#0F172A]">
-              {isTh
-                ? "1. Buzz คืออะไร? Honey คืออะไร? และหายังไง?"
-                : "1. What are Buzz and Honey, and how do you earn them?"}
-            </h2>
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {/* Buzz Card */}
-            <div className="flex flex-col justify-between gap-4 rounded-2xl border border-[#E2E8F0] bg-white p-6">
-              <div className="flex flex-col gap-3">
-                <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-2 rounded-full bg-[#E8F0FE] px-3 py-1 text-xs font-bold text-[#174EA6]">
-                    <BuzzBoltIcon className="h-4 w-4" />
-                    <span>Buzz (พลังงานปลดล็อกตั๋วลงคลิป)</span>
-                  </span>
-                  <span className="tabular-nums text-xs font-semibold text-[#64748B]">
-                    Max 6 / {isTh ? "วัน" : "day"}
-                  </span>
-                </div>
-
-                <h3 className="thai-safe text-base font-bold text-[#0F172A]">
-                  {isTh
-                    ? "ใช้ปลดล็อกสิทธิ์ลงคลิปปัจจุบัน & คลิปย้อนหลัง"
-                    : "Utility Energy to Unlock Mission Tickets"}
-                </h3>
-                <p className="thai-safe text-xs leading-relaxed text-[#475569]">
-                  {isTh
-                    ? "ทุกครั้งที่คุณกดดูคลิปของเพื่อนผ่านปุ่ม 1. Watch นานอย่างน้อย 25 วินาที แล้วกลับมาพิมพ์คอมเมนต์ Kudos ยืนยัน คุณจะได้รับ 1 Buzz ทันที พร้อมบวกคะแนนให้รัง Buzzer รวม (+1) และแต้มมหาวิทยาลัย (+10 หรือ +15 แต้ม)"
-                    : "Every time you watch a peer's clip for at least 25 seconds and leave a verified Kudos comment, you earn 1 Buzz, add +1 to the Global Buzzer Hive, and earn +10 (or +15 Retro) University points."}
-                </p>
+        {/* Visual 3-Step Playbook */}
+        <section
+          aria-label={isTh ? "กติกา 3 ขั้นตอน" : "3-Step Playbook"}
+          className="grid grid-cols-1 gap-4 md:grid-cols-3"
+        >
+          {/* Step 1 */}
+          <article className="flex flex-col justify-between gap-4 rounded-2xl border border-[#E2E8F0] bg-white p-5">
+            <div className="flex flex-col gap-3">
+              <div className="flex items-center justify-between">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E8F0FE] text-[#1A73E8]">
+                  <Heart className="h-5 w-5 stroke-[2]" aria-hidden="true" />
+                </span>
+                <span className="tabular-nums text-xs font-bold text-[#1A73E8]">
+                  STEP 01
+                </span>
               </div>
-
-              <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 text-xs">
-                <p className="font-bold text-[#0F172A]">
-                  {isTh
-                    ? "กติกาตั๋ว 6 ใบต่อสัปดาห์ (ปัจจุบัน 3 + ย้อนหลัง 3):"
-                    : "6 Weekly Tickets (3 Current + 3 Backlog):"}
-                </p>
-                <ul className="thai-safe mt-1.5 space-y-1 text-[#475569]">
-                  <li>
-                    •{" "}
-                    <strong>
-                      {isTh ? "ตั๋วสัปดาห์ปัจจุบัน (3 ใบ):" : "Current Week (3):"}
-                    </strong>{" "}
-                    {isTh
-                      ? "ใบที่ 1 ฟรี (0 Buzz) · ใบที่ 2 ใช้ 3 Buzz · ใบที่ 3 ใช้ 6 Buzz"
-                      : "Ticket #1 Free (0 Buzz) · #2 at 3 Buzz · #3 at 6 Buzz"}
-                  </li>
-                  <li>
-                    •{" "}
-                    <strong>
-                      {isTh ? "ตั๋วคลังย้อนหลัง (3 ใบ):" : "Backlog Vault (3):"}
-                    </strong>{" "}
-                    {isTh
-                      ? "ใบที่ 1 ฟรีทันที (0 Buzz) · ใบที่ 2 ใช้ 2 Buzz · ใบที่ 3 ใช้ 4 Buzz"
-                      : "Ticket #1 Free (0 Buzz) · #2 at 2 Buzz · #3 at 4 Buzz"}
-                  </li>
-                </ul>
-              </div>
-            </div>
-
-            {/* Honey Card */}
-            <div className="flex flex-col justify-between gap-4 rounded-2xl border border-[#FBBC04]/60 bg-white p-6">
-              <div className="flex flex-col gap-3">
-                <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-2 rounded-full bg-[#FEF7E0] px-3 py-1 text-xs font-bold text-[#9A4A00]">
-                    <HoneyIcon className="h-4 w-4" />
-                    <span>Honey (แต้มเกียรติยศชิงตำแหน่ง Boss)</span>
-                  </span>
-                  <span className="text-xs font-semibold text-[#9A4A00]">
-                    {isTh ? "เจ้าของคลิปมอบให้เท่านั้น" : "Creator-Verified"}
-                  </span>
-                </div>
-
-                <h3 className="thai-safe text-base font-bold text-[#0F172A]">
-                  {isTh
-                    ? "ใช้ชิงอันดับ Weekly Boss & แลก Spotlight ปักหมุดคลิป 15 นาที"
-                    : "Prestige Merit for Weekly Boss & 15m Spotlight"}
-                </h3>
-                <p className="thai-safe text-xs leading-relaxed text-[#475569]">
-                  {isTh
-                    ? "Honey ไม่สามารถปั๊มเองได้จากการกดดูทั่วไป แต่จะได้เมื่อคุณเขียนคอมเมนต์ที่ตอบโจทย์และช่วยเหลือเจ้าของคลิปได้จริง จนเจ้าของคลิปเข้าไปกดมอบรางวัลให้ในหน้า กล่อง Kudos (/inbox)"
-                    : "Honey cannot be farmed by passive views. You earn Honey when the clip creator verifies your comment in their Kudos Inbox (/inbox) as genuinely helpful."}
-                </p>
-              </div>
-
-              <div className="rounded-xl border border-[#FBBC04]/40 bg-[#FEF7E0]/55 p-3.5 text-xs">
-                <p className="font-bold text-[#451A03]">
-                  {isTh
-                    ? "ระดับรางวัล Honey ต่อ 1 คลิปภารกิจ:"
-                    : "Honey Rewards per Mission Clip:"}
-                </p>
-                <ul className="thai-safe mt-1.5 space-y-1 text-[#451A03]">
-                  <li className="flex items-center gap-1.5">
-                    <Crown className="h-3.5 w-3.5 shrink-0 text-[#B45309]" aria-hidden="true" />
-                    <span>
-                      <strong>Best Feedback (1 รางวัล/คลิป):</strong>{" "}
-                      {isTh
-                        ? "รับ +3 Honey และโบนัสมหาวิทยาลัย +20 แต้ม"
-                        : "+3 Honey & +20 University Buzz More points"}
-                    </span>
-                  </li>
-                  <li className="flex items-center gap-1.5">
-                    <Lightbulb className="h-3.5 w-3.5 shrink-0 text-[#188038]" aria-hidden="true" />
-                    <span>
-                      <strong>Helpful Tip (2 รางวัล/คลิป):</strong>{" "}
-                      {isTh
-                        ? "รับ +1 Honey และโบนัสมหาวิทยาลัย +10 แต้ม"
-                        : "+1 Honey & +10 University Buzz More points"}
-                    </span>
-                  </li>
-                </ul>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* SECTION 2: 5 Leader Techniques to Make Your Clip Jump to the Top of the Feed */}
-        <section className="flex flex-col gap-4 rounded-3xl border border-[#E2E8F0] bg-white p-6 md:p-8">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#FEF7E0] text-[#B45309]">
-              <Trophy className="h-4 w-4 stroke-[2]" aria-hidden="true" />
-            </div>
-            <div>
-              <h2 className="thai-safe text-xl font-bold text-[#0F172A]">
+              <h2 className="thai-safe text-base font-bold text-[#0F172A]">
                 {isTh
-                  ? "2. เทคนิคการเป็นผู้นำ: 5 ทริคดันลิงก์คลิปให้โดดเด่นและชิงคะแนนสูงสุด"
-                  : "2. Leader Playbook: 5 Pro Tricks to Boost Your Clip & Rank #1"}
+                  ? "ดู & เม้นต์จริงในแอป (25 วิ)"
+                  : "Watch & Comment in Real App (25s)"}
               </h2>
-              <p className="thai-safe text-xs text-[#475569]">
+              <p className="thai-safe text-xs leading-relaxed text-[#475569]">
                 {isTh
-                  ? "ทำตามขั้นตอนนี้เพื่อให้คลิปของคุณไหลขึ้นคลื่น Wave 1 → Wave 4 และกวาดแต้มเข้ามหาวิทยาลัยได้เร็วที่สุด"
-                  : "Follow these strategies to push your clips through Waves 1–4 and maximize your Honey & University score."}
+                  ? "กดเปิดคลิปเพื่อนใน TikTok / IG / Shorts จริง ดูครบ 25 วิ กดไลก์ + เม้นต์จริง แล้วกลับมากดส่ง Buzz เพื่อรับแต้มแบกมหาลัย + ปลดล็อกตั๋วลงคลิป"
+                  : "Open the peer's clip in TikTok/IG/Shorts, watch 25s, drop a real like & comment, then verify Buzz to earn University Pts & unlock mission tickets."}
               </p>
             </div>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
-            <div className="flex items-start gap-3.5 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#1A73E8] text-xs font-bold text-white">
-                1
-              </span>
-              <div>
-                <h3 className="thai-safe text-sm font-bold text-[#0F172A]">
-                  {isTh
-                    ? "ตั้ง “หัวข้อ + โจทย์คอมเมนต์” ให้เฉพาะเจาะจงในขั้นตอนที่ 2"
-                    : "Write a Sharp Topic & Specific Question in Step 2"}
-                </h3>
-                <p className="thai-safe mt-1 text-xs leading-relaxed text-[#475569]">
-                  {isTh
-                    ? "โจทย์ของคุณคือสิ่งแรกที่แสดงเด่นสุดกลางการ์ดในฟีด แทนที่จะปล่อยว่าง ให้ถามเจาะจง เช่น “[รีวิว Gemini Live] เปิดคลิป 3 วิแรกน่าหยุดดูไหม หรือควรเพิ่มซับตรงไหน?” เพื่อนจะกล้ากดดูและคอมเมนต์ง่ายขึ้นมาก"
-                    : "Your feedback prompt is the centerpiece of your feed card. Ask a concrete question like '[Gemini Live Demo] Does the first 3s hook you?' so peers know exactly what to comment."}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-start gap-3.5 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#1A73E8] text-xs font-bold text-white">
-                2
-              </span>
-              <div>
-                <h3 className="thai-safe text-sm font-bold text-[#0F172A]">
-                  {isTh
-                    ? "ใช้ตั๋ว Backlog ย้อนหลังให้ครบ 3 ใบ (ได้ป้ายทอง 1.5x ดึงดูดคน)"
-                    : "Use All 3 Backlog Vault Tickets (1.5x Retro Magnet)"}
-                </h3>
-                <p className="thai-safe mt-1 text-xs leading-relaxed text-[#475569]">
-                  {isTh
-                    ? "ทุกบัญชีได้ตั๋วย้อนหลังใบแรกฟรีทันที! คลิปที่ส่งในคลังย้อนหลังจะมีป้ายทอง [1.5x (+15 pts)] ติดบนการ์ด ทำให้เพื่อนที่กำลังปั๊มแต้มให้มหาวิทยาลัยรีบกดเข้ามาดูคลิปย้อนหลังของคุณก่อนใคร"
-                    : "Every account gets Backlog Ticket #1 free! Retro clips carry a golden [1.5x (+15 pts)] badge that attracts peers hunting extra University points."}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-start gap-3.5 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#1A73E8] text-xs font-bold text-white">
-                3
-              </span>
-              <div>
-                <h3 className="thai-safe text-sm font-bold text-[#0F172A]">
-                  {isTh
-                    ? "แนบลิงก์สำรองครบ 3 แพลตฟอร์ม (TikTok + Reels + Shorts)"
-                    : "Attach Multi-Platform Mirror Links (TikTok + Reels + Shorts)"}
-                </h3>
-                <p className="thai-safe mt-1 text-xs leading-relaxed text-[#475569]">
-                  {isTh
-                    ? "เพื่อนแต่ละคนถนัดแอปต่างกัน การแนบลิงก์สำรองในขั้นตอนที่ 3 ช่วยให้เพื่อนสลับไปกดดูในแอปที่ตัวเองล็อกอินค้างไว้ได้ทันที ไม่กดข้ามคลิปของคุณ และยังปลดล็อกตราความสำเร็จ ‘ผู้ครองจักรวาล 3 แพลตฟอร์ม’ ด้วย"
-                    : "Peers prefer different apps. Attaching mirror links lets supporters watch on their logged-in app without friction and unlocks the Tri-Platform achievement."}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-start gap-3.5 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#1A73E8] text-xs font-bold text-white">
-                4
-              </span>
-              <div>
-                <h3 className="thai-safe text-sm font-bold text-[#0F172A]">
-                  {isTh
-                    ? "ใช้ 5 Honey เปิดลำแสง Spotlight ปักหมุดบนสุดของเว็บ 15 นาที"
-                    : "Burn 5 Spendable Honey for a 15-Minute Spotlight Pin"}
-                </h3>
-                <p className="thai-safe mt-1 text-xs leading-relaxed text-[#475569]">
-                  {isTh
-                    ? "เมื่อสะสม Honey พร้อมใช้ครบ 5 แต้ม คุณสามารถกดปุ่ม ‘แลก Spotlight 15 นาที’ เพื่อปักหมุดคลิปไว้บนสุดของหน้า Buzz Hub ให้เพื่อนทุกคนเห็นเป็นคลิปแรก (คะแนนอันดับ Weekly Boss ของคุณไม่ลดลง!)"
-                    : "Spend 5 Honey to pin your clip at the very top of Buzz Hub for 15 minutes. Spending Honey never reduces your Weekly Boss leaderboard score!"}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* 11-Week Waterfall Lifecycle Banner */}
-          <div className="mt-1 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#FBBC04]/50 bg-[#FEF7E0]/60 p-4">
-            <div className="flex items-start gap-3">
-              <Archive
-                className="mt-0.5 h-5 w-5 shrink-0 text-[#B45309] stroke-[1.9]"
-                aria-hidden="true"
-              />
-              <div>
-                <h3 className="thai-safe text-sm font-bold text-[#451A03]">
-                  {isTh
-                    ? "ระบบหมุนเวียนคลื่น 11 สัปดาห์ (Week 7 → Week 8 → ... → Week 11)"
-                    : "11-Week Waterfall Lifecycle (Week 7 → Week 8 → ... → Week 11)"}
-                </h3>
-                <p className="thai-safe mt-0.5 text-xs text-[#9A4A00]">
-                  {isTh
-                    ? "เมื่อหมดรอบสัปดาห์ที่ 7 ระบบจะล็อกแชมป์เข้า Hall of Fame และย้ายคลิปสัปดาห์ที่ 7 เข้าสู่คลื่นย้อนหลัง (รับโบนัส 1.5x อัตโนมัติ) เพื่อเปิดทางให้คลื่นสัปดาห์ที่ 8 ขึ้นเป็นคิวหลัก และไล่ระดับต่อไปจนครบ 11 สัปดาห์โดยไม่มีคลิปไหนสูญเปล่า"
-                    : "When Week 7 ends, champions are locked into the Hall of Fame and all Week 7 clips shift into the 1.5x Retro Waterfall queue as Week 8 takes center stage—continuing through Week 11."}
-                </p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* SECTION 3: Terms of Usage, Privacy Policy, and Cookie Policy */}
-        <section className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          {/* Usage Policy */}
-          <article className="flex flex-col gap-3 rounded-2xl border border-[#E2E8F0] bg-white p-5">
-            <div className="inline-flex w-fit items-center gap-1.5 rounded-lg bg-[#F1F5F9] px-2.5 py-1 text-xs font-bold text-[#0F172A]">
-              <CheckCircle2 className="h-3.5 w-3.5 text-[#1A73E8] stroke-[2]" aria-hidden="true" />
-              <span>{isTh ? "นโยบายการใช้งาน" : "Terms of Usage"}</span>
-            </div>
-            <h3 className="thai-safe text-sm font-bold text-[#0F172A]">
+            <div className="rounded-xl bg-[#F8FAFC] px-3 py-2 text-[11px] font-semibold text-[#0F172A]">
               {isTh
-                ? "กติกาคอมมูนิตี้ปิดและการป้องกันการฮั้ว 4 ชั้น"
-                : "Closed Community & 4-Layer Anti-Collusion"}
-            </h3>
-            <ul className="thai-safe space-y-2 text-xs leading-relaxed text-[#475569]">
-              <li>
-                •{" "}
-                {isTh
-                  ? "สงวนสิทธิ์เฉพาะสมาชิก Google Student Ambassador Thailand Batch 2 ที่มีรหัส GSATHBxxxx เท่านั้น"
-                  : "Exclusively for verified GSA Thailand Batch 2 members (GSATHBxxxx)."}
-              </li>
-              <li>
-                •{" "}
-                {isTh
-                  ? "ต้องรับชมคลิปจริงอย่างน้อย 25 วินาที (ตรวจสอบผ่าน Page Visibility API) และคอมเมนต์อย่างสร้างสรรค์"
-                  : "Requires genuine 25-second watch time (verified via Page Visibility API) and constructive feedback."}
-              </li>
-              <li>
-                •{" "}
-                {isTh
-                  ? "ระบบจำกัดโควตามอบ Honey ข้ามคน (1-on-1 Weekly Lock) และเพดานคนมหาลัยเดียวกันไม่เกิน 30% เพื่อความยุติธรรม"
-                  : "Enforces 1-on-1 weekly Honey locks and a 30% intra-university cap for fair play."}
-              </li>
-            </ul>
+                ? "ช่วยได้ไม่จำกัด/วัน · เม้นต์ปลอมหัก -30 pts"
+                : "Unlimited daily · Fake comment = -30 pts"}
+            </div>
           </article>
 
-          {/* Privacy Policy */}
-          <article className="flex flex-col gap-3 rounded-2xl border border-[#E2E8F0] bg-white p-5">
-            <div className="inline-flex w-fit items-center gap-1.5 rounded-lg bg-[#E8F0FE] px-2.5 py-1 text-xs font-bold text-[#174EA6]">
-              <ShieldCheck className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
-              <span>{isTh ? "นโยบายความเป็นส่วนตัว" : "Privacy Policy"}</span>
+          {/* Step 2 */}
+          <article className="flex flex-col justify-between gap-4 rounded-2xl border border-[#FBBC04]/60 bg-[#FFFBEB] p-5">
+            <div className="flex flex-col gap-3">
+              <div className="flex items-center justify-between">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#FBBC04] text-[#451A03]">
+                  <Target className="h-5 w-5 stroke-[2]" aria-hidden="true" />
+                </span>
+                <span className="tabular-nums text-xs font-bold text-[#9A4A00]">
+                  STEP 02
+                </span>
+              </div>
+              <h2 className="thai-safe text-base font-bold text-[#0F172A]">
+                {isTh ? "คลิป 0–2 Buzz = ค่าหัว x2" : "0–2 Buzz Clips = 2x Bounty"}
+              </h2>
+              <p className="thai-safe text-xs leading-relaxed text-[#78350F]">
+                {isTh
+                  ? "คลิปเพื่อนใหม่ที่เพิ่งลง (0–2 Buzz) จะติดป้ายค่าหัว x2 รีบช่วยเพื่อนใหม่รับทันที +20 ถึง +30 แต้ม เพื่อปั่นมหาลัยขึ้นโพเดียมเร็วสุด!"
+                  : "Fresh clips with 0–2 Buzzes trigger a 2x Bounty (+20/+30 pts). Jump in early to rocket your university up the podium."}
+              </p>
             </div>
-            <h3 className="thai-safe text-sm font-bold text-[#0F172A]">
+            <div className="rounded-xl bg-white/80 px-3 py-2 text-[11px] font-semibold text-[#9A4A00]">
               {isTh
-                ? "การคุ้มครองข้อมูลส่วนบุคคลและอีเมล"
-                : "Personal Data & Email Protection"}
-            </h3>
-            <ul className="thai-safe space-y-2 text-xs leading-relaxed text-[#475569]">
-              <li>
-                •{" "}
-                {isTh
-                  ? "จัดเก็บเฉพาะข้อมูลที่จำเป็นต่อระบบคิว: รหัส GSA ID, ชื่อเล่น, มหาวิทยาลัย, ลิงก์คลิปภารกิจ และประวัติการส่ง Kudos"
-                  : "Stores only essential profile data: GSA ID, nickname, university, mission clip URLs, and Kudos logs."}
-              </li>
-              <li>
-                •{" "}
-                {isTh
-                  ? "อีเมลบัญชี Google ของคุณถูกปกป้องด้วย Row Level Security (RLS) และไม่ถูกแสดงบนหน้าสาธารณะหรือทำเนียบสมาชิก"
-                  : "Your Google email is protected by Row Level Security (RLS) and never shown publicly."}
-              </li>
-              <li>
-                •{" "}
-                {isTh
-                  ? "ไม่มีการนำข้อมูลไปขายหรือส่งต่อให้บุคคลภายนอก และสามารถแจ้งขอลบข้อมูลได้ตลอดเวลา"
-                  : "Zero third-party data selling; you can request account deletion at any time."}
-              </li>
-            </ul>
+                ? "ส่งคลิป +15 · ช่วยเพื่อน +10 (+20 x2) · ย้อนหลัง 1.5x"
+                : "Submit +15 · Support +10 (+20 2x) · Retro 1.5x"}
+            </div>
           </article>
 
-          {/* Cookie Policy */}
-          <article className="flex flex-col gap-3 rounded-2xl border border-[#E2E8F0] bg-white p-5">
-            <div className="inline-flex w-fit items-center gap-1.5 rounded-lg bg-[#FEF7E0] px-2.5 py-1 text-xs font-bold text-[#9A4A00]">
-              <Cookie className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
-              <span>{isTh ? "นโยบายคุกกี้ (Cookies)" : "Cookie Policy"}</span>
+          {/* Step 3 */}
+          <article className="flex flex-col justify-between gap-4 rounded-2xl border border-[#E2E8F0] bg-white p-5">
+            <div className="flex flex-col gap-3">
+              <div className="flex items-center justify-between">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0F172A] text-[#FBBC04]">
+                  <Crown className="h-5 w-5 stroke-[2]" aria-hidden="true" />
+                </span>
+                <span className="tabular-nums text-xs font-bold text-[#188038]">
+                  STEP 03
+                </span>
+              </div>
+              <h2 className="thai-safe text-base font-bold text-[#0F172A]">
+                {isTh
+                  ? "แข่งกันช่วย = คลิปแมสยกแก๊ง"
+                  : "Compete to Help = Everyone Goes Viral"}
+              </h2>
+              <p className="thai-safe text-xs leading-relaxed text-[#475569]">
+                {isTh
+                  ? "ใครช่วยเพื่อนเยอะสุดของวันขึ้นบัลลังก์ King of the Day ดันคลิปโชว์หน้าสุด ส่วนมหาลัยอันดับ 1 ได้บัฟ +Priority คิวดันคลิปไวพิเศษทั้งสถาบัน!"
+                  : "Top daily helper claims King of the Day on the Hub hero. The #1 University unlocks +Priority Queue Buff for every campus member!"}
+              </p>
             </div>
-            <h3 className="thai-safe text-sm font-bold text-[#0F172A]">
+            <div className="rounded-xl bg-[#E6F4EA] px-3 py-2 text-[11px] font-semibold text-[#137333]">
               {isTh
-                ? "ใช้เฉพาะคุกกี้ที่จำเป็นต่อการทำงาน (Strictly Necessary)"
-                : "Strictly Necessary Functional Cookies Only"}
-            </h3>
-            <ul className="thai-safe space-y-2 text-xs leading-relaxed text-[#475569]">
-              <li>
-                •{" "}
-                {isTh
-                  ? "คุกกี้ยืนยันตัวตน (Supabase Auth Session): ใช้จดจำสถานะการล็อกอิน Google OAuth ของคุณให้ปลอดภัย"
-                  : "Supabase Auth Session cookies: securely keep you signed in via Google OAuth."}
-              </li>
-              <li>
-                •{" "}
-                {isTh
-                  ? "คุกกี้และการตั้งค่าหน้าจอ (`gsa_buzz_locale`, `gsa_buzz_sidebar_collapsed`, `gsa_buzz_pref_platform`): จดจำภาษา ไทย/อังกฤษ การหุบแถบด้านซ้าย และแอปวิดีโอที่คุณถนัด"
-                  : "UI preference storage (`gsa_buzz_locale`, sidebar state, preferred video app)."}
-              </li>
-              <li>
-                •{" "}
-                {isTh
-                  ? "ไม่มีการใช้คุกกี้โฆษณาหรือตัวติดตามพฤติกรรมข้ามเว็บไซต์ (No Ad/Tracking Cookies)"
-                  : "Zero advertising or cross-site tracking cookies are used."}
-              </li>
-            </ul>
+                ? "5 Honey = ปักหมุด VIP การันตี 10 Buzz จริง"
+                : "5 Honey = VIP Pin guaranteed 10 real Buzzes"}
+            </div>
           </article>
         </section>
 
-        {/* Bottom CTA to Bug Bounty / Feedback */}
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#E2E8F0] bg-[#0F172A] p-6 text-white">
-          <div className="flex items-center gap-3.5">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#FBBC04] text-[#451A03]">
-              <Sparkles className="h-5 w-5 stroke-[2]" aria-hidden="true" />
-            </div>
-            <div>
-              <h3 className="thai-safe text-base font-bold">
-                {isTh
-                  ? "พบบัคในระบบ หรือมีไอเดียเจ๋งๆ อยากให้เพิ่มใน GSA Buzz?"
-                  : "Found a bug or have a feature idea for GSA Buzz?"}
-              </h3>
-              <p className="thai-safe text-xs text-[#CBD5E1]">
-                {isTh
-                  ? "ส่งรายงานให้ทีมแอดมินตรวจสอบ รับคะแนนพิเศษ (+Honey และ +Buzz More) เข้าโปรไฟล์และมหาวิทยาลัยของคุณทันทีที่ได้รับการอนุมัติ"
-                  : "Submit a report to the admin team and earn bonus Honey & University Buzz More points when approved!"}
-              </p>
-            </div>
+        {/* Compact Bonus Cheat Sheet */}
+        <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="flex flex-col gap-1 rounded-2xl border border-[#E2E8F0] bg-white p-3.5">
+            <Sparkles className="h-4 w-4 text-[#B45309]" aria-hidden="true" />
+            <span className="thai-safe text-xs font-bold text-[#0F172A]">
+              {isTh ? "แจก Honey ให้เพื่อน" : "Award Honey"}
+            </span>
+            <span className="thai-safe text-[11px] text-[#64748B]">
+              {isTh ? "กดในกล่อง Kudos (+10/+20 pts)" : "In Kudos Inbox (+10/+20 pts)"}
+            </span>
           </div>
+          <div className="flex flex-col gap-1 rounded-2xl border border-[#E2E8F0] bg-white p-3.5">
+            <Megaphone className="h-4 w-4 text-[#1A73E8]" aria-hidden="true" />
+            <span className="thai-safe text-xs font-bold text-[#0F172A]">
+              {isTh ? "ชวนเพื่อนม.เดียวกัน" : "Campus Referral"}
+            </span>
+            <span className="thai-safe text-[11px] text-[#64748B]">
+              {isTh ? "แชร์ ?ref= รับ +30 แต้ม/คน" : "Share ?ref= for +30 pts/peer"}
+            </span>
+          </div>
+          <div className="flex flex-col gap-1 rounded-2xl border border-[#E2E8F0] bg-white p-3.5">
+            <Trophy className="h-4 w-4 text-[#188038]" aria-hidden="true" />
+            <span className="thai-safe text-xs font-bold text-[#0F172A]">
+              {isTh ? "ปลดล็อก 22 เหรียญ" : "Unlock 22 Badges"}
+            </span>
+            <span className="thai-safe text-[11px] text-[#64748B]">
+              {isTh ? "รับโบนัส +15 ถึง +50 pts" : "+15 to +50 Uni Pts per badge"}
+            </span>
+          </div>
+          <div className="flex flex-col gap-1 rounded-2xl border border-[#E2E8F0] bg-white p-3.5">
+            <Flame className="h-4 w-4 text-[#EA4335]" aria-hidden="true" />
+            <span className="thai-safe text-xs font-bold text-[#0F172A]">
+              {isTh ? "เชียร์เพื่อนในทำเนียบ" : "Cheer Directory Peers"}
+            </span>
+            <span className="thai-safe text-[11px] text-[#64748B]">
+              {isTh ? "กดเชียร์เพื่อน +5 แต้ม/คน/วัน" : "Tap Cheer for +5 Uni Pts/day"}
+            </span>
+          </div>
+        </section>
 
+        {/* Collapsible Policies Accordion */}
+        <section
+          aria-label={isTh ? "นโยบายระบบ" : "Policies"}
+          className="flex flex-col gap-2.5"
+        >
+          <h2 className="thai-safe px-1 text-xs font-bold uppercase tracking-wider text-[#64748B]">
+            {isTh ? "นโยบายการใช้งาน & ความเป็นส่วนตัว" : "Policies & Fair Play"}
+          </h2>
+
+          <details className="group rounded-2xl border border-[#E2E8F0] bg-white px-5 py-3.5">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-[#0F172A]">
+              <span className="inline-flex items-center gap-2">
+                <CheckCircle2 className="h-4 w-4 text-[#1A73E8]" aria-hidden="true" />
+                <span className="thai-safe">
+                  {isTh ? "นโยบายการใช้งานและกฎความยุติธรรม (Fair Play)" : "Terms of Usage & Fair Play"}
+                </span>
+              </span>
+              <ChevronDown className="h-4 w-4 text-[#64748B] transition-transform group-open:rotate-180" aria-hidden="true" />
+            </summary>
+            <ul className="thai-safe mt-3 space-y-1.5 border-t border-[#F1F5F9] pt-3 text-xs leading-relaxed text-[#475569]">
+              <li>• {isTh ? "สงวนสิทธิ์สำหรับสมาชิก Google Student Ambassador Thailand Batch 2 (รหัส GSATHBxxxx)" : "Exclusively for verified GSA Thailand Batch 2 ambassadors (GSATHBxxxx)."}</li>
+              <li>• {isTh ? "ตัวจับเวลา 25 วินาทีทำงานผ่าน Page Visibility API (นับเฉพาะเวลาที่เปิดแอปวิดีโอจริง)" : "The 25-second timer uses the Page Visibility API and pauses immediately if you switch back early."}</li>
+              <li>• {isTh ? "หากส่ง Buzz โดยไม่ได้คอมเมนต์ในแอปจริง เจ้าของคลิปสามารถกดแจ้งและหักแต้มมหาลัย -30 pts (บทลงโทษ 3x)" : "Fake Buzzes without real comments can be flagged by the creator for a -30 pts (3x) university penalty."}</li>
+            </ul>
+          </details>
+
+          <details className="group rounded-2xl border border-[#E2E8F0] bg-white px-5 py-3.5">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-[#0F172A]">
+              <span className="inline-flex items-center gap-2">
+                <ShieldCheck className="h-4 w-4 text-[#188038]" aria-hidden="true" />
+                <span className="thai-safe">
+                  {isTh ? "นโยบายความเป็นส่วนตัว (Privacy Policy)" : "Privacy Policy"}
+                </span>
+              </span>
+              <ChevronDown className="h-4 w-4 text-[#64748B] transition-transform group-open:rotate-180" aria-hidden="true" />
+            </summary>
+            <ul className="thai-safe mt-3 space-y-1.5 border-t border-[#F1F5F9] pt-3 text-xs leading-relaxed text-[#475569]">
+              <li>• {isTh ? "จัดเก็บเฉพาะข้อมูลโปรไฟล์ที่จำเป็น: รหัส GSATHB, ชื่อเล่น, มหาวิทยาลัย, ลิงก์คลิป และข้อความ Kudos" : "Stores only essential profile info: GSA ID, nickname, university, clip URLs, and Kudos logs."}</li>
+              <li>• {isTh ? "อีเมลบัญชี Google ถูกปกป้องด้วย Row Level Security (RLS) และไม่เปิดเผยในหน้าสาธารณะ" : "Your Google email is protected by Row Level Security (RLS) and never shown publicly."}</li>
+              <li>• {isTh ? "ไม่มีการขายหรือส่งต่อข้อมูลให้บุคคลภายนอก และสามารถขอลบข้อมูลได้ตลอดเวลา" : "Zero third-party data sharing; account deletion is available upon request."}</li>
+            </ul>
+          </details>
+
+          <details className="group rounded-2xl border border-[#E2E8F0] bg-white px-5 py-3.5">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-[#0F172A]">
+              <span className="inline-flex items-center gap-2">
+                <Cookie className="h-4 w-4 text-[#B45309]" aria-hidden="true" />
+                <span className="thai-safe">
+                  {isTh ? "นโยบายคุกกี้ (Strictly Necessary Cookies)" : "Cookie Policy"}
+                </span>
+              </span>
+              <ChevronDown className="h-4 w-4 text-[#64748B] transition-transform group-open:rotate-180" aria-hidden="true" />
+            </summary>
+            <ul className="thai-safe mt-3 space-y-1.5 border-t border-[#F1F5F9] pt-3 text-xs leading-relaxed text-[#475569]">
+              <li>• {isTh ? "ใช้เฉพาะคุกกี้ยืนยันตัวตน Supabase Auth และการตั้งค่าภาษา/หน้าจอ ไม่มีคุกกี้โฆษณาหรือตัวติดตามข้ามเว็บ" : "Uses only Supabase Auth session cookies and UI preferences; zero ad or cross-site tracking cookies."}</li>
+            </ul>
+          </details>
+        </section>
+
+        {/* Bottom CTA */}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#0F172A] p-5 text-white">
+          <p className="thai-safe text-sm font-semibold">
+            {isTh
+              ? "พร้อมป้อนอาหารอัลกอริทึมแล้วใช่ไหม? ไปลุยกันเลย!"
+              : "Ready to feed the algorithm and climb the podium?"}
+          </p>
           <Link
-            href="/feedback"
+            href="/hub"
             className="taste-btn thai-safe inline-flex min-h-[42px] items-center gap-2 rounded-full bg-[#FBBC04] px-5 text-xs font-bold text-[#451A03] hover:bg-[#FDE047]"
           >
-            <span>
-              {isTh ? "ไปหน้าแจ้งบัค & เสนอแนะ" : "Open Bug & Idea Bounty"}
-            </span>
-            <ArrowRight className="h-4 w-4 stroke-[2]" aria-hidden="true" />
+            <span>{isTh ? "ไปหน้า Buzz Hub" : "Go to Buzz Hub"}</span>
+            <ArrowRight className="h-4 w-4 stroke-[2.2]" aria-hidden="true" />
           </Link>
         </div>
       </div>

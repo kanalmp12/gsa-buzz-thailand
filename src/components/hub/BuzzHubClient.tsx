@@ -65,6 +65,8 @@ import {
   getLocalUniversityBonus,
   getLocalVipPin,
   recordDailySkip,
+  recordKingDethrone,
+  recordRetroRescue,
   saveLocalBuzz,
   type LocalVipPinEntry,
 } from "@/lib/local-backup";
@@ -78,6 +80,7 @@ import type {
   WaveClipItem,
   WaveNumber,
 } from "@/types/buzz";
+import { SquadReferralButton } from "@/components/shared/SquadReferralButton";
 import { BuzzerHiveBar, type UniversityStanding } from "./BuzzerHiveBar";
 import { ClipQueueCard } from "./ClipQueueCard";
 import { KudosDrawer, type ConfirmBuzzSuccessPayload } from "./KudosDrawer";
@@ -317,7 +320,14 @@ export function BuzzHubClient({
       result.daily_buzz_count,
     );
 
+    if (isRetroClip(confirmedClip, wallet.current_campaign_week)) {
+      recordRetroRescue(profile.uid);
+    }
+
     if (!dailyKing || nextDailyCount > dailyKing.daily_count) {
+      if (dailyKing && dailyKing.uid !== profile.uid) {
+        recordKingDethrone(profile.uid);
+      }
       setDailyKing({
         uid: profile.uid,
         nickname: profile.nickname ?? profile.email.split("@")[0] ?? "Ambassador",
@@ -983,6 +993,8 @@ export function BuzzHubClient({
               </p>
             )}
           </div>
+
+          <SquadReferralButton variant="banner" />
 
           <div className="flex flex-col gap-2.5 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 text-xs text-[#475569]">
             <h2 className="thai-safe text-xs font-semibold text-[#0F172A]">

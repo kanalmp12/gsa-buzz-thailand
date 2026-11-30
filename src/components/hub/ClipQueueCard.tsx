@@ -36,10 +36,11 @@ import {
   platformLabel,
 } from "@/lib/buzz";
 import { formatUniversityCompact } from "@/lib/universities";
-import { getVideoEmbedMeta } from "@/lib/video-embed";
+import { getVideoEmbedMeta, type VideoEmbedMeta } from "@/lib/video-embed";
 import type { ClipItem, SupportKudosItem, SupportSource } from "@/types/buzz";
 
 const PREF_PLATFORM_STORAGE_KEY = "gsa_buzz_pref_platform";
+const resolvedEmbedCache = new Map<string, VideoEmbedMeta>();
 
 interface ClipQueueCardProps {
   clip: ClipItem;
@@ -67,6 +68,7 @@ interface ClipQueueCardProps {
 /**
  * Reels-style Video-First Feed Card:
  * - Auto-displays embedded video preview where supported (TikTok / YouTube Shorts / IG Reels)
+ * - Auto-resolves shortened TikTok links (vt.tiktok.com / vm.tiktok.com) via /api/resolve-embed
  * - Enforces Strict Visibility Timer (`document.hidden`): ONLY counts time spent away in the external app; pauses immediately if the user returns early
  * - Makes it unmistakable that users must like & comment in the real TikTok/IG/YT app before confirming Buzz
  */
@@ -188,12 +190,71 @@ export function ClipQueueCard({
   }, [hasStartedWatch]);
 
   const activeLink = links[selectedIndex] ?? links[0];
+  const activeUrl = activeLink?.url ?? clip.video_url;
   const activePlatform = activeLink?.platform ?? clip.platform;
   const activePlatformName = platformLabel(activePlatform);
-  const embedMeta = useMemo(
-    () => getVideoEmbedMeta(activeLink?.url ?? clip.video_url, activePlatform),
-    [activeLink, clip.video_url, activePlatform],
+  const directEmbedMeta = useMemo(
+    () => getVideoEmbedMeta(activeUrl, activePlatform),
+    [activeUrl, activePlatform],
   );
+
+  const [resolvedMeta, setResolvedMeta] = useState<VideoEmbedMeta | null>(() =>
+    resolvedEmbedCache.get(activeUrl) ?? null,
+  );
+  const [isResolvingEmbed, setIsResolvingEmbed] = useState(false);
+
+  useEffect(() => {
+    if (directEmbedMeta.embedUrl) {
+      setResolvedMeta(null);
+      setIsResolvingEmbed(false);
+      return;
+    }
+
+    const cached = resolvedEmbedCache.get(activeUrl);
+    if (cached) {
+      setResolvedMeta(cached);
+      setIsResolvingEmbed(false);
+      return;
+    }
+
+    const lower = activeUrl.toLowerCase();
+    const shouldResolve =
+      lower.includes("tiktok.com") ||
+      lower.includes("instagram.com") ||
+      lower.includes("youtube.com") ||
+      lower.includes("youtu.be");
+
+    if (!shouldResolve) {
+      setResolvedMeta(null);
+      setIsResolvingEmbed(false);
+      return;
+    }
+
+    let cancelled = false;
+    setIsResolvingEmbed(true);
+
+    fetch(`/api/resolve-embed?url=${encodeURIComponent(activeUrl)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json: { ok?: boolean; embed?: VideoEmbedMeta } | null) => {
+        if (cancelled) return;
+        if (json?.embed && (json.embed.embedUrl || json.embed.thumbnailUrl)) {
+          resolvedEmbedCache.set(activeUrl, json.embed);
+          setResolvedMeta(json.embed);
+        }
+      })
+      .catch(() => {
+        // Keep clean poster fallback on network error
+      })
+      .finally(() => {
+        if (!cancelled) setIsResolvingEmbed(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeUrl, directEmbedMeta.embedUrl]);
+
+  const embedMeta = resolvedMeta ?? directEmbedMeta;
 
   const wave = getClipWave(clip.buzz_count);
   const waveMeta = getWaveMeta(wave, locale);
@@ -401,8 +462,8 @@ export function ClipQueueCard({
             <div
               className={`relative w-full bg-black ${
                 focusMode
-                  ? "aspect-[9/13] max-h-[460px]"
-                  : "aspect-[9/13] max-h-[360px]"
+                  ? "aspect-[9/16] min-h-[500px] max-h-[700px] sm:min-h-[580px]"
+                  : "aspect-[9/14] min-h-[340px] max-h-[440px]"
               }`}
             >
               <iframe
@@ -416,13 +477,17 @@ export function ClipQueueCard({
             </div>
           </div>
         ) : (
-          /* Clean Video Poster Fallback (for short links like vt.tiktok.com or collapsed preview) */
-          <div className="relative flex min-h-[210px] flex-col justify-between bg-[#0F172A] p-4 text-white">
+          /* Clean Video Poster Fallback (for links still resolving or collapsed preview) */
+          <div
+            className={`relative flex flex-col justify-between bg-[#0F172A] p-4 text-white ${
+              focusMode ? "min-h-[380px] sm:min-h-[440px]" : "min-h-[220px]"
+            }`}
+          >
             {embedMeta.thumbnailUrl ? (
               <img
                 src={embedMeta.thumbnailUrl}
                 alt=""
-                className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-30"
+                className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-40"
               />
             ) : null}
 
@@ -440,6 +505,10 @@ export function ClipQueueCard({
                   <Tv className="h-3 w-3" aria-hidden="true" />
                   <span>{isTh ? "เปิดตัวอย่าง" : "Show preview"}</span>
                 </button>
+              ) : isResolvingEmbed ? (
+                <span className="thai-safe inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-medium text-white/90">
+                  <span>{isTh ? "กำลังดึงตัวอย่างคลิป..." : "Loading preview..."}</span>
+                </span>
               ) : null}
             </div>
 

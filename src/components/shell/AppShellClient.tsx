@@ -21,6 +21,8 @@ import {
 import { BuzzBoltIcon, HoneyIcon } from "@/components/icons/PlatformIcons";
 import { computeTicketSummary } from "@/lib/buzz";
 import {
+  claimPendingReferralOnLogin,
+  getReadKudosIds,
   mergeClipsWithLocalBackup,
   mergeWalletWithLocalBackup,
   readLocalBackup,
@@ -104,6 +106,12 @@ function AppShellInner({
   }, []);
 
   useEffect(() => {
+    const referralResult = claimPendingReferralOnLogin(
+      initialProfile.uid,
+      initialProfile.gsa_id,
+      initialProfile.university,
+    );
+
     const backup = readLocalBackup(initialProfile.uid);
     const mergedClips = mergeClipsWithLocalBackup(
       initialProfile.uid,
@@ -127,6 +135,16 @@ function AppShellInner({
     setMyClips(mergedClips);
     setWallet(merged.wallet);
     setWeeklySupportCount(merged.weeklySupportCount);
+
+    if (referralResult.claimed) {
+      showToast(
+        locale === "th"
+          ? `ยินดีต้อนรับจากลิงก์ชวนเพื่อน (${referralResult.refCode}) · รับ +${referralResult.bonusPoints} แต้มมหาลัยทันที`
+          : `Joined via referral (${referralResult.refCode}) · +${referralResult.bonusPoints} University Pts awarded`,
+        "success",
+      );
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     initialProfile,
     initialMyClips,
@@ -136,8 +154,9 @@ function AppShellInner({
   ]);
 
   useEffect(() => {
-    setUnreadKudosCount(initialKudosCount);
-  }, [initialKudosCount]);
+    const readIds = getReadKudosIds(initialProfile.uid);
+    setUnreadKudosCount(Math.max(0, initialKudosCount - readIds.size));
+  }, [initialKudosCount, initialProfile.uid]);
 
   const toggleSidebar = useCallback(() => {
     setSidebarCollapsed((prev) => {
@@ -200,6 +219,7 @@ function AppShellInner({
       setWallet,
       ticketSummary,
       unreadKudosCount,
+      setUnreadKudosCount,
       openSubmitSheet,
       showToast,
       refreshAppData,

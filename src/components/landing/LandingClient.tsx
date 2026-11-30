@@ -14,6 +14,7 @@ import {
   Zap,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { setPendingReferralCode } from "@/lib/local-backup";
 import type { WeekCountdown } from "@/lib/buzz";
 import type { LandingStats } from "@/types/buzz";
 import { useLocale, LocaleSwitcher } from "@/components/i18n/LocaleContext";
@@ -237,6 +238,20 @@ export function LandingClient({
     googleClientId ? "loading" : "fallback",
   );
   const [isSigningIn, setIsSigningIn] = useState(false);
+  const [invitedByCode, setInvitedByCode] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      const ref = new URLSearchParams(window.location.search).get("ref")?.trim();
+      if (ref && ref.length >= 3 && ref.length <= 32) {
+        const clean = ref.toUpperCase();
+        setPendingReferralCode(clean);
+        setInvitedByCode(clean);
+      }
+    } catch {
+      // Ignore URL parsing errors
+    }
+  }, []);
 
   useEffect(() => {
     if (authError && !authErrorToastShownRef.current) {
@@ -488,6 +503,16 @@ export function LandingClient({
           <div className="mx-auto grid w-full max-w-[1160px] grid-cols-1 items-center gap-12 px-5 lg:grid-cols-12 lg:gap-10 lg:px-10">
             {/* Left: Editorial Headline + Concise Value Points */}
             <div className="flex flex-col gap-7 lg:col-span-6">
+              {invitedByCode ? (
+                <div className="inline-flex w-fit items-center gap-2 rounded-full border border-[#FBBC04]/60 bg-[#FFFBEB] px-3.5 py-1.5 text-xs font-semibold text-[#9A4A00]">
+                  <Trophy className="h-3.5 w-3.5 shrink-0 text-[#B45309]" aria-hidden="true" />
+                  <span className="thai-safe">
+                    {isTh
+                      ? `เพื่อนรหัส ${invitedByCode} ชวนคุณมาช่วยแบกมหาลัย · เข้าสู่ระบบรับ +30 แต้มทันที`
+                      : `Invited by ${invitedByCode} · Sign in to claim +30 University Pts`}
+                  </span>
+                </div>
+              ) : null}
               <div className="inline-flex w-fit items-center gap-2 text-xs font-medium text-[#64748B]">
                 <Clock className="h-3.5 w-3.5 text-[#1A73E8]" aria-hidden="true" />
                 <span className="tabular-nums">

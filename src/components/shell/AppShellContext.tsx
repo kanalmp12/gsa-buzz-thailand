@@ -30,6 +30,7 @@ export interface AppShellContextValue {
   setWallet: React.Dispatch<React.SetStateAction<WalletSummary>>;
   ticketSummary: TicketSummary;
   unreadKudosCount: number;
+  setUnreadKudosCount: React.Dispatch<React.SetStateAction<number>>;
   openSubmitSheet: (preferredMission?: 1 | 2 | 3) => void;
   showToast: (
     message: string,

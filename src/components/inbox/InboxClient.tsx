@@ -11,6 +11,8 @@ import { M3eHeading } from "@m3e/react/heading";
 import type { M3eFilterChipSetElement } from "@m3e/web/chips";
 import {
   Award,
+  Check,
+  CheckCheck,
   Crown,
   ExternalLink,
   Flag,
@@ -32,6 +34,9 @@ import {
   platformLabel,
 } from "@/lib/buzz";
 import {
+  getReadKudosIds,
+  markAllKudosRead,
+  markKudosRead,
   mergeKudosWithLocalAwards,
   saveLocalFlaggedSupport,
   saveLocalHoneyAward,
@@ -53,19 +58,51 @@ export function InboxClient({ kudosItems, currentWeekId }: InboxClientProps) {
     setWallet,
     myClips,
     setMyClips,
+    setUnreadKudosCount,
     openSubmitSheet,
     ticketSummary,
+    showToast,
     refreshAppData,
   } = useAppShell();
 
   const [items, setItems] = useState<SupportKudosItem[]>(kudosItems);
+  const [readIds, setReadIds] = useState<Set<string>>(() => new Set());
   const [missionFilter, setMissionFilter] = useState<MissionFilter>("ALL");
   const [pendingSupportId, setPendingSupportId] = useState<string | null>(null);
   const [confirmFlagId, setConfirmFlagId] = useState<string | null>(null);
 
   useEffect(() => {
     setItems(mergeKudosWithLocalAwards(profile.uid, kudosItems));
+    setReadIds(getReadKudosIds(profile.uid));
   }, [profile.uid, kudosItems]);
+
+  const unreadCount = useMemo(
+    () => items.filter((item) => !readIds.has(item.support_id)).length,
+    [items, readIds],
+  );
+
+  useEffect(() => {
+    setUnreadKudosCount(unreadCount);
+  }, [unreadCount, setUnreadKudosCount]);
+
+  const handleMarkOneRead = (supportId: string) => {
+    const next = markKudosRead(profile.uid, supportId);
+    setReadIds(new Set(next));
+  };
+
+  const handleMarkAllRead = () => {
+    const allIds = items.map((item) => item.support_id);
+    if (allIds.length === 0) return;
+    const next = markAllKudosRead(profile.uid, allIds);
+    setReadIds(new Set(next));
+    setUnreadKudosCount(0);
+    showToast(
+      locale === "th"
+        ? "เคลียร์การแจ้งเตือนทั้งหมดแล้ว (อ่านแล้วทั้งหมด)"
+        : "All Kudos marked as read",
+      "success",
+    );
+  };
 
   // Track clip remaining Honey budgets across all clips
   const clipBudgets = useMemo(() => {
@@ -252,6 +289,9 @@ export function InboxClient({ kudosItems, currentWeekId }: InboxClientProps) {
       });
     }
 
+    // Auto-mark as read once rewarded
+    handleMarkOneRead(item.support_id);
+
     // Update local inbox rows & clip remaining budgets optimistically
     setItems((prev) =>
       prev.map((row) => {
@@ -322,6 +362,7 @@ export function InboxClient({ kudosItems, currentWeekId }: InboxClientProps) {
       item.support_id,
       item.supporter_university,
     );
+    handleMarkOneRead(item.support_id);
 
     toast.update(toastId, {
       type: "warning",
@@ -347,6 +388,7 @@ export function InboxClient({ kudosItems, currentWeekId }: InboxClientProps) {
       best: item.best_feedback_remaining ?? 1,
       helpful: item.helpful_tip_remaining ?? 2,
     };
+    const isRead = readIds.has(item.support_id);
     const isDirectorySource = item.source === "DIRECTORY";
     const isRewarded =
       Boolean(item.reward_type) && item.reward_type !== "NONE";
@@ -380,12 +422,14 @@ export function InboxClient({ kudosItems, currentWeekId }: InboxClientProps) {
     return (
       <div
         key={item.support_id}
-        className={`flex flex-col gap-3 rounded-2xl border p-4 ${
+        className={`flex flex-col gap-3 rounded-2xl border p-4 transition-opacity ${
           isFlagged
             ? "border-[#D93025]/25 bg-[#FCE8E6]/35"
             : item.reward_type === "BEST_FEEDBACK"
               ? "border-[#FBBC04] bg-[#FEF7E0]/40"
-              : "border-[rgba(26,26,24,0.08)] bg-[#FFFFFF]"
+              : isRead
+                ? "border-[rgba(26,26,24,0.06)] bg-[#FAFAFA]"
+                : "border-[rgba(26,26,24,0.1)] bg-[#FFFFFF]"
         }`}
       >
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -406,6 +450,9 @@ export function InboxClient({ kudosItems, currentWeekId }: InboxClientProps) {
                 <p className="thai-safe truncate text-base font-semibold text-[#1A1A18]">
                   {item.supporter_name}
                 </p>
+                {!isRead ? (
+                  <span className="h-2 w-2 shrink-0 rounded-full bg-[#EA4335]" aria-label="Unread" />
+                ) : null}
                 {compactSupporterUni ? (
                   <span className="thai-safe rounded-md bg-[#F1F1EE] px-2 py-0.5 text-[11px] font-medium text-[#575752]">
                     {compactSupporterUni}
@@ -420,12 +467,27 @@ export function InboxClient({ kudosItems, currentWeekId }: InboxClientProps) {
               <p className="tabular-nums text-xs text-[#575752]">
                 {item.supporter_gsa_id} ·{" "}
                 {formatRelativeBangkok(item.created_at, locale)}
-                {item.watch_duration_sec ? ` · 👁️ ${item.watch_duration_sec}s` : ""}
+                {item.watch_duration_sec ? ` · ${item.watch_duration_sec}s` : ""}
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
+            {!isRead ? (
+              <button
+                type="button"
+                onClick={() => handleMarkOneRead(item.support_id)}
+                className="thai-safe inline-flex min-h-[28px] items-center gap-1 rounded-lg border border-[#CBD5E1] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0F172A] transition-colors hover:bg-[#F1F5F9]"
+              >
+                <Check className="h-3 w-3 text-[#188038] stroke-[2.2]" aria-hidden="true" />
+                <span>{locale === "th" ? "อ่านแล้ว" : "Mark read"}</span>
+              </button>
+            ) : (
+              <span className="thai-safe inline-flex items-center gap-1 rounded-lg bg-[#E6F4EA] px-2 py-1 text-[11px] font-semibold text-[#137333]">
+                <CheckCheck className="h-3 w-3 stroke-[2]" aria-hidden="true" />
+                <span>{locale === "th" ? "อ่านแล้ว" : "Read"}</span>
+              </span>
+            )}
             <span
               className={`thai-safe rounded-lg px-2 py-1 text-[11px] font-semibold ${
                 isDirectorySource
@@ -635,9 +697,31 @@ export function InboxClient({ kudosItems, currentWeekId }: InboxClientProps) {
           <p className="thai-safe text-sm text-[#575752]">{t.inbox.subtitle}</p>
         </div>
 
-        <span className="tabular-nums rounded-xl border border-[rgba(26,26,24,0.1)] bg-[#FFFFFF] px-3 py-2 text-xs font-medium text-[#1A1A18]">
-          {items.length} {t.inbox.receivedCountSuffix}
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          {unreadCount > 0 ? (
+            <button
+              type="button"
+              onClick={handleMarkAllRead}
+              className="taste-btn thai-safe inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#0F172A] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1E293B]"
+            >
+              <CheckCheck className="h-4 w-4 text-[#34A853] stroke-[2.2]" aria-hidden="true" />
+              <span>
+                {locale === "th"
+                  ? `อ่านทั้งหมด (${unreadCount})`
+                  : `Mark all read (${unreadCount})`}
+              </span>
+            </button>
+          ) : items.length > 0 ? (
+            <span className="thai-safe inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#E6F4EA] px-3 py-2 text-xs font-semibold text-[#137333]">
+              <CheckCheck className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+              <span>{locale === "th" ? "อ่านครบแล้ว" : "All caught up"}</span>
+            </span>
+          ) : null}
+
+          <span className="tabular-nums rounded-xl border border-[rgba(26,26,24,0.1)] bg-[#FFFFFF] px-3 py-2 text-xs font-medium text-[#1A1A18]">
+            {items.length} {t.inbox.receivedCountSuffix}
+          </span>
+        </div>
       </div>
 
       {/* Active Weekly Clips Honey Budget Strip */}

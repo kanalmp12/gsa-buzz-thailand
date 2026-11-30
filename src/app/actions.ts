@@ -733,24 +733,63 @@ export async function fetchWaveFeedAction(input?: {
 export async function fetchDirectoryClipsAction(input: {
   creator_uid: string;
 }): Promise<ActionResult<DirectoryClipItem[]>> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
 
-  if (!user) {
-    return { ok: false, error: "Authentication required" };
+    if (!user) {
+      return { ok: false, error: "Authentication required" };
+    }
+
+    const { data, error } = await supabase.rpc("get_directory_clips", {
+      p_creator_uid: input.creator_uid,
+    });
+
+    if (!error && Array.isArray(data)) {
+      return { ok: true, data: data as DirectoryClipItem[] };
+    }
+
+    // Fallback: direct SELECT * from public.clips + user's supports
+    const [clipsRes, mySupportsRes] = await Promise.all([
+      supabase
+        .from("clips")
+        .select("*")
+        .eq("creator_uid", input.creator_uid)
+        .order("created_at", { ascending: false })
+        .limit(20),
+      supabase
+        .from("supports")
+        .select("clip_id")
+        .eq("supporter_uid", user.id),
+    ]);
+
+    const supportedSet = new Set(
+      ((mySupportsRes.error ? [] : mySupportsRes.data) ?? []).map((r) =>
+        String((r as { clip_id?: unknown }).clip_id ?? ""),
+      ),
+    );
+
+    const rawClips = (
+      (clipsRes.error ? [] : clipsRes.data) ?? []
+    ) as ClipItem[];
+
+    const mapped: DirectoryClipItem[] = rawClips.map((c) => {
+      const bz = Number(c.buzz_count ?? 0);
+      const wn: WaveNumber = bz >= 30 ? 4 : bz >= 15 ? 3 : bz >= 5 ? 2 : 1;
+      return {
+        ...c,
+        mission_week: c.mission_week ?? CURRENT_CAMPAIGN_WEEK,
+        wave_number: wn,
+        is_supported_by_me: supportedSet.has(c.clip_id),
+      };
+    });
+
+    return { ok: true, data: mapped };
+  } catch {
+    return { ok: true, data: [] };
   }
-
-  const { data, error } = await supabase.rpc("get_directory_clips", {
-    p_creator_uid: input.creator_uid,
-  });
-
-  if (error) {
-    return { ok: false, error: error.message };
-  }
-
-  return { ok: true, data: (data ?? []) as DirectoryClipItem[] };
 }
 
 export async function signOutAction(): Promise<void> {
