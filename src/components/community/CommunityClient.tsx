@@ -459,7 +459,7 @@ export function CommunityClient({
                       return (
                         <div
                           key={entry.uid}
-                          className={`flex flex-col justify-between gap-3 rounded-2xl border p-4 ${theme.cardClass} ${
+                          className={`taste-card-interactive flex flex-col justify-between gap-3 rounded-2xl border p-4 transition-all ${theme.cardClass} ${
                             entry.is_self ? "ring-2 ring-[#1A73E8]" : ""
                           }`}
                         >
@@ -992,40 +992,77 @@ export function CommunityClient({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E2E8F0]">
-                    {seasonGrandRanking.map((row) => {
-                      const displayName =
-                        formatUniversityDisplay(row.university, locale) ||
-                        row.university;
-                      return (
-                        <tr
-                          key={row.university}
-                          className={
-                            row.is_my_university ? "bg-[#FEF7E0]/60" : ""
-                          }
-                        >
-                          <td className="tabular-nums px-4 py-3 font-bold text-[#0F172A]">
-                            {row.rank === 1 ? "👑 #1" : `#${row.rank}`}
-                          </td>
-                          <td className="thai-safe px-4 py-3 font-semibold text-[#0F172A]">
-                            {displayName}
-                            {row.is_my_university ? (
-                              <span className="ml-2 rounded-md bg-[#FBBC04] px-1.5 py-0.5 text-[11px] font-bold text-[#451A03]">
-                                {t.community.myUniBadge}
-                              </span>
-                            ) : null}
-                          </td>
-                          <td className="tabular-nums px-4 py-3 text-right text-[#475569]">
-                            {row.member_count}
-                          </td>
-                          <td className="tabular-nums px-4 py-3 text-right text-[#475569]">
-                            {row.avg_points_per_member.toFixed(1)}
-                          </td>
-                          <td className="tabular-nums px-4 py-3 text-right font-bold text-[#1A73E8]">
-                            {row.total_points.toLocaleString()}
-                          </td>
-                        </tr>
+                    {(() => {
+                      const leaderPoints = Math.max(
+                        1,
+                        seasonGrandRanking[0]?.total_points ?? 1,
                       );
-                    })}
+                      return seasonGrandRanking.map((row) => {
+                        const displayName =
+                          formatUniversityDisplay(row.university, locale) ||
+                          row.university;
+                        const barPct = Math.max(
+                          6,
+                          Math.round((row.total_points / leaderPoints) * 100),
+                        );
+
+                        return (
+                          <tr
+                            key={row.university}
+                            className={`transition-colors ${
+                              row.is_my_university
+                                ? "bg-[#FEF7E0]/65 hover:bg-[#FEF7E0]"
+                                : "hover:bg-[#F8FAFC]"
+                            }`}
+                          >
+                            <td className="tabular-nums px-4 py-3.5 font-bold text-[#0F172A]">
+                              <span
+                                className={`inline-flex h-7 min-w-[28px] items-center justify-center rounded-lg px-2 text-xs font-bold ${
+                                  row.rank === 1
+                                    ? "bg-[#FBBC04] text-[#451A03]"
+                                    : row.rank <= 3
+                                      ? "bg-[#E8F0FE] text-[#174EA6]"
+                                      : "bg-[#F1F5F9] text-[#475569]"
+                                }`}
+                              >
+                                {row.rank === 1 ? "👑 #1" : `#${row.rank}`}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3.5">
+                              <div className="flex flex-col gap-1.5">
+                                <span className="thai-safe font-semibold text-[#0F172A]">
+                                  {displayName}
+                                  {row.is_my_university ? (
+                                    <span className="ml-2 rounded-md bg-[#FBBC04] px-1.5 py-0.5 text-[11px] font-bold text-[#451A03]">
+                                      {t.community.myUniBadge}
+                                    </span>
+                                  ) : null}
+                                </span>
+                                <div className="h-1.5 w-full max-w-[220px] overflow-hidden rounded-full bg-[#F1F5F9]">
+                                  <div
+                                    className={`h-full rounded-full ${
+                                      row.rank === 1
+                                        ? "bg-[#FBBC04]"
+                                        : "bg-[#1A73E8]"
+                                    }`}
+                                    style={{ width: `${barPct}%` }}
+                                  />
+                                </div>
+                              </div>
+                            </td>
+                            <td className="tabular-nums px-4 py-3.5 text-right text-[#475569]">
+                              {row.member_count}
+                            </td>
+                            <td className="tabular-nums px-4 py-3.5 text-right text-[#475569]">
+                              {row.avg_points_per_member.toFixed(1)}
+                            </td>
+                            <td className="tabular-nums px-4 py-3.5 text-right font-bold text-[#1A73E8]">
+                              {row.total_points.toLocaleString()}
+                            </td>
+                          </tr>
+                        );
+                      });
+                    })()}
                   </tbody>
                 </table>
               </div>

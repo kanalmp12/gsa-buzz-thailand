@@ -44,28 +44,28 @@ export function QueueCardsSkullet({
   const label = locale === "th" ? "กำลังโหลดคิวคลิป" : "Loading Buzz queue";
 
   const sampleCards = (
-    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
       {[0, 1, 2].map((idx) => (
         <div
           key={idx}
-          className="flex flex-col justify-between gap-4 rounded-2xl border border-[rgba(26,26,24,0.08)] bg-white p-5"
+          className="flex flex-col justify-between gap-4 rounded-2xl border border-[#E2E8F0] bg-white p-4"
         >
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-3">
-              <div className="h-10 w-10 shrink-0 rounded-full bg-[#EAEAE3]" />
+              <div className="h-10 w-10 shrink-0 rounded-full bg-[#E2E8F0]" />
               <div className="flex flex-col gap-1">
-                <p className="text-sm font-medium text-[#1A1A18]">
+                <p className="text-sm font-medium text-[#0F172A]">
                   อาร์ม · มทส.
                 </p>
-                <p className="text-xs text-[#575752]">GSATHB2134</p>
+                <p className="text-xs text-[#475569]">GSATHB2134</p>
               </div>
             </div>
-            <span className="rounded-lg bg-[#F1F1EE] px-2 py-1 text-xs text-[#575752]">
+            <span className="rounded-full bg-[#F1F5F9] px-2 py-1 text-xs text-[#475569]">
               SUT
             </span>
           </div>
 
-          <div className="flex flex-col gap-3 rounded-xl border border-[rgba(26,26,24,0.08)] bg-[#F7F7F5] p-3">
+          <div className="flex flex-col gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-medium text-[#1A1A18]">
                 Mission #{idx + 1}

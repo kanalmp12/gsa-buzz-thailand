@@ -6,11 +6,9 @@ import { toast } from "@yusufceng1z/ding-react";
 import { M3eAvatar } from "@m3e/react/avatar";
 import { M3eButton } from "@m3e/react/button";
 import { M3eCard } from "@m3e/react/card";
-import { M3eFilterChip, M3eFilterChipSet } from "@m3e/react/chips";
 import { M3eHeading } from "@m3e/react/heading";
 import { M3eLoadingIndicator } from "@m3e/react/loading-indicator";
 import { M3eLinearProgressIndicator } from "@m3e/react/progress-indicator";
-import type { M3eFilterChipSetElement } from "@m3e/web/chips";
 import { QueueCardsSkullet } from "@/components/shared/SkulletSkeletons";
 import {
   ArrowRight,
@@ -43,6 +41,7 @@ import {
   getClipWave,
   getInitials,
   getWaveMeta,
+  isRetroClip,
   platformLabel,
 } from "@/lib/buzz";
 import type {
@@ -80,6 +79,7 @@ export function BuzzHubClient({
     setWallet,
     ticketSummary,
     setWeeklySupportCount,
+    myClips,
     setMyClips,
     openSubmitSheet,
     showToast,
@@ -94,6 +94,7 @@ export function BuzzHubClient({
     formatSpotlightRemaining(initialSpotlight?.spotlight_expires_at),
   );
   const [waveFilter, setWaveFilter] = useState<WaveFilterValue>("ALL");
+  const [retroOnly, setRetroOnly] = useState(false);
   const [waveClips, setWaveClips] = useState<WaveClipItem[]>(initialWaveFeed);
   const [isWaveLoading, setIsWaveLoading] = useState(false);
 
@@ -161,7 +162,7 @@ export function BuzzHubClient({
       nextFilter === "ALL"
         ? null
         : (Number.parseInt(nextFilter, 10) as WaveNumber);
-    const res = await fetchWaveFeedAction({ wave: waveArg, limit: 12 });
+    const res = await fetchWaveFeedAction({ wave: waveArg, limit: 16 });
     setIsWaveLoading(false);
 
     if (!res.ok) {
@@ -171,10 +172,8 @@ export function BuzzHubClient({
     setWaveClips(res.data ?? []);
   };
 
-  const handleWaveFilterChange = (e: Event) => {
-    const val = (e.currentTarget as M3eFilterChipSetElement).value;
-    const next: WaveFilterValue =
-      val === "1" || val === "2" || val === "3" || val === "4" ? val : "ALL";
+  const selectWaveFilter = (next: WaveFilterValue) => {
+    if (next === waveFilter && !retroOnly) return;
     setWaveFilter(next);
     void loadWaveFeed(next);
   };
@@ -349,44 +348,75 @@ export function BuzzHubClient({
   };
 
   const activeSlots = useMemo(() => ticketSummary.slots, [ticketSummary.slots]);
+  const backlogClips = useMemo(
+    () =>
+      myClips.filter(
+        (c) =>
+          typeof c.mission_week === "number" &&
+          c.mission_week < wallet.current_campaign_week,
+      ),
+    [myClips, wallet.current_campaign_week],
+  );
+  const retroWaveCount = useMemo(
+    () =>
+      waveClips.filter((c) => isRetroClip(c, wallet.current_campaign_week)).length,
+    [waveClips, wallet.current_campaign_week],
+  );
+  const visibleWaveClips = useMemo(
+    () =>
+      retroOnly
+        ? waveClips.filter((c) => isRetroClip(c, wallet.current_campaign_week))
+        : waveClips,
+    [waveClips, retroOnly, wallet.current_campaign_week],
+  );
   const hasActiveSpotlight = Boolean(spotlight && spotlightTimer.active);
+
+  const waveFilterOptions: { value: WaveFilterValue; label: string }[] = [
+    { value: "ALL", label: t.hub.waveAll },
+    { value: "1", label: t.hub.wave1 },
+    { value: "2", label: t.hub.wave2 },
+    { value: "3", label: t.hub.wave3 },
+    { value: "4", label: t.hub.wave4 },
+  ];
 
   return (
     <div className="flex flex-col gap-6 pb-8">
       {/* Section 0: Active 15-Minute Spotlight Pinned Banner */}
       {hasActiveSpotlight && spotlight ? (
         <section aria-label={t.hub.spotlightTitle}>
-          <div className="flex flex-col gap-3 rounded-2xl border-2 border-[#FBBC04] bg-[#FEF7E0] p-4">
+          <div className="flex flex-col gap-3 rounded-2xl border border-[#FBBC04] bg-[#FEF7E0]/65 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#FBBC04] px-2.5 py-1 text-xs font-bold text-[#291F00]">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FBBC04] px-3 py-1 text-xs font-bold text-[#451A03]">
                   <Sparkles className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
                   <span className="thai-safe">{t.hub.spotlightTitle}</span>
                 </span>
                 {spotlight.is_own_clip ? (
-                  <span className="thai-safe text-xs font-medium text-[#8A5300]">
+                  <span className="thai-safe text-xs font-medium text-[#9A4A00]">
                     {t.hub.spotlightOwnClip}
                   </span>
                 ) : null}
               </div>
 
-              <span className="tabular-nums rounded-lg bg-[#291F00] px-2.5 py-1 text-xs font-semibold text-[#FEF7E0]">
+              <span className="tabular-nums rounded-full bg-[#0F172A] px-3 py-1 text-xs font-semibold text-[#FEF7E0]">
                 {t.hub.spotlightEndsIn} {spotlightTimer.formatted}
               </span>
             </div>
 
-            <ClipQueueCard
-              clip={spotlight}
-              source="QUEUE"
-              currentCampaignWeek={wallet.current_campaign_week}
-              myUniversity={profile.university}
-              dailyCapReached={isDailyCapped}
-              alreadySupported={spotlight.is_supported_by_me}
-              isOwnClip={spotlight.is_own_clip}
-              onConfirmClick={handleOpenConfirmDrawer}
-              onWatchRequiredHint={() => showToast(t.hub.watchRequiredHint, "warning")}
-              onDailyCapHint={() => showToast(t.hub.dailyCapHint, "warning")}
-            />
+            <div className="max-w-md">
+              <ClipQueueCard
+                clip={spotlight}
+                source="QUEUE"
+                currentCampaignWeek={wallet.current_campaign_week}
+                myUniversity={profile.university}
+                dailyCapReached={isDailyCapped}
+                alreadySupported={spotlight.is_supported_by_me}
+                isOwnClip={spotlight.is_own_clip}
+                onConfirmClick={handleOpenConfirmDrawer}
+                onWatchRequiredHint={() => showToast(t.hub.watchRequiredHint, "warning")}
+                onDailyCapHint={() => showToast(t.hub.dailyCapHint, "warning")}
+              />
+            </div>
           </div>
         </section>
       ) : null}
@@ -396,21 +426,20 @@ export function BuzzHubClient({
         <TicketStatusBar />
       </section>
 
-      {/* Section 2: Smart 3-Card Buzz Queue (Wave 1 + Cross-Uni Priority) */}
-      <section aria-label={t.hub.queueTitle} className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* Section 2: Smart Waterfall Queue (HookTrack-clean library row) */}
+      <section aria-label={t.hub.queueTitle} className="flex flex-col gap-3.5">
+        <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="flex items-center gap-3">
             <div>
-              <M3eHeading
-                variant="headline"
-                size="small"
-                emphasized
-                level={1}
-                className="thai-safe text-[#1A1A18]"
-              >
-                {t.hub.queueTitle}
-              </M3eHeading>
-              <p className="thai-safe text-sm text-[#575752]">
+              <div className="flex items-center gap-2">
+                <h1 className="thai-safe text-xl font-bold tracking-[-0.015em] text-[#0F172A]">
+                  {t.hub.queueTitle}
+                </h1>
+                <span className="tabular-nums rounded-full border border-[#E2E8F0] bg-white px-2.5 py-0.5 text-xs font-semibold text-[#475569]">
+                  {queue.length} {locale === "th" ? "คลิป" : "clips"}
+                </span>
+              </div>
+              <p className="thai-safe mt-0.5 text-sm text-[#475569]">
                 {t.hub.queueSubtitle}
               </p>
             </div>
@@ -419,30 +448,32 @@ export function BuzzHubClient({
                 variant="contained"
                 style={
                   {
-                    "--m3e-loading-indicator-container-size": "32px",
-                    "--m3e-loading-indicator-active-indicator-size": "20px",
+                    "--m3e-loading-indicator-container-size": "28px",
+                    "--m3e-loading-indicator-active-indicator-size": "18px",
                   } as React.CSSProperties
                 }
               />
             ) : null}
           </div>
 
-          <M3eButton
-            variant="tonal"
-            size="small"
+          <button
+            type="button"
             disabled={isRefreshing}
             onClick={() => void handleSkipAndRefresh()}
-            className="min-h-[44px] shrink-0"
+            className="taste-btn inline-flex min-h-[40px] shrink-0 items-center gap-2 rounded-full border border-[#E2E8F0] bg-white px-4 text-xs font-semibold text-[#0F172A] shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:border-[#CBD5E1] hover:bg-[#F8FAFC] disabled:opacity-50"
           >
-            <RefreshCw slot="icon" className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
-            {t.hub.refreshSkip}
-          </M3eButton>
+            <RefreshCw
+              className={`h-3.5 w-3.5 text-[#475569] stroke-[2] ${isRefreshing ? "animate-spin" : ""}`}
+              aria-hidden="true"
+            />
+            <span className="thai-safe">{t.hub.refreshSkip}</span>
+          </button>
         </div>
 
         {isRefreshing ? (
           <QueueCardsSkullet loading={true} />
         ) : queue.length > 0 ? (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
             {queue.map((clip) => (
               <ClipQueueCard
                 key={clip.clip_id}
@@ -458,122 +489,127 @@ export function BuzzHubClient({
             ))}
           </div>
         ) : (
-          <M3eCard
-            variant="outlined"
-            className="w-full"
-            style={
-              {
-                "--m3e-outlined-card-container-color": "#FFFFFF",
-                "--m3e-outlined-card-outline-color": "rgba(26, 26, 24, 0.08)",
-              } as React.CSSProperties
-            }
-          >
-            <div
-              slot="content"
-              className="flex flex-col items-center justify-center gap-3 py-8 text-center"
-            >
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E6F4EA] text-[#188038]">
-                <CheckCircle2 className="h-[18px] w-[18px] stroke-[1.5]" aria-hidden="true" />
-              </div>
-              <div className="max-w-md space-y-1">
-                <p className="thai-safe text-base font-semibold text-[#1A1A18]">
-                  {skippedCount > 0
-                    ? t.hub.emptySkippedTitle
-                    : t.hub.emptyCaughtUpTitle}
-                </p>
-                <p className="thai-safe text-sm text-[#575752]">
-                  {skippedCount > 0
-                    ? t.hub.emptySkippedDesc
-                    : t.hub.emptyCaughtUpDesc}
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                {skippedCount > 0 ? (
-                  <M3eButton
-                    variant="tonal"
-                    onClick={() => void handleResetSkipped()}
-                    className="min-h-[48px]"
-                  >
-                    <RefreshCw
-                      slot="icon"
-                      className="h-4 w-4 stroke-[1.5]"
-                      aria-hidden="true"
-                    />
-                    {t.hub.resetSkipped} ({skippedCount})
-                  </M3eButton>
-                ) : null}
-                <Link href="/community" className="inline-flex">
-                  <M3eButton variant="outlined" className="min-h-[48px]">
-                    <Users slot="icon" className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
-                    {t.hub.exploreCommunity}
-                  </M3eButton>
-                </Link>
-              </div>
+          <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-[#E2E8F0] bg-white px-6 py-10 text-center">
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#E6F4EA] text-[#188038]">
+              <CheckCircle2 className="h-5 w-5 stroke-[1.75]" aria-hidden="true" />
             </div>
-          </M3eCard>
+            <div className="max-w-md space-y-1">
+              <p className="thai-safe text-base font-semibold text-[#0F172A]">
+                {skippedCount > 0
+                  ? t.hub.emptySkippedTitle
+                  : t.hub.emptyCaughtUpTitle}
+              </p>
+              <p className="thai-safe text-sm text-[#475569]">
+                {skippedCount > 0
+                  ? t.hub.emptySkippedDesc
+                  : t.hub.emptyCaughtUpDesc}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              {skippedCount > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => void handleResetSkipped()}
+                  className="taste-btn inline-flex min-h-[42px] items-center gap-2 rounded-full bg-[#0F172A] px-4 text-xs font-semibold text-white hover:bg-[#1E293B]"
+                >
+                  <RefreshCw className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+                  <span className="thai-safe">
+                    {t.hub.resetSkipped} ({skippedCount})
+                  </span>
+                </button>
+              ) : null}
+              <Link
+                href="/community"
+                className="taste-btn inline-flex min-h-[42px] items-center gap-2 rounded-full border border-[#E2E8F0] bg-white px-4 text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+              >
+                <Users className="h-3.5 w-3.5 stroke-[1.75]" aria-hidden="true" />
+                <span className="thai-safe">{t.hub.exploreCommunity}</span>
+              </Link>
+            </div>
+          </div>
         )}
       </section>
 
-      {/* Section 3: 4-Wave Feed Progression Explorer */}
-      <section aria-label={t.hub.waveTitle} className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* Section 3: 4-Wave Feed Library Explorer (HookTrack horizontal pill bar + dense widescreen grid) */}
+      <section aria-label={t.hub.waveTitle} className="flex flex-col gap-3.5">
+        <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
-            <M3eHeading
-              variant="title"
-              size="large"
-              emphasized
-              level={2}
-              className="thai-safe text-[#1A1A18]"
-            >
+            <h2 className="thai-safe text-lg font-bold tracking-[-0.015em] text-[#0F172A]">
               {t.hub.waveTitle}
-            </M3eHeading>
-            <p className="thai-safe text-xs text-[#575752]">
+            </h2>
+            <p className="thai-safe text-xs text-[#475569]">
               {t.hub.waveSubtitle}
             </p>
           </div>
-          {isWaveLoading ? (
-            <M3eLoadingIndicator
-              variant="contained"
-              style={
-                {
-                  "--m3e-loading-indicator-container-size": "28px",
-                  "--m3e-loading-indicator-active-indicator-size": "18px",
-                } as React.CSSProperties
-              }
-            />
-          ) : null}
+          <div className="flex items-center gap-2">
+            {isWaveLoading ? (
+              <M3eLoadingIndicator
+                variant="contained"
+                style={
+                  {
+                    "--m3e-loading-indicator-container-size": "24px",
+                    "--m3e-loading-indicator-active-indicator-size": "16px",
+                  } as React.CSSProperties
+                }
+              />
+            ) : null}
+            <span className="tabular-nums text-xs font-semibold text-[#64748B]">
+              {visibleWaveClips.length} {locale === "th" ? "คลิปในฟีด" : "clips"}
+            </span>
+          </div>
         </div>
 
-        <div className="overflow-x-auto pb-1">
-          <M3eFilterChipSet
+        {/* Clean HookTrack-style single-row pill filter bar */}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E2E8F0] bg-white px-3 py-2">
+          <div
+            role="tablist"
             aria-label={t.hub.waveTitle}
-            multi={false}
-            onChange={handleWaveFilterChange}
-            className="flex-nowrap whitespace-nowrap"
+            className="flex flex-nowrap items-center gap-1.5 overflow-x-auto py-0.5"
           >
-            <M3eFilterChip value="ALL" selected={waveFilter === "ALL"} variant="outlined">
-              {t.hub.waveAll}
-            </M3eFilterChip>
-            <M3eFilterChip value="1" selected={waveFilter === "1"} variant="outlined">
-              {t.hub.wave1}
-            </M3eFilterChip>
-            <M3eFilterChip value="2" selected={waveFilter === "2"} variant="outlined">
-              {t.hub.wave2}
-            </M3eFilterChip>
-            <M3eFilterChip value="3" selected={waveFilter === "3"} variant="outlined">
-              {t.hub.wave3}
-            </M3eFilterChip>
-            <M3eFilterChip value="4" selected={waveFilter === "4"} variant="outlined">
-              {t.hub.wave4}
-            </M3eFilterChip>
-          </M3eFilterChipSet>
+            {waveFilterOptions.map((opt) => {
+              const active = waveFilter === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => selectWaveFilter(opt.value)}
+                  className={`thai-safe inline-flex min-h-[34px] shrink-0 items-center rounded-full px-3.5 text-xs font-semibold transition-colors ${
+                    active
+                      ? "bg-[#0F172A] text-white shadow-[0_1px_2px_rgba(15,23,42,0.12)]"
+                      : "border border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:border-[#CBD5E1] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            aria-pressed={retroOnly}
+            onClick={() => setRetroOnly((prev) => !prev)}
+            className={`thai-safe inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-colors ${
+              retroOnly
+                ? "bg-[#FBBC04] text-[#451A03] shadow-[0_1px_2px_rgba(251,188,4,0.25)]"
+                : "border border-[#FBBC04]/50 bg-[#FEF7E0]/70 text-[#9A4A00] hover:bg-[#FEF7E0]"
+            }`}
+          >
+            <Zap className="h-3.5 w-3.5 stroke-[2.2]" aria-hidden="true" />
+            <span>1.5x Retro</span>
+            <span className="tabular-nums rounded-full bg-white/75 px-1.5 py-0.2 text-[10px] font-bold text-[#9A4A00]">
+              {retroWaveCount}
+            </span>
+          </button>
         </div>
 
         {isWaveLoading ? (
           <QueueCardsSkullet loading={true} />
-        ) : waveClips.length > 0 ? (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {waveClips.map((clip) => (
+        ) : visibleWaveClips.length > 0 ? (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+            {visibleWaveClips.map((clip) => (
               <ClipQueueCard
                 key={`wave-${clip.clip_id}`}
                 clip={clip}
@@ -590,29 +626,32 @@ export function BuzzHubClient({
             ))}
           </div>
         ) : (
-          <M3eCard
-            variant="outlined"
-            className="w-full"
-            style={
-              {
-                "--m3e-outlined-card-container-color": "#FFFFFF",
-                "--m3e-outlined-card-outline-color": "rgba(26, 26, 24, 0.08)",
-              } as React.CSSProperties
-            }
-          >
-            <div
-              slot="content"
-              className="flex flex-col items-center justify-center gap-2 py-8 text-center"
-            >
-              <Flame className="h-5 w-5 text-[#7A7A74] stroke-[1.5]" aria-hidden="true" />
-              <p className="thai-safe text-sm font-semibold text-[#1A1A18]">
-                {t.hub.waveEmptyTitle}
-              </p>
-              <p className="thai-safe max-w-md text-xs text-[#575752]">
-                {t.hub.waveEmptyDesc}
-              </p>
-            </div>
-          </M3eCard>
+          <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-[#E2E8F0] bg-white px-6 py-10 text-center">
+            <Flame className="h-5 w-5 text-[#94A3B8] stroke-[1.75]" aria-hidden="true" />
+            <p className="thai-safe text-sm font-semibold text-[#0F172A]">
+              {retroOnly
+                ? locale === "th"
+                  ? "ยังไม่มีคลิป Backlog 1.5x ในคลื่นนี้"
+                  : "No 1.5x Retro clips in this wave"
+                : t.hub.waveEmptyTitle}
+            </p>
+            <p className="thai-safe max-w-md text-xs text-[#475569]">
+              {retroOnly
+                ? locale === "th"
+                  ? "ลองปิดตัวกรอง 1.5x Retro เพื่อดูคลิปทั้งหมดในคลื่นนี้"
+                  : "Turn off the 1.5x Retro filter to view all clips in this wave."
+                : t.hub.waveEmptyDesc}
+            </p>
+            {retroOnly ? (
+              <button
+                type="button"
+                onClick={() => setRetroOnly(false)}
+                className="mt-1 inline-flex min-h-[36px] items-center rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-4 text-xs font-semibold text-[#0F172A] hover:bg-[#F1F5F9]"
+              >
+                {locale === "th" ? "แสดงคลิปทั้งหมด" : "Show all clips"}
+              </button>
+            ) : null}
+          </div>
         )}
       </section>
 
@@ -847,31 +886,68 @@ export function BuzzHubClient({
                 return (
                   <div
                     key={slot.missionNumber}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-[rgba(26,26,24,0.08)] bg-[#F1F1EE] p-4 text-[#575752]"
+                    className="flex items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-[#F1F5F9] p-4 text-[#475569]"
                   >
                     <div className="flex items-center gap-3">
                       <Lock
-                        className="h-4 w-4 shrink-0 text-[#7A7A74] stroke-[1.5]"
+                        className="h-4 w-4 shrink-0 text-[#64748B] stroke-[1.5]"
                         aria-hidden="true"
                       />
                       <div>
-                        <p className="thai-safe text-sm font-medium text-[#1A1A18]">
+                        <p className="thai-safe text-sm font-semibold text-[#0F172A]">
                           {t.hub.missionLockedTitle}
                           {slot.missionNumber} {t.hub.missionLockedSuffix}
                         </p>
-                        <p className="tabular-nums thai-safe text-xs text-[#575752]">
+                        <p className="tabular-nums thai-safe text-xs text-[#475569]">
                           {t.hub.missionLockedDescPrefix} {slot.requiredSupports}{" "}
                           {t.hub.missionLockedDescSuffix}
                         </p>
                       </div>
                     </div>
-                    <span className="tabular-nums rounded-md bg-[#FFFFFF] px-3 py-1 text-xs font-medium text-[#575752]">
+                    <span className="tabular-nums rounded-lg bg-[#FFFFFF] px-3 py-1 text-xs font-semibold text-[#475569]">
                       {Math.min(ticketSummary.weeklySupportCount, slot.requiredSupports)}/
                       {slot.requiredSupports}
                     </span>
                   </div>
                 );
               })}
+
+              {/* Submitted Backlog Vault Clips (Weeks 1-6) */}
+              {backlogClips.length > 0 ? (
+                <div className="mt-1 flex flex-col gap-2.5 border-t border-[#E2E8F0] pt-3">
+                  <span className="thai-safe text-xs font-bold text-[#9A4A00]">
+                    ⚡ Backlog Vault ({backlogClips.length}/{wallet.backlog_limit})
+                  </span>
+                  {backlogClips.map((clip) => (
+                    <div
+                      key={clip.clip_id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#FBBC04]/45 bg-[#FEF7E0]/55 px-3.5 py-2.5 text-xs"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="tabular-nums rounded-md bg-[#FBBC04] px-2 py-0.5 font-bold text-[#451A03]">
+                          Week {clip.mission_week} · #{clip.mission_number}
+                        </span>
+                        <span className="tabular-nums font-semibold text-[#0F172A]">
+                          ⚡ {clip.buzz_count} Buzz
+                        </span>
+                        <span className="tabular-nums text-[#9A4A00]">
+                          🍯 👑 {clip.best_feedback_remaining ?? 1}/1 · 💡{" "}
+                          {clip.helpful_tip_remaining ?? 2}/2
+                        </span>
+                      </div>
+                      <a
+                        href={clip.video_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 font-semibold text-[#1A73E8] hover:underline"
+                      >
+                        <span>{platformLabel(clip.platform)}</span>
+                        <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                      </a>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
             </div>
           </M3eCard>
         </div>

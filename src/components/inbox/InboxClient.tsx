@@ -451,10 +451,10 @@ export function InboxClient({ kudosItems, currentWeekId }: InboxClientProps) {
                               ? t.inbox.lockedNoQuota
                               : t.inbox.bestFeedbackBtn
                         }
-                        className="thai-safe inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#FBBC04] px-3 py-1.5 text-xs font-semibold text-[#291F00] transition-colors hover:bg-[#F2B400] disabled:cursor-not-allowed disabled:bg-[#F1F1EE] disabled:text-[#7A7A74]"
+                        className="taste-btn thai-safe inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#FBBC04] px-3.5 py-1.5 text-xs font-bold text-[#451A03] hover:bg-[#F5B400] disabled:cursor-not-allowed disabled:bg-[#F1F5F9] disabled:text-[#94A3B8]"
                       >
-                        <Award className="h-4 w-4 stroke-[1.75]" aria-hidden="true" />
-                        <span>{t.inbox.bestFeedbackBtn}</span>
+                        <Award className="h-4 w-4 stroke-[2]" aria-hidden="true" />
+                        <span>{t.inbox.bestFeedbackBtn} · +20 pts</span>
                       </button>
 
                       <button
@@ -468,10 +468,10 @@ export function InboxClient({ kudosItems, currentWeekId }: InboxClientProps) {
                               ? t.inbox.lockedNoQuota
                               : t.inbox.helpfulTipBtn
                         }
-                        className="thai-safe inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#188038]/30 bg-[#E6F4EA] px-3 py-1.5 text-xs font-semibold text-[#188038] transition-colors hover:bg-[#D7EEDC] disabled:cursor-not-allowed disabled:border-[rgba(26,26,24,0.08)] disabled:bg-[#F1F1EE] disabled:text-[#7A7A74]"
+                        className="taste-btn thai-safe inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[#34A853]/35 bg-[#E6F4EA] px-3.5 py-1.5 text-xs font-bold text-[#137333] hover:bg-[#D8EFE0] disabled:cursor-not-allowed disabled:border-[#E2E8F0] disabled:bg-[#F1F5F9] disabled:text-[#94A3B8]"
                       >
-                        <Lightbulb className="h-4 w-4 stroke-[1.75]" aria-hidden="true" />
-                        <span>{t.inbox.helpfulTipBtn}</span>
+                        <Lightbulb className="h-4 w-4 stroke-[2]" aria-hidden="true" />
+                        <span>{t.inbox.helpfulTipBtn} · +10 pts</span>
                       </button>
                     </>
                   ) : null}

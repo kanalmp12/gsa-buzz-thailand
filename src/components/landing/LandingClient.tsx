@@ -6,14 +6,17 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "@yusufceng1z/ding-react";
 import { SkeletonBox } from "skullet/react";
 import {
+  ArrowRight,
+  Award,
+  CheckCircle2,
   Clock,
-  HeartHandshake,
-  HelpCircle,
+  Crown,
+  Globe2,
+  Lightbulb,
+  MessageSquareQuote,
   ShieldCheck,
+  Sparkles,
   UserRound,
-  Users,
-  Video,
-  X,
   Zap,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
@@ -123,8 +126,6 @@ export function LandingClient({
     googleClientId ? "loading" : "fallback",
   );
   const [isSigningIn, setIsSigningIn] = useState(false);
-  const [authMode, setAuthMode] = useState<"signup" | "login">("signup");
-  const [helpOpen, setHelpOpen] = useState(false);
 
   useEffect(() => {
     if (authError && !authErrorToastShownRef.current) {
@@ -135,17 +136,6 @@ export function LandingClient({
       });
     }
   }, [authError, t.landing.signInErrorDefault, t.landing.signInErrorTitle]);
-
-  useEffect(() => {
-    if (!helpOpen) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setHelpOpen(false);
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [helpOpen]);
 
   const initGoogleSignIn = useCallback(async () => {
     const gis = window.google?.accounts?.id;
@@ -314,390 +304,473 @@ export function LandingClient({
   const countdownText =
     locale === "th" ? weekCountdown.formattedTh : weekCountdown.formatted;
 
-  const headingLine1 =
-    authMode === "signup" ? t.landing.signUpTitleLine1 : t.landing.logInTitleLine1;
-  const headingLine2 =
-    authMode === "signup" ? t.landing.signUpTitleLine2 : t.landing.logInTitleLine2;
+  const isTh = locale === "th";
 
   return (
-    <div className="flex min-h-dvh w-full flex-col bg-[#F5F5F5] text-[#161823]">
-      {/* Desktop Top Navigation Bar (>= 1024px) */}
-      <header className="hidden lg:mx-auto lg:flex lg:w-full lg:max-w-[1160px] lg:items-center lg:justify-between lg:px-10 lg:pb-2 lg:pt-6">
-        <div className="flex items-center gap-3">
-          <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#E2E8F0] bg-white p-0.5">
-            <img
-              src="/brand/gsa-buzz-mark.png"
-              alt="GSA Buzz"
-              className="h-full w-full object-contain"
-            />
-          </span>
-          <span className="text-lg font-bold tracking-tight text-[#0F172A]">
-            {t.brand.name}
-          </span>
-          <span className="rounded-full bg-[#FEF7E0] px-2.5 py-0.5 text-xs font-semibold text-[#B45309]">
-            {t.brand.batch}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <div className="inline-flex items-center gap-2 rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2 text-xs font-medium text-[#475569]">
-            <Clock className="h-4 w-4 text-[#1A73E8] stroke-[1.75]" aria-hidden="true" />
-            <span className="thai-safe tabular-nums">
-              {t.ticketBar.weekPrefix} {weekCountdown.weekNumber} · {countdownText}
+    <div className="min-h-dvh w-full bg-[#FFFFFF] text-[#0F172A]">
+      {/* Fixed Top Navigation — Equal Left/Right Edges */}
+      <header className="sticky top-0 z-40 border-b border-[#E2E8F0] bg-white/95 backdrop-blur-md">
+        <div className="mx-auto flex h-16 w-full max-w-[1200px] items-center justify-between gap-4 px-5 lg:px-10">
+          <a href="#top" className="flex items-center gap-2.5">
+            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#E2E8F0] bg-white p-0.5">
+              <img
+                src="/brand/gsa-buzz-mark.png"
+                alt="GSA Buzz"
+                className="h-full w-full object-contain"
+              />
             </span>
+            <span className="text-base font-bold tracking-tight text-[#0F172A]">
+              {t.brand.name}
+            </span>
+            <span className="hidden rounded-md bg-[#FEF7E0] px-2 py-0.5 text-xs font-semibold text-[#9A4A00] sm:inline-flex">
+              Batch 2 TH
+            </span>
+          </a>
+
+          <nav
+            aria-label="Landing navigation"
+            className="hidden items-center gap-7 text-sm font-medium text-[#475569] md:flex"
+          >
+            <a href="#ecosystem" className="taste-link hover:text-[#0F172A]">
+              {isTh ? "กลไกระบบนิเวศ" : "Ecosystem"}
+            </a>
+            <a href="#leaderboards" className="taste-link hover:text-[#0F172A]">
+              {isTh ? "ตารางอันดับ 3 ระดับ" : "Leaderboards"}
+            </a>
+            <a href="#auth-card" className="taste-link hover:text-[#0F172A]">
+              {isTh ? "เข้าสู่ระบบ" : "Sign in"}
+            </a>
+          </nav>
+
+          <div className="flex items-center gap-2.5">
+            <LocaleSwitcher compact />
+            <a
+              href="#auth-card"
+              className="taste-btn hidden min-h-[40px] items-center gap-1.5 rounded-xl bg-[#0F172A] px-4 text-xs font-semibold text-white hover:bg-[#1E293B] sm:inline-flex"
+            >
+              <span>{isTh ? "เข้าใช้งาน" : "Sign in"}</span>
+              <ArrowRight className="taste-arrow h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+            </a>
           </div>
-          <LocaleSwitcher />
         </div>
       </header>
 
-      {/* Main Responsive Stage: Full-Screen Phone on Mobile, 12-Col Editorial Split on Desktop */}
-      <main className="flex w-full flex-1 flex-col md:items-center md:justify-center lg:mx-auto lg:grid lg:max-w-[1160px] lg:grid-cols-12 lg:items-center lg:gap-12 lg:px-10 lg:py-4">
-        {/* Left Editorial + Live Pulse Column (Desktop >= 1024px) */}
-        <section className="hidden lg:col-span-6 lg:flex lg:flex-col lg:gap-5 xl:col-span-7">
-          <div className="flex flex-col gap-3">
-            <p className="thai-safe text-xs font-semibold text-[#1A73E8]">
-              {t.brand.cohortTag}
-            </p>
-            <h2 className="thai-safe max-w-xl text-[38px] font-bold leading-[1.14] tracking-[-0.025em] text-[#0F172A] xl:text-[44px]">
-              {t.landing.headline}
-            </h2>
-            <p className="thai-safe max-w-lg text-[15px] leading-relaxed text-[#475569]">
-              {t.landing.description}
-            </p>
-          </div>
-
-          {/* Live Weekly Pulse Card */}
-          <div
-            aria-label={t.landing.pulseLabel}
-            className="flex flex-col gap-4 rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-[0_6px_24px_rgba(15,23,42,0.04)]"
-          >
-            <div className="flex items-center justify-between gap-3">
-              <span className="thai-safe inline-flex items-center gap-2 text-xs font-semibold text-[#0F172A]">
-                <Zap className="h-4 w-4 text-[#FBBC04] fill-[#FBBC04] stroke-[2]" aria-hidden="true" />
-                {t.landing.pulseLabel}
-              </span>
-              <span className="tabular-nums rounded-full bg-[#F1F5F9] px-2.5 py-0.5 text-xs font-medium text-[#475569]">
-                {stats.week_id || weekCountdown.weekId}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-3 gap-3">
-              <div className="flex flex-col gap-0.5 rounded-xl bg-[#F8FAFC] px-3.5 py-3">
-                <span className="tabular-nums text-2xl font-bold tracking-tight text-[#0F172A]">
-                  {stats.total_buzzes.toLocaleString()}
+      <main id="top">
+        {/* SCREEN 1: HERO — Full Viewport First Screen, Split Product Showcase */}
+        <section
+          aria-labelledby="hero-heading"
+          className="flex min-h-[calc(100svh-64px)] items-center bg-[#FFFFFF] py-10 lg:py-12"
+        >
+          <div className="mx-auto grid w-full max-w-[1200px] grid-cols-1 items-center gap-10 px-5 lg:grid-cols-12 lg:gap-12 lg:px-10">
+            {/* Hero Copy + Sign-in Column */}
+            <div className="flex flex-col gap-6 lg:col-span-6">
+              <div className="taste-enter-1 flex flex-wrap items-center gap-2 text-sm font-medium text-[#475569]">
+                <span className="tabular-nums inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 text-xs font-semibold text-[#0F172A]">
+                  <Clock className="h-3.5 w-3.5 text-[#1A73E8]" aria-hidden="true" />
+                  {t.ticketBar.weekPrefix} {weekCountdown.weekNumber} · {countdownText}
                 </span>
-                <span className="thai-safe truncate text-xs text-[#64748B]">
-                  Buzz
+                <span className="tabular-nums text-xs text-[#475569]">
+                  {stats.total_buzzes.toLocaleString()} Buzz ·{" "}
+                  {stats.ambassador_count.toLocaleString()} {t.landing.ambassadors}
                 </span>
               </div>
 
-              <div className="flex flex-col gap-0.5 rounded-xl bg-[#F8FAFC] px-3.5 py-3">
-                <div className="flex items-center gap-1.5">
-                  <Video className="h-4 w-4 shrink-0 text-[#1A73E8]" aria-hidden="true" />
-                  <span className="tabular-nums text-2xl font-bold tracking-tight text-[#0F172A]">
-                    {stats.total_clips.toLocaleString()}
-                  </span>
-                </div>
-                <span className="thai-safe truncate text-xs text-[#6B6D76]">
-                  {t.landing.activeClips}
-                </span>
+              <div className="taste-enter-1 flex flex-col gap-3">
+                <h1
+                  id="hero-heading"
+                  className="thai-safe text-[32px] font-bold leading-[1.15] tracking-[-0.025em] text-[#0F172A] sm:text-[42px] lg:text-[48px]"
+                >
+                  {isTh
+                    ? "แพลตฟอร์มช่วยดันคลิปสำหรับ GSA Thailand Batch 2"
+                    : "Peer support hub for Batch 2 GSA Thailand"}
+                </h1>
+                <p className="thai-safe max-w-xl text-base leading-relaxed text-[#475569]">
+                  {isTh
+                    ? "ระบบคิวน้ำตก 3-for-1 พร้อมตัวจับเวลาดูจริง 25 วินาที และแต้ม Honey ที่เจ้าของคลิปมอบให้เอง เพื่อให้คลิปภารกิจของแอมบาสเดอร์ทุกคนมีคนเห็นอย่างยุติธรรม"
+                    : "A fair 3-for-1 Waterfall queue with a 25-second watch gate and creator-verified Honey merits so every Batch 2 mission clip reaches its first five peers."}
+                </p>
               </div>
 
-              <div className="flex flex-col gap-0.5 rounded-xl bg-[#F5F5F5] px-3.5 py-3">
-                <div className="flex items-center gap-1.5">
-                  <Users className="h-4 w-4 shrink-0 text-[#161823]" aria-hidden="true" />
-                  <span className="tabular-nums text-2xl font-bold tracking-tight text-[#161823]">
-                    {stats.ambassador_count.toLocaleString()}
+              {/* Embedded Sign-In Action Card (Above the Fold) */}
+              <div
+                id="auth-card"
+                className="taste-enter-2 flex max-w-[440px] flex-col gap-3.5 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="thai-safe text-sm font-semibold text-[#0F172A]">
+                    {isTh
+                      ? "เข้าสู่ระบบด้วยบัญชี Google"
+                      : "Sign in with Google"}
+                  </span>
+                  <span className="tabular-nums rounded-md bg-[#E8F0FE] px-2 py-0.5 text-[11px] font-semibold text-[#174EA6]">
+                    GSATHBxxxx
                   </span>
                 </div>
-                <span className="thai-safe truncate text-xs text-[#6B6D76]">
-                  {t.landing.ambassadors}
-                </span>
-              </div>
-            </div>
 
-            <ul className="grid grid-cols-1 gap-2 border-t border-[rgba(22,24,35,0.06)] pt-3.5 text-xs text-[#575962]">
-              <li className="flex items-center gap-2.5">
-                <ShieldCheck className="h-4 w-4 shrink-0 text-[#161823]" aria-hidden="true" />
-                <span className="thai-safe">{t.landing.rule1}</span>
-              </li>
-              <li className="flex items-center gap-2.5">
-                <Clock className="h-4 w-4 shrink-0 text-[#161823]" aria-hidden="true" />
-                <span className="thai-safe">{t.landing.rule2}</span>
-              </li>
-              <li className="flex items-center gap-2.5">
-                <HeartHandshake className="h-4 w-4 shrink-0 text-[#161823]" aria-hidden="true" />
-                <span className="thai-safe">{t.landing.rule3}</span>
-              </li>
-            </ul>
-          </div>
-        </section>
-
-        {/* Right Auth Card (Full Screen on Mobile, Clean Compact Card on Tablet/Desktop) */}
-        <div className="flex flex-1 flex-col md:flex-none lg:col-span-6 lg:items-end xl:col-span-5">
-          <div className="relative flex min-h-dvh w-full flex-col bg-[#F5F5F5] md:mx-auto md:my-6 md:min-h-0 md:w-[440px] md:max-w-[440px] md:overflow-hidden md:rounded-[28px] md:bg-white md:shadow-[0_12px_40px_rgba(22,24,35,0.08)] md:ring-1 md:ring-[rgba(22,24,35,0.06)] lg:mx-0 lg:my-0 lg:w-full">
-            {/* Mobile / Tablet Top Utility Row (< 1024px) */}
-            <header className="flex items-center justify-between px-6 pb-2 pt-5 lg:hidden">
-              <button
-                type="button"
-                onClick={() => setHelpOpen(true)}
-                aria-label={t.landing.helpAriaLabel}
-                className="-ml-2 inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-[#161823] transition-colors hover:bg-[#E6E6E8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FE2C55]"
-              >
-                <HelpCircle className="h-6 w-6 stroke-[1.75]" aria-hidden="true" />
-              </button>
-
-              <LocaleSwitcher compact />
-            </header>
-
-            {/* Bold Left-Aligned TikTok Display Heading */}
-            <div className="px-7 pb-6 pt-6 lg:px-8 lg:pb-6 lg:pt-8">
-              <h1
-                key={authMode}
-                className="thai-safe animate-tiktok-forward text-[36px] font-bold leading-[1.12] tracking-[-0.025em] text-[#161823] lg:text-[32px]"
-              >
-                <span className="block">{headingLine1}</span>
-                <span className="block">{headingLine2}</span>
-              </h1>
-              <p className="thai-safe mt-2.5 text-[13px] font-medium text-[#6B6D76]">
-                {t.landing.verifyNotePrefix}{" "}
-                <span className="tabular-nums font-semibold text-[#161823]">
-                  GSATHBxxxx
-                </span>{" "}
-                {t.landing.verifyNoteSuffix}
-              </p>
-            </div>
-
-            {/* Soft-Filled TikTok Action Rows (Single Mounted GIS Host) */}
-            <div className="flex flex-col gap-3 px-7 lg:px-8">
-              {gisState !== "fallback" ? (
-                <div
-                  className={`relative flex min-h-[52px] w-full items-center justify-center rounded-[12px] border border-[rgba(22,24,35,0.12)] bg-white px-2 py-1.5 transition-opacity ${
-                    isSigningIn ? "pointer-events-none opacity-60" : ""
-                  }`}
-                >
-                  <div
-                    ref={buttonHostRef}
-                    className="flex min-h-[44px] w-full items-center justify-center"
-                  />
-                  {gisState === "loading" ? (
-                    <div className="absolute inset-x-2 flex items-center">
-                      <SkeletonBox height={44} width="100%" radius={8} />
-                    </div>
-                  ) : null}
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  disabled={isSigningIn}
-                  onClick={handleOAuthFallback}
-                  className="relative flex h-[52px] w-full items-center justify-center rounded-[12px] bg-[#E6E6E8] px-12 text-[15px] font-semibold text-[#161823] transition-colors hover:bg-[#DCDCE0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FE2C55] active:scale-[0.99] disabled:opacity-50 lg:bg-[#F2F2F4] lg:hover:bg-[#E6E6E8]"
-                >
-                  <span className="absolute left-4 flex items-center justify-center">
-                    <OfficialGoogleMark />
-                  </span>
-                  <span className="thai-safe truncate">
-                    {isSigningIn ? t.landing.connectGoogle : t.landing.continueGoogle}
-                  </span>
-                </button>
-              )}
-
-              {gisState === "ready" ? (
-                <button
-                  type="button"
-                  disabled={isSigningIn}
-                  onClick={handleOAuthFallback}
-                  className="relative flex h-[52px] w-full items-center justify-center rounded-[12px] bg-[#E6E6E8] px-12 text-[15px] font-semibold text-[#161823] transition-colors hover:bg-[#DCDCE0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FE2C55] active:scale-[0.99] disabled:opacity-50 lg:bg-[#F2F2F4] lg:hover:bg-[#E6E6E8]"
-                >
-                  <UserRound
-                    className="absolute left-4 h-5 w-5 text-[#161823] stroke-[1.75]"
-                    aria-hidden="true"
-                  />
-                  <span className="thai-safe truncate">{t.landing.useBrowserRedirect}</span>
-                </button>
-              ) : null}
-
-              {/* Weekly Pulse Row on Mobile/Tablet only (Desktop shows full card on left) */}
-              <button
-                type="button"
-                onClick={() => setHelpOpen(true)}
-                className="relative flex h-[52px] w-full items-center justify-center rounded-[12px] bg-[#F1F5F9] px-12 text-[15px] font-semibold text-[#0F172A] transition-colors hover:bg-[#E2E8F0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8] active:scale-[0.99] lg:hidden"
-              >
-                <Zap
-                  className="absolute left-4 h-5 w-5 text-[#FBBC04] fill-[#FBBC04] stroke-[1.9]"
-                  aria-hidden="true"
-                />
-                <span className="thai-safe tabular-nums truncate">
-                  {t.landing.pulseRowPrefix} · {stats.total_buzzes.toLocaleString()} Buzz
-                </span>
-              </button>
-
-              {isSigningIn ? (
-                <div className="flex items-center justify-center gap-2 pt-1 text-[13px] font-medium text-[#0F172A]">
-                  <span className="inline-flex items-center gap-1" aria-hidden="true">
-                    <span className="h-2 w-2 animate-pulse rounded-full bg-[#1A73E8]" />
-                    <span className="h-2 w-2 animate-pulse rounded-full bg-[#FBBC04]" />
-                  </span>
-                  <span className="thai-safe">{t.landing.signingIn}</span>
-                </div>
-              ) : null}
-            </div>
-
-            {/* Bottom Legal Disclaimer + Pinned Mode-Toggle Footer Strip */}
-            <div className="mt-auto flex flex-col pt-6 lg:pt-8">
-              <p className="thai-safe px-8 pb-5 text-center text-[12px] leading-[1.55] text-[#64748B]">
-                {t.landing.legalPrefix}{" "}
-                <Link
-                  href="/terms"
-                  className="font-medium text-[#1A73E8] hover:underline"
-                >
-                  {t.landing.terms}
-                </Link>{" "}
-                {t.landing.legalMid}{" "}
-                <Link
-                  href="/privacy"
-                  className="font-medium text-[#1A73E8] hover:underline"
-                >
-                  {t.landing.privacy}
-                </Link>{" "}
-                {t.landing.legalSuffix}
-              </p>
-
-              <footer className="bg-[#F1F5F9] px-6 py-4.5 pb-[max(1.125rem,env(safe-area-inset-bottom,0px))] text-center text-[15px] text-[#475569]">
-                <p className="thai-safe">
-                  {authMode === "signup"
-                    ? t.landing.alreadyHaveAccount
-                    : t.landing.noAccountYet}{" "}
+                {googleClientId ? (
+                  <div className="flex min-h-[48px] w-full items-center justify-center rounded-xl bg-white p-1.5 ring-1 ring-[#E2E8F0]">
+                    {gisState === "loading" ? (
+                      <SkeletonBox className="h-[40px] w-full rounded-lg" />
+                    ) : null}
+                    <div
+                      ref={buttonHostRef}
+                      className={
+                        gisState === "ready"
+                          ? "flex w-full items-center justify-center"
+                          : "hidden"
+                      }
+                    />
+                    {gisState === "fallback" ? (
+                      <button
+                        type="button"
+                        disabled={isSigningIn}
+                        onClick={handleOAuthFallback}
+                        className="taste-btn flex h-[44px] w-full items-center justify-center gap-2.5 rounded-lg bg-[#1A73E8] px-4 text-sm font-semibold text-white hover:bg-[#1557B0] disabled:opacity-50"
+                      >
+                        <OfficialGoogleMark />
+                        <span className="thai-safe">{t.landing.continueGoogle}</span>
+                      </button>
+                    ) : null}
+                  </div>
+                ) : (
                   <button
                     type="button"
-                    onClick={() =>
-                      setAuthMode((prev) => (prev === "signup" ? "login" : "signup"))
-                    }
-                    className="font-semibold text-[#1A73E8] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8]"
+                    disabled={isSigningIn}
+                    onClick={handleOAuthFallback}
+                    className="taste-btn flex h-[48px] w-full items-center justify-center gap-2.5 rounded-xl bg-[#1A73E8] px-4 text-sm font-semibold text-white hover:bg-[#1557B0] disabled:opacity-50"
                   >
-                    {authMode === "signup" ? t.landing.logInAction : t.landing.signUpAction}
+                    <OfficialGoogleMark />
+                    <span className="thai-safe">{t.landing.continueGoogle}</span>
                   </button>
+                )}
+
+                {googleClientId && gisState !== "fallback" ? (
+                  <button
+                    type="button"
+                    disabled={isSigningIn}
+                    onClick={handleOAuthFallback}
+                    className="taste-btn flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl border border-[#CBD5E1] bg-white px-3 text-xs font-semibold text-[#0F172A] hover:bg-[#F1F5F9] disabled:opacity-50"
+                  >
+                    <UserRound className="h-3.5 w-3.5 text-[#475569]" aria-hidden="true" />
+                    <span className="thai-safe">{t.landing.useBrowserRedirect}</span>
+                  </button>
+                ) : null}
+
+                <p className="thai-safe flex items-center gap-1.5 text-xs text-[#475569]">
+                  <ShieldCheck className="h-4 w-4 shrink-0 text-[#137333]" aria-hidden="true" />
+                  <span>
+                    {isTh
+                      ? "ตรวจสิทธิ์จากรายชื่อทางการ 590 คน · ตั๋วใบที่ 1 ฟรีทุกวันจันทร์"
+                      : "Verified against the 590-member Batch 2 roster · Ticket #1 free every Monday"}
+                  </span>
                 </p>
-              </footer>
+              </div>
             </div>
 
-            {/* Mobile/Tablet Weekly Pulse & Help Sheet */}
-            {helpOpen ? (
-              <div
-                role="dialog"
-                aria-modal="true"
-                aria-label={t.landing.helpSheetTitle}
-                className="fixed inset-0 z-50 flex items-end justify-center bg-[rgba(15,23,42,0.45)] md:absolute md:items-end lg:hidden"
-                onClick={() => setHelpOpen(false)}
-              >
-                <div
-                  className="animate-tiktok-sheet flex w-full max-w-[440px] flex-col gap-5 rounded-t-[24px] bg-white px-6 pb-[max(1.5rem,env(safe-area-inset-bottom,0px))] pt-3 text-[#0F172A] shadow-xl"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <div className="mx-auto h-1 w-9 rounded-full bg-[#CBD5E1]" aria-hidden="true" />
+            {/* Hero Right Column: Live Product UI Preview Frame (Zero Caption Below) */}
+            <div className="taste-enter-frame lg:col-span-6">
+              <div className="taste-lit-panel relative overflow-hidden rounded-3xl border border-[#E2E8F0] p-5 pb-0 sm:p-7 sm:pb-0">
+                {/* Live App Top Bar inside Frame */}
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E2E8F0] bg-white px-4 py-2.5 shadow-2xs">
+                  <div className="flex items-center gap-2">
+                    <img
+                      src="/brand/gsa-buzz-mark.png"
+                      alt=""
+                      className="h-6 w-6 object-contain"
+                    />
+                    <span className="text-xs font-bold text-[#0F172A]">
+                      Smart Waterfall Queue
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 text-[11px] font-semibold tabular-nums">
+                    <span className="rounded-md bg-[#F1F5F9] px-2 py-0.5 text-[#0F172A]">
+                      ⚡ 4/6
+                    </span>
+                    <span className="rounded-md bg-[#FEF7E0] px-2 py-0.5 text-[#9A4A00]">
+                      🍯 12
+                    </span>
+                    <span className="rounded-md bg-[#E8F0FE] px-2 py-0.5 text-[#174EA6]">
+                      +145 pts
+                    </span>
+                  </div>
+                </div>
 
-                  <div className="flex items-center justify-between gap-3">
+                {/* Live Product Card 1: Current Week Wave 1 */}
+                <div className="mb-3.5 rounded-2xl border border-[#E2E8F0] bg-white p-4 shadow-[0_8px_24px_-12px_rgba(15,23,42,0.12)]">
+                  <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5">
-                      <span className="inline-flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl border border-[#E2E8F0] bg-white p-0.5">
-                        <img
-                          src="/brand/gsa-buzz-mark.png"
-                          alt="GSA Buzz"
-                          className="h-full w-full object-contain"
-                        />
+                      <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#E8F0FE] text-xs font-bold text-[#174EA6]">
+                        PK
                       </span>
                       <div>
-                        <h2 className="thai-safe text-base font-bold text-[#0F172A]">
-                          {t.landing.helpSheetTitle}
-                        </h2>
-                        <p className="thai-safe tabular-nums text-xs text-[#64748B]">
-                          {t.ticketBar.weekPrefix} {weekCountdown.weekNumber} · {countdownText}
+                        <p className="text-sm font-semibold text-[#0F172A]">
+                          Pimchanok · GSATHB2108
+                        </p>
+                        <p className="text-xs text-[#64748B]">
+                          KMUTT · TikTok
                         </p>
                       </div>
                     </div>
-
-                    <button
-                      type="button"
-                      onClick={() => setHelpOpen(false)}
-                      aria-label="Close"
-                      className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#F5F5F5] text-[#161823] hover:bg-[#E6E6E8]"
-                    >
-                      <X className="h-4 w-4 stroke-[2]" aria-hidden="true" />
-                    </button>
+                    <span className="inline-flex items-center gap-1 rounded-md bg-[#E6F4EA] px-2 py-0.5 text-[11px] font-semibold text-[#137333]">
+                      <Globe2 className="h-3 w-3" aria-hidden="true" />
+                      {isTh ? "ต่างสถาบัน" : "Cross-Uni"}
+                    </span>
                   </div>
 
-                  <div className="rounded-2xl bg-[#F5F5F5] p-4">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="thai-safe text-xs font-medium text-[#6B6D76]">
-                        {t.landing.pulseLabel}
+                  <div className="mt-3 flex items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-1.5">
+                      <span className="rounded-md bg-[#F1F5F9] px-2 py-0.5 font-semibold text-[#0F172A]">
+                        W7 · Mission #1
                       </span>
-                      <span className="tabular-nums text-xs font-medium text-[#6B6D76]">
-                        {stats.week_id || weekCountdown.weekId}
+                      <span className="rounded-md bg-[#E8F0FE] px-2 py-0.5 font-semibold text-[#174EA6]">
+                        Wave 1 (2/5)
                       </span>
                     </div>
-                    <p className="tabular-nums mt-1 text-3xl font-bold tracking-tight text-[#161823]">
-                      {stats.total_buzzes.toLocaleString()}
-                    </p>
-                    <p className="thai-safe text-xs text-[#6B6D76]">
-                      {t.landing.buzzesSentLabel}
-                    </p>
-
-                    <div className="mt-3 grid grid-cols-2 gap-2.5">
-                      <div className="flex items-center gap-2.5 rounded-xl bg-white px-3 py-2.5">
-                        <Video className="h-4 w-4 shrink-0 text-[#FE2C55]" aria-hidden="true" />
-                        <div className="min-w-0">
-                          <p className="tabular-nums text-sm font-bold text-[#161823]">
-                            {stats.total_clips.toLocaleString()}
-                          </p>
-                          <p className="thai-safe truncate text-xs text-[#6B6D76]">
-                            {t.landing.activeClips}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2.5 rounded-xl bg-white px-3 py-2.5">
-                        <Users className="h-4 w-4 shrink-0 text-[#161823]" aria-hidden="true" />
-                        <div className="min-w-0">
-                          <p className="tabular-nums text-sm font-bold text-[#161823]">
-                            {stats.ambassador_count.toLocaleString()}
-                          </p>
-                          <p className="thai-safe truncate text-xs text-[#6B6D76]">
-                            {t.landing.ambassadors}
-                          </p>
-                        </div>
-                      </div>
-                    </div>
+                    <span className="tabular-nums font-semibold text-[#1A73E8]">
+                      +10 Buzz More
+                    </span>
                   </div>
 
-                  <ul className="flex flex-col gap-2.5 text-xs text-[#575962]">
-                    <li className="flex items-start gap-2.5">
-                      <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#161823]" aria-hidden="true" />
-                      <span className="thai-safe">{t.landing.rule1}</span>
-                    </li>
-                    <li className="flex items-start gap-2.5">
-                      <Clock className="mt-0.5 h-4 w-4 shrink-0 text-[#161823]" aria-hidden="true" />
-                      <span className="thai-safe">{t.landing.rule2}</span>
-                    </li>
-                    <li className="flex items-start gap-2.5">
-                      <HeartHandshake className="mt-0.5 h-4 w-4 shrink-0 text-[#161823]" aria-hidden="true" />
-                      <span className="thai-safe">{t.landing.rule3}</span>
-                    </li>
-                  </ul>
+                  <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[#F1F5F9]">
+                    <div className="h-full w-2/5 rounded-full bg-[#FBBC04]" />
+                  </div>
+
+                  <div className="mt-3 flex items-start gap-2 rounded-xl border-l-2 border-[#1A73E8] bg-[#F8FAFC] px-3 py-2 text-xs text-[#0F172A]">
+                    <MessageSquareQuote
+                      className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1A73E8]"
+                      aria-hidden="true"
+                    />
+                    <span className="thai-safe">
+                      {isTh
+                        ? "เช็ก 3 วิแรก น่าหยุดดูพอไหม ซับอ่านง่ายหรือเปล่า"
+                        : "Check the first 3-second hook and caption readability"}
+                    </span>
+                  </div>
+
+                  <div className="mt-3 grid grid-cols-2 gap-2 text-xs font-semibold">
+                    <span className="inline-flex h-9 items-center justify-center rounded-xl bg-[#F1F5F9] text-[#0F172A]">
+                      1. Watch TikTok ↗
+                    </span>
+                    <span className="inline-flex h-9 items-center justify-center gap-1 rounded-xl bg-[#137333] text-white">
+                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      2. Confirm Buzz (25s)
+                    </span>
+                  </div>
+                </div>
+
+                {/* Live Product Card 2 (Clipped cleanly at bottom edge): Retro 1.5x Backlog */}
+                <div className="-mb-5 rounded-t-2xl border border-b-0 border-[#FBBC04]/60 bg-white p-4">
+                  <div className="mb-2 flex items-center justify-between gap-2 rounded-lg bg-[#FEF7E0] px-2.5 py-1 text-[11px] font-bold text-[#9A4A00]">
+                    <span>⚡ Retro 1.5x Buzz More</span>
+                    <span className="tabular-nums">Week 6 · +15 pts</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-xs text-[#475569]">
+                    <span className="font-semibold text-[#0F172A]">
+                      Nattapong · SUT · IG Reels
+                    </span>
+                    <span className="tabular-nums font-medium text-[#9A4A00]">
+                      🍯 👑 1/1 · 💡 2/2
+                    </span>
+                  </div>
                 </div>
               </div>
-            ) : null}
+            </div>
           </div>
-        </div>
+        </section>
+
+        {/* SCREEN 2: ECOSYSTEM MECHANICS — 3 Equal-Height Cards with Live Fragments */}
+        <section
+          id="ecosystem"
+          aria-labelledby="ecosystem-heading"
+          className="border-t border-[#E2E8F0] bg-[#F8FAFC] py-20 lg:py-24"
+        >
+          <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-10 px-5 lg:px-10">
+            <div className="max-w-2xl space-y-2.5">
+              <h2
+                id="ecosystem-heading"
+                className="thai-safe text-2xl font-bold tracking-[-0.02em] text-[#0F172A] sm:text-3xl"
+              >
+                {isTh
+                  ? "คิวน้ำตก แต้มเกียรติยศจากผู้รับ และกติกาป้องกันการฮั้ว 4 ชั้น"
+                  : "Waterfall queue, creator-verified Honey, and four anti-collusion guardrails"}
+              </h2>
+              <p className="thai-safe text-base text-[#475569]">
+                {isTh
+                  ? "แยกพลังงานปลดล็อกสิทธิ์ (Buzz) ออกจากคะแนนจัดอันดับบอส (Honey) เพื่อป้องกันแต้มเฟ้อและให้ทุกสถาบันช่วยกันจริง"
+                  : "Separating utility energy (Buzz) from prestige merit (Honey) stops point farming while keeping cross-campus support fair."}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+              {/* Card 1: Waterfall Queue + 1.5x Retro */}
+              <article className="taste-card taste-card-interactive flex flex-col justify-between overflow-hidden p-6 pb-0">
+                <div className="space-y-2 pb-6">
+                  <h3 className="thai-safe text-lg font-semibold text-[#0F172A]">
+                    {isTh
+                      ? "คิวน้ำตก Week 7 และโบนัส Retro 1.5x"
+                      : "Week 7 Waterfall and 1.5x Retro Bonus"}
+                  </h3>
+                  <p className="thai-safe text-[15px] leading-relaxed text-[#475569]">
+                    {isTh
+                      ? "ดันคลิป Week 7 ให้ครบ 5 คนแรกก่อน จากนั้นไหลย้อนหลังไปอุ้มคลิป Week 6 ถึง Week 1 พร้อมรับคะแนนมหาลัย +15 Buzz More"
+                      : "Fresh Week 7 clips get Wave 1 priority first, then the queue cascades across Weeks 6–1 with +15 Buzz More per retro support."}
+                  </p>
+                </div>
+
+                <div className="taste-lit-panel -mx-6 mt-auto px-5 pt-5">
+                  <div className="space-y-2 rounded-t-xl border border-b-0 border-[#E2E8F0] bg-white p-3.5 text-xs">
+                    <div className="flex items-center justify-between rounded-lg bg-[#E8F0FE] px-2.5 py-2 font-semibold text-[#174EA6]">
+                      <span>Week 7 · Wave 1 (0–4)</span>
+                      <span className="tabular-nums">+10 pts</span>
+                    </div>
+                    <div className="flex items-center justify-between rounded-lg bg-[#FEF7E0] px-2.5 py-2 font-semibold text-[#9A4A00]">
+                      <span>Week 6 · Retro 1.5x</span>
+                      <span className="tabular-nums">+15 pts</span>
+                    </div>
+                    <div className="flex items-center justify-between rounded-lg bg-[#F8FAFC] px-2.5 py-2 font-medium text-[#475569]">
+                      <span>Weeks 5–1 · Backlog Vault</span>
+                      <span className="tabular-nums">+15 pts</span>
+                    </div>
+                  </div>
+                </div>
+              </article>
+
+              {/* Card 2: Creator-Verified Honey + Guardrails */}
+              <article className="taste-card taste-card-interactive flex flex-col justify-between overflow-hidden p-6 pb-0">
+                <div className="space-y-2 pb-6">
+                  <h3 className="thai-safe text-lg font-semibold text-[#0F172A]">
+                    {isTh
+                      ? "แต้ม Honey เสกเองไม่ได้ 100%"
+                      : "Creator-verified Honey with four guardrails"}
+                  </h3>
+                  <p className="thai-safe text-[15px] leading-relaxed text-[#475569]">
+                    {isTh
+                      ? "เจ้าของคลิปมีงบแจกสูงสุด 5 Honey ต่อคลิป ล็อกห้ามแจกซ้ำหน้าเดิมในสัปดาห์ และจำกัดแต้มจากม.เดียวกันไม่เกิน 30%"
+                      : "Each clip holds a fixed 5-Honey budget, 1-on-1 weekly lock, Queue-only eligibility, and a 30% same-university cap."}
+                  </p>
+                </div>
+
+                <div className="taste-lit-panel -mx-6 mt-auto px-5 pt-5">
+                  <div className="space-y-2 rounded-t-xl border border-b-0 border-[#E2E8F0] bg-white p-3.5 text-xs">
+                    <div className="flex items-center justify-between rounded-lg bg-[#FBBC04] px-2.5 py-2 font-bold text-[#451A03]">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Award className="h-3.5 w-3.5" aria-hidden="true" />
+                        Best Feedback (1/clip)
+                      </span>
+                      <span className="tabular-nums">+3 🍯 · +20 pts</span>
+                    </div>
+                    <div className="flex items-center justify-between rounded-lg bg-[#E6F4EA] px-2.5 py-2 font-semibold text-[#137333]">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Lightbulb className="h-3.5 w-3.5" aria-hidden="true" />
+                        Helpful Tip (2/clip)
+                      </span>
+                      <span className="tabular-nums">+1 🍯 · +10 pts</span>
+                    </div>
+                    <div className="flex items-center justify-between px-1 pt-1 text-[11px] font-medium text-[#64748B]">
+                      <span>1-on-1 Weekly Lock</span>
+                      <span>30% Intra-Uni Cap</span>
+                    </div>
+                  </div>
+                </div>
+              </article>
+
+              {/* Card 3: 3-Tier Leaderboards + Spotlight */}
+              <article
+                id="leaderboards"
+                className="taste-card taste-card-interactive flex flex-col justify-between overflow-hidden p-6 pb-0"
+              >
+                <div className="space-y-2 pb-6">
+                  <h3 className="thai-safe text-lg font-semibold text-[#0F172A]">
+                    {isTh
+                      ? "Spotlight 15 นาที และอันดับ 3 ระดับ"
+                      : "15-minute Spotlight and 3-tier leaderboards"}
+                  </h3>
+                  <p className="thai-safe text-[15px] leading-relaxed text-[#475569]">
+                    {isTh
+                      ? "เผา 5 Honey ปักหมุดคลิปบนสุด 15 นาทีโดยอันดับไม่ตก พร้อมตาราง Live Boss, ทำเนียบแชมป์ W1–W6 และคะแนนรวมซีซัน"
+                      : "Burn 5 spendable Honey for a 15-minute Spotlight without lowering your Boss rank across Weekly Live, W1–W6 Hall of Fame, and Season War."}
+                  </p>
+                </div>
+
+                <div className="taste-lit-panel -mx-6 mt-auto px-5 pt-5">
+                  <div className="space-y-2 rounded-t-xl border border-b-0 border-[#E2E8F0] bg-white p-3.5 text-xs">
+                    <div className="flex items-center justify-between rounded-lg bg-[#FEF7E0] px-2.5 py-2 font-semibold text-[#451A03]">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Sparkles className="h-3.5 w-3.5 text-[#9A4A00]" aria-hidden="true" />
+                        15m Spotlight Pin
+                      </span>
+                      <span className="tabular-nums">5 🍯 Burn</span>
+                    </div>
+                    <div className="flex items-center justify-between rounded-lg bg-[#F8FAFC] px-2.5 py-2 font-semibold text-[#0F172A]">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Crown className="h-3.5 w-3.5 text-[#FBBC04]" aria-hidden="true" />
+                        Weekly Boss + Hall of Fame
+                      </span>
+                      <span className="tabular-nums text-[#1A73E8]">W1–W7</span>
+                    </div>
+                    <div className="flex items-center justify-between px-1 pt-1 text-[11px] font-medium text-[#64748B]">
+                      <span>Season University War</span>
+                      <span>UTC+7 Reset</span>
+                    </div>
+                  </div>
+                </div>
+              </article>
+            </div>
+          </div>
+        </section>
       </main>
 
-      {/* Quiet Desktop Footer (>= 1024px) */}
-      <footer className="hidden lg:mx-auto lg:flex lg:w-full lg:max-w-[1160px] lg:items-center lg:justify-between lg:px-10 lg:pb-6 lg:pt-2 lg:text-xs lg:text-[#6B6D76]">
-        <span className="thai-safe">{t.brand.cohortTag}</span>
-        <div className="flex items-center gap-5">
-          <Link href="/privacy" className="hover:text-[#161823] hover:underline">
-            {t.landing.privacy}
-          </Link>
-          <Link href="/terms" className="hover:text-[#161823] hover:underline">
-            {t.landing.terms}
-          </Link>
+      {/* SCREEN 3: CLOSING CTA & FOOTER — Dark Surface Band */}
+      <footer className="bg-[#0F172A] text-white">
+        <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-12 px-5 py-16 lg:px-10 lg:py-20">
+          <div className="flex flex-col items-start justify-between gap-6 border-b border-white/10 pb-12 md:flex-row md:items-end">
+            <div className="max-w-xl space-y-3">
+              <div className="flex items-center gap-2.5">
+                <span className="inline-flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl bg-white p-0.5">
+                  <img
+                    src="/brand/gsa-buzz-mark.png"
+                    alt="GSA Buzz"
+                    className="h-full w-full object-contain"
+                  />
+                </span>
+                <span className="text-sm font-semibold text-[#FBBC04]">
+                  #TeamGoogle Thailand · Batch 2
+                </span>
+              </div>
+              <h2 className="thai-safe text-2xl font-bold tracking-[-0.02em] text-white sm:text-3xl">
+                {isTh
+                  ? "ยืนยันรหัส GSATHB และปลดล็อกตั๋วภารกิจใบที่ 1 ทันที"
+                  : "Verify your GSATHB ID and unlock Ticket #1 right away"}
+              </h2>
+            </div>
+
+            <button
+              type="button"
+              disabled={isSigningIn}
+              onClick={handleOAuthFallback}
+              className="taste-btn inline-flex min-h-[52px] shrink-0 items-center gap-2.5 rounded-xl bg-[#FBBC04] px-6 text-sm font-bold text-[#451A03] hover:bg-[#F5B400] disabled:opacity-60"
+            >
+              <Zap className="h-4 w-4 fill-[#451A03] stroke-[1.75]" aria-hidden="true" />
+              <span className="thai-safe">{t.landing.continueGoogle}</span>
+              <ArrowRight className="taste-arrow h-4 w-4 stroke-[2]" aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="flex flex-col items-start justify-between gap-4 text-xs text-[#94A3B8] sm:flex-row sm:items-center">
+            <p className="thai-safe">
+              GSA Buzz · [Batch 2] Google Student Ambassador Thailand ·{" "}
+              {stats.total_clips.toLocaleString()} {t.landing.activeClips} ·{" "}
+              {stats.total_buzzes.toLocaleString()} Buzz
+            </p>
+            <div className="flex items-center gap-5">
+              <Link href="/terms" className="taste-link text-[#CBD5E1] hover:text-white">
+                {t.landing.terms}
+              </Link>
+              <Link href="/privacy" className="taste-link text-[#CBD5E1] hover:text-white">
+                {t.landing.privacy}
+              </Link>
+            </div>
+          </div>
         </div>
       </footer>
     </div>

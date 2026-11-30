@@ -7,7 +7,15 @@ import { SsgoiLayoutBoundary } from "@ssgoi/react";
 import { M3eAppBar } from "@m3e/react/app-bar";
 import { M3eNavRail } from "@m3e/react/nav-rail";
 import { M3eNavItem } from "@m3e/react/nav-bar";
-import { Inbox, Plus, Trophy, User, Zap } from "lucide-react";
+import {
+  Inbox,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plus,
+  Trophy,
+  User,
+  Zap,
+} from "lucide-react";
 import { computeTicketSummary } from "@/lib/buzz";
 import { formatUniversityCompact } from "@/lib/universities";
 import type { ClipItem, UserProfile, WalletSummary } from "@/types/buzz";
@@ -21,6 +29,8 @@ import { SnackbarProvider, useSnackbar } from "@/components/shell/SnackbarContex
 import { OnboardingModal } from "@/components/onboarding/OnboardingModal";
 import { SubmitMissionSheet } from "@/components/submit/SubmitMissionSheet";
 
+const SIDEBAR_STORAGE_KEY = "gsa_buzz_sidebar_collapsed";
+
 export interface AppShellProps {
   initialProfile: UserProfile;
   initialMyClips: ClipItem[];
@@ -31,9 +41,12 @@ export interface AppShellProps {
   children: ReactNode;
 }
 
-function BuzzLogoMark() {
+function BuzzLogoMark({ size = "md" }: { size?: "sm" | "md" }) {
+  const dim = size === "sm" ? "h-8 w-8 rounded-lg" : "h-9 w-9 rounded-xl";
   return (
-    <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#E2E8F0] bg-white p-0.5">
+    <span
+      className={`inline-flex ${dim} shrink-0 items-center justify-center overflow-hidden border border-[#E2E8F0] bg-white p-0.5`}
+    >
       <img
         src="/brand/gsa-buzz-mark.png"
         alt="GSA Buzz"
@@ -65,10 +78,22 @@ function AppShellInner({
   const [wallet, setWallet] = useState<WalletSummary>(initialWallet);
   const [unreadKudosCount, setUnreadKudosCount] = useState<number>(initialKudosCount);
 
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
+
   const [submitSheetOpen, setSubmitSheetOpen] = useState(false);
   const [preferredMission, setPreferredMission] = useState<1 | 2 | 3 | undefined>(
     undefined,
   );
+
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === "1") {
+        setSidebarCollapsed(true);
+      }
+    } catch {
+      // Ignore storage errors.
+    }
+  }, []);
 
   useEffect(() => {
     setProfile(initialProfile);
@@ -89,6 +114,30 @@ function AppShellInner({
   useEffect(() => {
     setUnreadKudosCount(initialKudosCount);
   }, [initialKudosCount]);
+
+  const toggleSidebar = useCallback(() => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(SIDEBAR_STORAGE_KEY, next ? "1" : "0");
+      } catch {
+        // Ignore storage errors.
+      }
+      return next;
+    });
+  }, []);
+
+  // Optional keyboard shortcut: Ctrl/Cmd + B toggles sidebar
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "b") {
+        e.preventDefault();
+        toggleSidebar();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [toggleSidebar]);
 
   const ticketSummary = useMemo(
     () =>
@@ -149,167 +198,305 @@ function AppShellInner({
 
   const badgeText = unreadKudosCount > 99 ? "99+" : String(unreadKudosCount);
   const compactUni = formatUniversityCompact(profile.university, locale);
+  const collapseLabel =
+    locale === "th"
+      ? sidebarCollapsed
+        ? "ขยายแถบด้านซ้าย (Ctrl+B)"
+        : "หุบแถบด้านซ้ายเพื่อดูเต็มจอ (Ctrl+B)"
+      : sidebarCollapsed
+        ? "Expand sidebar (Ctrl+B)"
+        : "Collapse sidebar for full-screen view (Ctrl+B)";
+
+  const navLinks = [
+    {
+      href: "/hub",
+      label: t.nav.hub,
+      icon: <Zap className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />,
+      badge: 0,
+    },
+    {
+      href: "/community",
+      label: t.nav.community,
+      icon: <Trophy className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />,
+      badge: 0,
+    },
+    {
+      href: "/inbox",
+      label: t.nav.inbox,
+      icon: <Inbox className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />,
+      badge: unreadKudosCount,
+    },
+    {
+      href: "/profile",
+      label: t.nav.profile,
+      icon: <User className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />,
+      badge: 0,
+    },
+  ];
 
   return (
     <AppShellContext.Provider value={contextValue}>
-      <div className="flex min-h-dvh w-full flex-col bg-[#F7F7F5] text-[#1A1A18] md:flex-row">
-        {/* Desktop / Medium Left Sidebar (248px) */}
-        <aside className="hidden md:sticky md:top-0 md:flex md:h-dvh md:w-[248px] md:shrink-0 md:flex-col md:border-r md:border-[rgba(26,26,24,0.08)] md:bg-white">
-          <div className="flex items-center gap-3 px-5 pb-4 pt-6">
-            <BuzzLogoMark />
-            <div className="flex min-w-0 flex-col">
-              <span className="text-base font-semibold tracking-tight text-[#1A1A18]">
-                {t.brand.name}
-              </span>
-              <span className="text-xs font-normal text-[#575752]">
-                {t.brand.batch}
-              </span>
-            </div>
-          </div>
+      <div className="flex min-h-dvh w-full flex-col bg-[#F8FAFC] text-[#0F172A] md:flex-row">
+        {/* Desktop Collapsible Left Sidebar (256px expanded <-> 72px compact rail) */}
+        <aside
+          aria-label="Sidebar"
+          className={`hidden md:sticky md:top-0 md:flex md:h-dvh md:shrink-0 md:flex-col md:border-r md:border-[#E2E8F0] md:bg-white md:transition-[width] md:duration-200 md:ease-[cubic-bezier(0.2,0.8,0.2,1)] ${
+            sidebarCollapsed ? "md:w-[72px]" : "md:w-[256px]"
+          }`}
+        >
+          {/* Sidebar Header + Collapse Toggle */}
+          <div
+            className={`flex items-center ${
+              sidebarCollapsed
+                ? "flex-col gap-2.5 px-2 pb-3 pt-4"
+                : "justify-between gap-2 px-4 pb-4 pt-5"
+            }`}
+          >
+            <Link
+              href="/hub"
+              className="flex min-w-0 items-center gap-2.5"
+              title={t.brand.name}
+            >
+              <BuzzLogoMark size={sidebarCollapsed ? "sm" : "md"} />
+              {!sidebarCollapsed ? (
+                <div className="flex min-w-0 flex-col">
+                  <span className="truncate text-base font-bold tracking-tight text-[#0F172A]">
+                    {t.brand.name}
+                  </span>
+                  <span className="truncate text-[11px] font-medium text-[#64748B]">
+                    {t.brand.batch}
+                  </span>
+                </div>
+              ) : null}
+            </Link>
 
-          <div className="px-4 pb-4">
             <button
               type="button"
-              onClick={() => openSubmitSheet()}
-              className="thai-safe flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#FBBC04] px-4 py-3 text-sm font-semibold text-[#291F00] transition-colors hover:bg-[#F2B400] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8] active:scale-[0.99]"
+              onClick={toggleSidebar}
+              aria-label={collapseLabel}
+              aria-expanded={!sidebarCollapsed}
+              title={collapseLabel}
+              className="taste-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:border-[#CBD5E1] hover:bg-[#F1F5F9] hover:text-[#0F172A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8]"
             >
-              <Plus className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
-              <span>{t.nav.submitCta}</span>
+              {sidebarCollapsed ? (
+                <PanelLeftOpen className="h-4 w-4 stroke-[1.75]" aria-hidden="true" />
+              ) : (
+                <PanelLeftClose className="h-4 w-4 stroke-[1.75]" aria-hidden="true" />
+              )}
             </button>
           </div>
 
-          <M3eNavRail
-            mode="expanded"
-            aria-label="Primary navigation"
-            className="flex-1 px-2"
-            style={
-              {
-                "--m3e-nav-rail-container-color": "#FFFFFF",
-                "--m3e-nav-rail-expanded-width": "100%",
-                "--m3e-nav-rail-top-space": "4px",
-                "--m3e-nav-item-active-container-color": "#E8F0FE",
-                "--m3e-nav-item-active-icon-color": "#1A73E8",
-                "--m3e-nav-item-active-label-text-color": "#174EA6",
-                "--m3e-nav-item-inactive-icon-color": "#575752",
-                "--m3e-nav-item-inactive-label-text-color": "#575752",
-              } as React.CSSProperties
-            }
-          >
-            <M3eNavItem
-              href="/hub"
-              selected={isRouteActive("/hub")}
-              onClick={(e) => {
-                e.preventDefault();
-                router.push("/hub");
-              }}
+          {/* Primary Submit CTA */}
+          <div className={sidebarCollapsed ? "px-3 pb-3" : "px-4 pb-4"}>
+            <button
+              type="button"
+              onClick={() => openSubmitSheet()}
+              aria-label={t.nav.submitCta}
+              title={t.nav.submitCta}
+              className={`taste-btn thai-safe flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#FBBC04] font-bold text-[#451A03] hover:bg-[#F5B400] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8] ${
+                sidebarCollapsed ? "px-0" : "min-h-[48px] px-4 text-sm"
+              }`}
             >
-              <Zap slot="icon" className="h-[18px] w-[18px] stroke-[1.5]" aria-hidden="true" />
-              {t.nav.hub}
-            </M3eNavItem>
-
-            <M3eNavItem
-              href="/community"
-              selected={isRouteActive("/community")}
-              onClick={(e) => {
-                e.preventDefault();
-                router.push("/community");
-              }}
-            >
-              <Trophy slot="icon" className="h-[18px] w-[18px] stroke-[1.5]" aria-hidden="true" />
-              {t.nav.community}
-            </M3eNavItem>
-
-            <M3eNavItem
-              href="/inbox"
-              selected={isRouteActive("/inbox")}
-              onClick={(e) => {
-                e.preventDefault();
-                router.push("/inbox");
-              }}
-            >
-              <span slot="icon" className="relative inline-flex items-center justify-center">
-                <Inbox className="h-[18px] w-[18px] stroke-[1.5]" aria-hidden="true" />
-                {unreadKudosCount > 0 ? (
-                  <span
-                    aria-label={`${unreadKudosCount} kudos`}
-                    className="tabular-nums absolute -right-2 -top-2 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#D93025] px-1 text-xs font-medium leading-none text-white"
-                  >
-                    {badgeText}
-                  </span>
-                ) : null}
-              </span>
-              {t.nav.inbox}
-            </M3eNavItem>
-
-            <M3eNavItem
-              href="/profile"
-              selected={isRouteActive("/profile")}
-              onClick={(e) => {
-                e.preventDefault();
-                router.push("/profile");
-              }}
-            >
-              <User slot="icon" className="h-[18px] w-[18px] stroke-[1.5]" aria-hidden="true" />
-              {t.nav.profile}
-            </M3eNavItem>
-          </M3eNavRail>
-
-          {/* Desktop Footer: Dual-Currency Wallet + Locale Switcher + Ambassador Card */}
-          <div className="flex flex-col gap-3 border-t border-[rgba(26,26,24,0.08)] p-4">
-            <div className="grid grid-cols-2 gap-2">
-              <div className="flex flex-col rounded-xl border border-[rgba(26,26,24,0.08)] bg-[#F7F7F5] px-3 py-2">
-                <span className="text-[11px] font-medium text-[#575752]">
-                  ⚡ {t.ticketBar.dailyBuzzLabel}
-                </span>
-                <span className="tabular-nums text-sm font-semibold text-[#1A1A18]">
-                  {wallet.daily_buzz_count}/{wallet.daily_buzz_limit}
-                </span>
-              </div>
-              <div className="flex flex-col rounded-xl border border-[#FBBC04]/40 bg-[#FEF7E0] px-3 py-2">
-                <span className="text-[11px] font-medium text-[#8A5300]">
-                  🍯 Honey
-                </span>
-                <span className="tabular-nums text-sm font-semibold text-[#291F00]">
-                  {wallet.honey_spendable}
-                </span>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between">
-              <LocaleSwitcher />
-              <span className="tabular-nums text-xs font-medium text-[#7A7A74]">
-                {ticketSummary.submittedCount}/3
-              </span>
-            </div>
-
-            <Link
-              href="/profile"
-              className="flex items-center justify-between gap-2 rounded-xl border border-[rgba(26,26,24,0.08)] bg-[#F1F1EE] px-3 py-3 transition-colors hover:bg-[#ECECE8]"
-            >
-              <div className="min-w-0">
-                <p className="thai-safe truncate text-sm font-medium text-[#1A1A18]">
-                  {profile.nickname || t.nav.newMember}
-                </p>
-                <p className="tabular-nums truncate text-xs text-[#575752]">
-                  {profile.gsa_id || t.nav.setupRequired}
-                  {compactUni ? ` · ${compactUni}` : ""}
-                </p>
-              </div>
-            </Link>
+              <Plus className="h-4 w-4 stroke-[2.2]" aria-hidden="true" />
+              {!sidebarCollapsed ? <span>{t.nav.submitCta}</span> : null}
+            </button>
           </div>
+
+          {/* Navigation Items (Expanded M3E Rail vs Compact Icon Rail) */}
+          {sidebarCollapsed ? (
+            <nav
+              aria-label="Primary navigation"
+              className="flex flex-1 flex-col items-center gap-1.5 px-2 pt-1"
+            >
+              {navLinks.map((item) => {
+                const active = isRouteActive(item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    title={item.label}
+                    aria-label={item.label}
+                    aria-current={active ? "page" : undefined}
+                    className={`taste-btn relative flex h-11 w-11 items-center justify-center rounded-xl transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8] ${
+                      active
+                        ? "bg-[#E8F0FE] text-[#1A73E8]"
+                        : "text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
+                    }`}
+                  >
+                    {item.icon}
+                    {item.badge > 0 ? (
+                      <span
+                        aria-label={`${item.badge} kudos`}
+                        className="tabular-nums absolute right-1 top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#EA4335] px-1 text-[10px] font-bold leading-none text-white"
+                      >
+                        {item.badge > 99 ? "99+" : item.badge}
+                      </span>
+                    ) : null}
+                  </Link>
+                );
+              })}
+            </nav>
+          ) : (
+            <M3eNavRail
+              mode="expanded"
+              aria-label="Primary navigation"
+              className="flex-1 px-2"
+              style={
+                {
+                  "--m3e-nav-rail-container-color": "#FFFFFF",
+                  "--m3e-nav-rail-expanded-width": "100%",
+                  "--m3e-nav-rail-top-space": "4px",
+                  "--m3e-nav-item-active-container-color": "#E8F0FE",
+                  "--m3e-nav-item-active-icon-color": "#1A73E8",
+                  "--m3e-nav-item-active-label-text-color": "#174EA6",
+                  "--m3e-nav-item-inactive-icon-color": "#475569",
+                  "--m3e-nav-item-inactive-label-text-color": "#475569",
+                } as React.CSSProperties
+              }
+            >
+              <M3eNavItem
+                href="/hub"
+                selected={isRouteActive("/hub")}
+                onClick={(e) => {
+                  e.preventDefault();
+                  router.push("/hub");
+                }}
+              >
+                <Zap slot="icon" className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />
+                {t.nav.hub}
+              </M3eNavItem>
+
+              <M3eNavItem
+                href="/community"
+                selected={isRouteActive("/community")}
+                onClick={(e) => {
+                  e.preventDefault();
+                  router.push("/community");
+                }}
+              >
+                <Trophy slot="icon" className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />
+                {t.nav.community}
+              </M3eNavItem>
+
+              <M3eNavItem
+                href="/inbox"
+                selected={isRouteActive("/inbox")}
+                onClick={(e) => {
+                  e.preventDefault();
+                  router.push("/inbox");
+                }}
+              >
+                <span slot="icon" className="relative inline-flex items-center justify-center">
+                  <Inbox className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />
+                  {unreadKudosCount > 0 ? (
+                    <span
+                      aria-label={`${unreadKudosCount} kudos`}
+                      className="tabular-nums absolute -right-2 -top-2 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#EA4335] px-1 text-[11px] font-semibold leading-none text-white"
+                    >
+                      {badgeText}
+                    </span>
+                  ) : null}
+                </span>
+                {t.nav.inbox}
+              </M3eNavItem>
+
+              <M3eNavItem
+                href="/profile"
+                selected={isRouteActive("/profile")}
+                onClick={(e) => {
+                  e.preventDefault();
+                  router.push("/profile");
+                }}
+              >
+                <User slot="icon" className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />
+                {t.nav.profile}
+              </M3eNavItem>
+            </M3eNavRail>
+          )}
+
+          {/* Desktop Footer: Wallet + Locale + Profile */}
+          {sidebarCollapsed ? (
+            <div className="flex flex-col items-center gap-2 border-t border-[#E2E8F0] px-2 py-3">
+              <div
+                title={`⚡ ${wallet.daily_buzz_count}/${wallet.daily_buzz_limit} Today`}
+                className="tabular-nums flex h-9 w-11 items-center justify-center rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-[11px] font-bold text-[#0F172A]"
+              >
+                ⚡{wallet.daily_buzz_count}
+              </div>
+              <div
+                title={`🍯 ${wallet.honey_spendable} Spendable Honey`}
+                className="tabular-nums flex h-9 w-11 items-center justify-center rounded-xl border border-[#FBBC04]/45 bg-[#FEF7E0] text-[11px] font-bold text-[#451A03]"
+              >
+                🍯{wallet.honey_spendable}
+              </div>
+              <LocaleSwitcher compact />
+            </div>
+          ) : (
+            <div className="flex flex-col gap-3 border-t border-[#E2E8F0] p-4">
+              <div className="grid grid-cols-2 gap-2">
+                <div className="flex flex-col rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+                  <span className="text-[11px] font-medium text-[#64748B]">
+                    ⚡ {t.ticketBar.dailyBuzzLabel}
+                  </span>
+                  <span className="tabular-nums text-sm font-bold text-[#0F172A]">
+                    {wallet.daily_buzz_count}/{wallet.daily_buzz_limit}
+                  </span>
+                </div>
+                <div className="flex flex-col rounded-xl border border-[#FBBC04]/45 bg-[#FEF7E0] px-3 py-2">
+                  <span className="text-[11px] font-medium text-[#9A4A00]">
+                    🍯 Honey
+                  </span>
+                  <span className="tabular-nums text-sm font-bold text-[#451A03]">
+                    {wallet.honey_spendable}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-xs">
+                <span className="font-medium text-[#475569]">
+                  W{wallet.current_campaign_week} Buzz More
+                </span>
+                <span className="tabular-nums font-bold text-[#1A73E8]">
+                  {wallet.weekly_buzz_more} pts
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between">
+                <LocaleSwitcher />
+                <span className="tabular-nums text-xs font-medium text-[#64748B]">
+                  {ticketSummary.submittedCount}/3
+                </span>
+              </div>
+
+              <Link
+                href="/profile"
+                className="taste-btn flex items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5 hover:border-[#CBD5E1] hover:bg-[#F1F5F9]"
+              >
+                <div className="min-w-0">
+                  <p className="thai-safe truncate text-sm font-semibold text-[#0F172A]">
+                    {profile.nickname || t.nav.newMember}
+                  </p>
+                  <p className="tabular-nums truncate text-xs text-[#64748B]">
+                    {profile.gsa_id || t.nav.setupRequired}
+                    {compactUni ? ` · ${compactUni}` : ""}
+                  </p>
+                </div>
+              </Link>
+            </div>
+          )}
         </aside>
 
-        {/* Main Content Area */}
+        {/* Main Content Area — Expands to Full-Width Library View when Sidebar is Collapsed */}
         <div
           id="app-main-scroll"
-          className="flex min-h-dvh flex-1 flex-col"
+          className="flex min-h-dvh min-w-0 flex-1 flex-col"
         >
           {/* Compact Mobile Top App Bar (< 768px) */}
           <M3eAppBar
             size="small"
             scrollBehavior="elevate"
             htmlFor="app-main-scroll"
-            className="sticky top-0 z-30 border-b border-[rgba(26,26,24,0.08)] md:hidden"
+            className="sticky top-0 z-30 border-b border-[#E2E8F0] md:hidden"
             style={
               {
                 "--m3e-app-bar-container-color": "#FFFFFF",
@@ -319,14 +506,14 @@ function AppShellInner({
             }
           >
             <div slot="leading" className="pl-2">
-              <BuzzLogoMark />
+              <BuzzLogoMark size="sm" />
             </div>
-            <span slot="title" className="text-base font-semibold tracking-tight text-[#1A1A18]">
+            <span slot="title" className="text-base font-bold tracking-tight text-[#0F172A]">
               {t.brand.name}
             </span>
             <div slot="trailing" className="flex items-center gap-1.5 pr-2">
               <span
-                className="tabular-nums inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-[#FBBC04]/40 bg-[#FEF7E0] px-2 py-1 text-xs font-semibold text-[#291F00]"
+                className="tabular-nums inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-[#FBBC04]/45 bg-[#FEF7E0] px-2 py-1 text-xs font-bold text-[#451A03]"
                 aria-label={`Honey ${wallet.honey_spendable}`}
               >
                 🍯 {wallet.honey_spendable}
@@ -334,14 +521,18 @@ function AppShellInner({
               <LocaleSwitcher compact />
               <Link
                 href="/profile"
-                className="tabular-nums inline-flex min-h-[32px] max-w-[124px] items-center gap-1 rounded-lg border border-[rgba(26,26,24,0.08)] bg-[#F1F1EE] px-2 py-1 text-xs font-medium text-[#1A1A18]"
+                className="tabular-nums inline-flex min-h-[32px] max-w-[116px] items-center gap-1 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-1 text-xs font-semibold text-[#0F172A]"
               >
                 <span className="truncate">{profile.gsa_id ?? t.nav.setupRequired}</span>
               </Link>
             </div>
           </M3eAppBar>
 
-          <main className="relative z-0 mx-auto w-full max-w-6xl flex-1 overflow-x-clip px-4 pb-28 pt-5 md:px-8 md:pb-10 md:pt-8">
+          <main
+            className={`relative z-0 mx-auto w-full flex-1 overflow-x-clip px-4 pb-28 pt-5 transition-[max-width] duration-200 md:px-8 md:pb-12 md:pt-7 ${
+              sidebarCollapsed ? "max-w-[1520px]" : "max-w-[1220px]"
+            }`}
+          >
             <SsgoiLayoutBoundary>{children}</SsgoiLayoutBoundary>
           </main>
         </div>
@@ -349,31 +540,31 @@ function AppShellInner({
         {/* Fixed 5-Slot Mobile Bottom Navigation Bar (< 768px) */}
         <nav
           aria-label="Primary navigation"
-          className="mobile-nav-safe-pad fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 items-center border-t border-[rgba(26,26,24,0.08)] bg-white px-2 pt-2 md:hidden"
+          className="mobile-nav-safe-pad fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 items-center border-t border-[#E2E8F0] bg-white/95 px-2 pt-2 backdrop-blur-md md:hidden"
         >
           <MobileNavLink
             href="/hub"
             label={t.nav.hub}
             active={isRouteActive("/hub")}
-            icon={<Zap className="h-[18px] w-[18px] stroke-[1.5]" aria-hidden="true" />}
+            icon={<Zap className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />}
           />
 
           <MobileNavLink
             href="/community"
             label={t.nav.community}
             active={isRouteActive("/community")}
-            icon={<Trophy className="h-[18px] w-[18px] stroke-[1.5]" aria-hidden="true" />}
+            icon={<Trophy className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />}
           />
 
-          {/* Centered Flat #FBBC04 + Submit CTA */}
+          {/* Centered Brand #FBBC04 + Submit CTA */}
           <div className="flex items-center justify-center">
             <button
               type="button"
               onClick={() => openSubmitSheet()}
               aria-label={t.nav.submitCta}
-              className="flex min-h-[48px] min-w-[56px] items-center justify-center rounded-xl bg-[#FBBC04] px-3 text-[#291F00] transition-colors hover:bg-[#F2B400] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8] active:scale-95"
+              className="taste-btn flex min-h-[48px] min-w-[56px] items-center justify-center rounded-xl bg-[#FBBC04] px-3 text-[#451A03] hover:bg-[#F5B400] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8]"
             >
-              <Plus className="h-[18px] w-[18px] stroke-[1.5]" aria-hidden="true" />
+              <Plus className="h-[18px] w-[18px] stroke-[2]" aria-hidden="true" />
             </button>
           </div>
 
@@ -382,14 +573,14 @@ function AppShellInner({
             label={t.nav.inbox}
             active={isRouteActive("/inbox")}
             badgeCount={unreadKudosCount}
-            icon={<Inbox className="h-[18px] w-[18px] stroke-[1.5]" aria-hidden="true" />}
+            icon={<Inbox className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />}
           />
 
           <MobileNavLink
             href="/profile"
             label={t.nav.profile}
             active={isRouteActive("/profile")}
-            icon={<User className="h-[18px] w-[18px] stroke-[1.5]" aria-hidden="true" />}
+            icon={<User className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />}
           />
         </nav>
 
@@ -429,12 +620,12 @@ function MobileNavLink({
         className={
           active
             ? "relative flex h-8 w-12 items-center justify-center rounded-full bg-[#E8F0FE] text-[#1A73E8] transition-colors"
-            : "relative flex h-8 w-12 items-center justify-center rounded-full text-[#575752] transition-colors group-hover:bg-[#F1F1EE]"
+            : "relative flex h-8 w-12 items-center justify-center rounded-full text-[#475569] transition-colors group-hover:bg-[#F1F5F9]"
         }
       >
         {icon}
         {badgeCount > 0 ? (
-          <span className="tabular-nums absolute right-1 top-0 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#D93025] px-1 text-xs font-medium leading-none text-white">
+          <span className="tabular-nums absolute right-1 top-0 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#EA4335] px-1 text-[11px] font-semibold leading-none text-white">
             {badgeCount > 99 ? "99+" : badgeCount}
           </span>
         ) : null}
@@ -442,8 +633,8 @@ function MobileNavLink({
       <span
         className={
           active
-            ? "thai-safe max-w-full truncate text-xs font-medium leading-tight text-[#174EA6]"
-            : "thai-safe max-w-full truncate text-xs font-normal leading-tight text-[#575752]"
+            ? "thai-safe max-w-full truncate text-xs font-semibold leading-tight text-[#174EA6]"
+            : "thai-safe max-w-full truncate text-xs font-normal leading-tight text-[#475569]"
         }
       >
         {label}
