@@ -38,23 +38,29 @@ export default async function AuthenticatedAppLayout({
         ? user.user_metadata.picture
         : null;
 
-  let { data: profile } = await supabase
-    .from("users")
-    .select("*")
-    .eq("uid", user.id)
-    .maybeSingle();
-
-  if (!profile) {
-    const { data: inserted } = await supabase
+  let profile: Record<string, unknown> | null = null;
+  try {
+    const profileRes = await supabase
       .from("users")
-      .insert({
-        uid: user.id,
-        email: user.email ?? "",
-        avatar_url: avatarUrl,
-      })
       .select("*")
-      .single();
-    profile = inserted;
+      .eq("uid", user.id)
+      .maybeSingle();
+    profile = (profileRes.data as Record<string, unknown> | null) ?? null;
+
+    if (!profile) {
+      const insertedRes = await supabase
+        .from("users")
+        .insert({
+          uid: user.id,
+          email: user.email ?? "",
+          avatar_url: avatarUrl,
+        })
+        .select("*")
+        .single();
+      profile = (insertedRes.data as Record<string, unknown> | null) ?? null;
+    }
+  } catch {
+    profile = null;
   }
 
   const rawProfile = profile as Partial<UserProfile> | null;
@@ -82,32 +88,47 @@ export default async function AuthenticatedAppLayout({
     updated_at: rawProfile?.updated_at ?? new Date().toISOString(),
   };
 
-  const [myClipsRes, weeklySupportRes, kudosCountRes, walletRes] =
-    await Promise.all([
-      supabase
-        .from("clips")
-        .select("*")
-        .eq("creator_uid", user.id)
-        .order("created_at", { ascending: false }),
-      supabase
-        .from("supports")
-        .select("support_id", { count: "exact", head: true })
-        .eq("supporter_uid", user.id)
-        .eq("week_id", weekId),
-      supabase
-        .from("supports")
-        .select("support_id", { count: "exact", head: true })
-        .eq("creator_uid", user.id)
-        .eq("week_id", weekId),
-      supabase.rpc("get_my_wallet"),
-    ]);
+  let myClips: ClipItem[] = [];
+  let fallbackWeeklyBuzz = 0;
+  let initialKudosCount = 0;
+  let rawWalletRow: Partial<WalletSummary> | null = null;
 
-  const rawWalletRow = Array.isArray(walletRes.data)
-    ? (walletRes.data[0] as Partial<WalletSummary> | undefined)
-    : (walletRes.data as Partial<WalletSummary> | null);
+  try {
+    const [myClipsRes, weeklySupportRes, kudosCountRes, walletRes] =
+      await Promise.all([
+        supabase
+          .from("clips")
+          .select("*")
+          .eq("creator_uid", user.id)
+          .order("created_at", { ascending: false }),
+        supabase
+          .from("supports")
+          .select("support_id", { count: "exact", head: true })
+          .eq("supporter_uid", user.id)
+          .eq("week_id", weekId),
+        supabase
+          .from("supports")
+          .select("support_id", { count: "exact", head: true })
+          .eq("creator_uid", user.id)
+          .eq("week_id", weekId),
+        supabase.rpc("get_my_wallet"),
+      ]);
 
-  const fallbackWeeklyBuzz = weeklySupportRes.count ?? 0;
-  const myClips = (myClipsRes.data ?? []) as ClipItem[];
+    myClips = ((myClipsRes.error ? [] : myClipsRes.data) ?? []) as ClipItem[];
+    fallbackWeeklyBuzz = weeklySupportRes.error ? 0 : (weeklySupportRes.count ?? 0);
+    initialKudosCount = kudosCountRes.error ? 0 : (kudosCountRes.count ?? 0);
+    rawWalletRow = walletRes.error
+      ? null
+      : Array.isArray(walletRes.data)
+        ? ((walletRes.data[0] as Partial<WalletSummary> | undefined) ?? null)
+        : ((walletRes.data as Partial<WalletSummary> | null) ?? null);
+  } catch {
+    myClips = [];
+    fallbackWeeklyBuzz = 0;
+    initialKudosCount = 0;
+    rawWalletRow = null;
+  }
+
   const campaignWeek = Number(
     rawWalletRow?.current_campaign_week ?? CURRENT_CAMPAIGN_WEEK,
   );
@@ -168,7 +189,7 @@ export default async function AuthenticatedAppLayout({
       initialMyClips={myClips}
       initialWeeklySupportCount={initialWallet.weekly_buzz_earned}
       initialWallet={initialWallet}
-      initialKudosCount={kudosCountRes.count ?? 0}
+      initialKudosCount={initialKudosCount}
       weekId={weekId}
     >
       {children}

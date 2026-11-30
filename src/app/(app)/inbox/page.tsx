@@ -60,28 +60,32 @@ export default async function InboxPage() {
 
   const currentWeekId = getBangkokWeekId();
 
-  const extendedRes = await supabase
-    .from("supports")
-    .select(
-      "support_id, clip_id, supporter_uid, supporter_name, supporter_gsa_id, supporter_university, creator_uid, week_id, kudos_message, source, watch_duration_sec, reward_type, honey_awarded, is_flagged_fake, rewarded_at, created_at, clips:clip_id(mission_number, platform, video_url, help_prompt, best_feedback_remaining, helpful_tip_remaining)",
-    )
-    .eq("creator_uid", user.id)
-    .order("created_at", { ascending: false })
-    .limit(60);
-
   let rawRows: RawSupportRow[] = [];
-  if (extendedRes.error) {
-    const legacyRes = await supabase
+  try {
+    const extendedRes = await supabase
       .from("supports")
       .select(
-        "support_id, clip_id, supporter_uid, supporter_name, supporter_gsa_id, creator_uid, week_id, kudos_message, created_at, clips:clip_id(mission_number, platform, video_url)",
+        "support_id, clip_id, supporter_uid, supporter_name, supporter_gsa_id, supporter_university, creator_uid, week_id, kudos_message, source, watch_duration_sec, reward_type, honey_awarded, is_flagged_fake, rewarded_at, created_at, clips:clip_id(mission_number, platform, video_url, help_prompt, best_feedback_remaining, helpful_tip_remaining)",
       )
       .eq("creator_uid", user.id)
       .order("created_at", { ascending: false })
       .limit(60);
-    rawRows = (legacyRes.data ?? []) as RawSupportRow[];
-  } else {
-    rawRows = (extendedRes.data ?? []) as RawSupportRow[];
+
+    if (extendedRes.error) {
+      const legacyRes = await supabase
+        .from("supports")
+        .select(
+          "support_id, clip_id, supporter_uid, supporter_name, supporter_gsa_id, creator_uid, week_id, kudos_message, created_at, clips:clip_id(mission_number, platform, video_url)",
+        )
+        .eq("creator_uid", user.id)
+        .order("created_at", { ascending: false })
+        .limit(60);
+      rawRows = (legacyRes.error ? [] : (legacyRes.data ?? [])) as RawSupportRow[];
+    } else {
+      rawRows = (extendedRes.data ?? []) as RawSupportRow[];
+    }
+  } catch {
+    rawRows = [];
   }
 
   const kudosItems: SupportKudosItem[] = rawRows.map((row) => {

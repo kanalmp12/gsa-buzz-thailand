@@ -15,23 +15,108 @@ export async function getThreeTierLeaderboards(
 ): Promise<ThreeTierLeaderboards> {
   const weekId = getBangkokWeekId();
 
-  const [campaignRes, bossRes, uniRes, hofRes, seasonRes] = await Promise.all([
-    supabase.rpc("current_campaign_week"),
-    supabase.rpc("get_weekly_boss_leaderboard"),
-    supabase.rpc("get_university_rankings"),
-    supabase.rpc("get_weekly_hall_of_fame"),
-    supabase.rpc("get_season_grand_ranking"),
-  ]);
+  let currentCampaignWeek = CURRENT_CAMPAIGN_WEEK;
+  let rawBosses: Array<Record<string, unknown>> = [];
+  let rawUnis: Array<Record<string, unknown>> = [];
+  let rawHof: Array<Record<string, unknown>> = [];
+  let rawSeason: Array<Record<string, unknown>> = [];
 
-  const currentCampaignWeek =
-    typeof campaignRes.data === "number" && campaignRes.data >= 1
-      ? campaignRes.data
-      : CURRENT_CAMPAIGN_WEEK;
+  try {
+    const [campaignRes, bossRes, uniRes, hofRes, seasonRes] = await Promise.all([
+      supabase.rpc("current_campaign_week"),
+      supabase.rpc("get_weekly_boss_leaderboard"),
+      supabase.rpc("get_university_rankings"),
+      supabase.rpc("get_weekly_hall_of_fame"),
+      supabase.rpc("get_season_grand_ranking"),
+    ]);
 
-  const rawBosses = (bossRes.data ?? []) as Array<Record<string, unknown>>;
-  const rawUnis = (uniRes.data ?? []) as Array<Record<string, unknown>>;
-  const rawHof = (hofRes.data ?? []) as Array<Record<string, unknown>>;
-  const rawSeason = (seasonRes.data ?? []) as Array<Record<string, unknown>>;
+    currentCampaignWeek =
+      !campaignRes.error &&
+      typeof campaignRes.data === "number" &&
+      campaignRes.data >= 1
+        ? campaignRes.data
+        : CURRENT_CAMPAIGN_WEEK;
+
+    rawBosses = (
+      bossRes.error ? [] : (bossRes.data ?? [])
+    ) as Array<Record<string, unknown>>;
+    rawUnis = (
+      uniRes.error ? [] : (uniRes.data ?? [])
+    ) as Array<Record<string, unknown>>;
+    rawHof = (
+      hofRes.error ? [] : (hofRes.data ?? [])
+    ) as Array<Record<string, unknown>>;
+    rawSeason = (
+      seasonRes.error ? [] : (seasonRes.data ?? [])
+    ) as Array<Record<string, unknown>>;
+
+    // Fallback: if boss or university RPCs fail (migrations not run yet),
+    // compute safe rankings from base `users` table using `SELECT *`.
+    if (bossRes.error || uniRes.error) {
+      const usersRes = await supabase
+        .from("users")
+        .select("*")
+        .not("gsa_id", "is", null)
+        .limit(100);
+      const baseUsers = (
+        usersRes.error ? [] : (usersRes.data ?? [])
+      ) as Array<Record<string, unknown>>;
+
+      if (bossRes.error && baseUsers.length > 0) {
+        rawBosses = [...baseUsers]
+          .sort(
+            (a, b) =>
+              Number(b.total_supports_all_time ?? 0) -
+              Number(a.total_supports_all_time ?? 0),
+          )
+          .slice(0, 20)
+          .map((u, idx) => ({
+            rank: idx + 1,
+            uid: u.uid,
+            gsa_id: u.gsa_id,
+            nickname: u.nickname,
+            university: u.university,
+            social_handle: u.social_handle,
+            social_links: u.social_links,
+            avatar_url: u.avatar_url,
+            weekly_honey_earned: Number(u.weekly_honey_earned ?? 0),
+            weekly_buzz_more: Number(u.weekly_buzz_more ?? 0),
+            weekly_support_count: Number(u.total_supports_all_time ?? 0),
+            is_self: false,
+          }));
+      }
+
+      if (uniRes.error && baseUsers.length > 0) {
+        const byUni = new Map<
+          string,
+          { pts: number; honey: number; count: number }
+        >();
+        for (const u of baseUsers) {
+          const uni = String(u.university ?? "").trim();
+          if (!uni) continue;
+          const prev = byUni.get(uni) ?? { pts: 0, honey: 0, count: 0 };
+          prev.pts += Number(
+            u.weekly_buzz_more ?? Number(u.total_supports_all_time ?? 0) * 10,
+          );
+          prev.honey += Number(u.weekly_honey_earned ?? 0);
+          prev.count += 1;
+          byUni.set(uni, prev);
+        }
+        rawUnis = Array.from(byUni.entries())
+          .sort((a, b) => b[1].pts - a[1].pts)
+          .map(([university, agg], idx) => ({
+            rank: idx + 1,
+            university,
+            weekly_buzz_more: agg.pts,
+            total_honey: agg.honey,
+            contributor_count: agg.count,
+            is_my_university: false,
+          }));
+      }
+    }
+  } catch {
+    // Return safe empty leaderboard arrays instead of throwing 500
+  }
 
   const topBosses: LeaderboardEntry[] = rawBosses.map((row) => {
     const legacyHandle =

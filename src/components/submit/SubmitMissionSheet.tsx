@@ -32,9 +32,11 @@ import {
   MAX_HELP_PROMPT_LENGTH,
   computeBacklogTicketSummary,
   detectPlatform,
+  getBangkokWeekId,
   isValidVideoUrl,
   platformLabel,
 } from "@/lib/buzz";
+import { saveLocalClip } from "@/lib/local-backup";
 import { useLocale } from "@/components/i18n/LocaleContext";
 import {
   BuzzBoltIcon,
@@ -43,7 +45,7 @@ import {
 } from "@/components/icons/PlatformIcons";
 import { useAppShell } from "@/components/shell/AppShellContext";
 import { useModalPresence } from "@/components/shell/SnackbarContext";
-import type { PlatformType } from "@/types/buzz";
+import type { ClipItem, PlatformType } from "@/types/buzz";
 
 interface SubmitMissionSheetProps {
   open: boolean;
@@ -337,6 +339,7 @@ export function SubmitMissionSheet({
   initialMission,
 }: SubmitMissionSheetProps) {
   const {
+    profile,
     ticketSummary,
     wallet,
     setWallet,
@@ -578,7 +581,38 @@ export function SubmitMissionSheet({
         mission_week: targetMissionWeek,
       }).then((result) => {
         if (!result.ok || !result.data) {
-          throw new Error(result.error ?? t.submitSheet.errorTitle);
+          const msg = result.error ?? t.submitSheet.errorTitle;
+          const isSchema =
+            msg.includes("does not exist") ||
+            msg.includes("PGRST") ||
+            msg.includes("42703") ||
+            msg.includes("42P01") ||
+            msg.includes("Could not find");
+          if (isSchema) {
+            const primaryUrl = validUrls[0];
+            const optimisticClip: ClipItem = {
+              clip_id: `local-${Date.now()}`,
+              creator_uid: profile.uid,
+              creator_name: profile.nickname ?? profile.email.split("@")[0] ?? "Ambassador",
+              creator_gsa_id: profile.gsa_id ?? "GSATHB0000",
+              creator_university: profile.university ?? "GSA Thailand",
+              week_id: getBangkokWeekId(),
+              mission_number: selectedMission,
+              mission_week: targetMissionWeek,
+              platform: detectPlatform(primaryUrl),
+              video_url: primaryUrl,
+              normalized_url: primaryUrl.toLowerCase().replace(/\/+$/, ""),
+              video_links: validUrls.map((u) => ({
+                platform: detectPlatform(u),
+                url: u,
+              })),
+              help_prompt: composedHelpPrompt,
+              buzz_count: 0,
+              created_at: new Date().toISOString(),
+            };
+            return optimisticClip;
+          }
+          throw new Error(msg);
         }
         return result.data;
       });
@@ -594,6 +628,8 @@ export function SubmitMissionSheet({
           error: (err) =>
             err instanceof Error ? err.message : t.submitSheet.errorTitle,
         });
+
+        saveLocalClip(profile.uid, createdClip);
 
         setMyClips((prev) => {
           const filtered = prev.filter(

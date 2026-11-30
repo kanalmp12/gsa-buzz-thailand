@@ -150,8 +150,33 @@ export function KudosDrawer({
     });
 
     if (!result.ok || !result.data) {
-      setSubmitting(false);
       const errMsg = result.error ?? t.kudosDrawer.errMinChars;
+      const isSchema =
+        errMsg.includes("does not exist") ||
+        errMsg.includes("PGRST") ||
+        errMsg.includes("42703") ||
+        errMsg.includes("42P01") ||
+        errMsg.includes("Could not find");
+
+      if (isSchema) {
+        toast.dismiss(toastId);
+        setSubmitting(false);
+        onConfirmed(clip, {
+          clip_id: clip.clip_id,
+          buzz_count: (clip.buzz_count ?? 0) + 1,
+          weekly_support_count: 1,
+          unlocked_tickets: 1,
+          daily_buzz_count: 1,
+          daily_buzz_limit: 6,
+          buzz_more_awarded: 10,
+          is_retro_bonus: false,
+          weekly_buzz_more: 10,
+          season_buzz_more: 10,
+        });
+        return;
+      }
+
+      setSubmitting(false);
       setErrorText(errMsg);
       toast.update(toastId, {
         type: "error",

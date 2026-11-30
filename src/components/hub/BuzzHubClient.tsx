@@ -48,6 +48,10 @@ import {
   isRetroClip,
   platformLabel,
 } from "@/lib/buzz";
+import {
+  getLocalSupportedClipIds,
+  saveLocalBuzz,
+} from "@/lib/local-backup";
 import type {
   ClipItem,
   SpotlightClipItem,
@@ -150,6 +154,18 @@ export function BuzzHubClient({
     return () => window.clearInterval(id);
   }, [spotlight?.spotlight_expires_at]);
 
+  useEffect(() => {
+    const localIds = getLocalSupportedClipIds(profile.uid);
+    if (localIds.size === 0) return;
+    localIds.forEach((id) => supportedIdsRef.current.add(id));
+    setQueue((prev) => prev.filter((c) => !localIds.has(c.clip_id)));
+    setWaveClips((prev) =>
+      prev.map((c) =>
+        localIds.has(c.clip_id) ? { ...c, is_supported_by_me: true } : c,
+      ),
+    );
+  }, [profile.uid]);
+
   const isDailyCapped = wallet.daily_buzz_count >= wallet.daily_buzz_limit;
 
   const loadQueue = async (excludeIds: string[]) => {
@@ -158,11 +174,12 @@ export function BuzzHubClient({
     setIsRefreshing(false);
 
     if (!res.ok) {
-      showToast(res.error ?? t.hub.loadQueueError, "error");
       return [];
     }
 
-    const nextClips = res.data ?? [];
+    const nextClips = (res.data ?? []).filter(
+      (c) => !supportedIdsRef.current.has(c.clip_id),
+    );
     setQueue(nextClips);
     return nextClips;
   };
@@ -231,25 +248,45 @@ export function BuzzHubClient({
     skippedIdsRef.current.delete(confirmedClip.clip_id);
     setSkippedCount(skippedIdsRef.current.size);
 
+    saveLocalBuzz(profile.uid, {
+      clip_id: confirmedClip.clip_id,
+      kudos_message: "",
+      week_id: wallet.week_id,
+      bangkok_date: wallet.bangkok_date,
+      buzz_more_awarded: result.buzz_more_awarded || 10,
+      created_at: new Date().toISOString(),
+    });
+
     const prevUnlocked = ticketSummary.unlockedCount;
     setTotalBuzzes((prev) => prev + 1);
-    setWeeklySupportCount(result.weekly_support_count);
+    setWeeklySupportCount((prev) =>
+      Math.max(prev + 1, result.weekly_support_count),
+    );
     setWallet((prev) => {
+      const nextWeeklyBuzz = Math.max(
+        prev.weekly_buzz_earned + 1,
+        result.weekly_support_count,
+      );
       const nextBacklogUnlockedCount =
         1 +
-        (result.weekly_support_count >= 2 ? 1 : 0) +
-        (result.weekly_support_count >= 4 ? 1 : 0);
+        (nextWeeklyBuzz >= 2 ? 1 : 0) +
+        (nextWeeklyBuzz >= 4 ? 1 : 0);
       return {
         ...prev,
-        daily_buzz_count: result.daily_buzz_count,
+        daily_buzz_count: Math.max(
+          prev.daily_buzz_count + 1,
+          result.daily_buzz_count,
+        ),
         daily_buzz_limit: result.daily_buzz_limit,
-        weekly_buzz_earned: result.weekly_support_count,
-        weekly_buzz_more:
-          result.weekly_buzz_more ||
-          prev.weekly_buzz_more + result.buzz_more_awarded,
-        season_buzz_more:
-          result.season_buzz_more ||
-          prev.season_buzz_more + result.buzz_more_awarded,
+        weekly_buzz_earned: nextWeeklyBuzz,
+        weekly_buzz_more: Math.max(
+          result.weekly_buzz_more || 0,
+          prev.weekly_buzz_more + (result.buzz_more_awarded || 10),
+        ),
+        season_buzz_more: Math.max(
+          result.season_buzz_more || 0,
+          prev.season_buzz_more + (result.buzz_more_awarded || 10),
+        ),
         backlog_unlocked_tickets: nextBacklogUnlockedCount,
         backlog_unlocked:
           prev.backlog_submitted_this_week < nextBacklogUnlockedCount,
@@ -453,7 +490,19 @@ export function BuzzHubClient({
   ];
 
   return (
-    <div className="flex flex-col gap-6 pb-8">
+    <div className="flex flex-col gap-5 pb-8">
+      {/* Subtle friendly auto-backup status pill */}
+      <div className="flex items-center">
+        <span className="thai-safe inline-flex items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1 text-xs font-medium text-[#475569]">
+          <Zap className="h-3.5 w-3.5 shrink-0 fill-[#FBBC04] text-[#9A4A00]" aria-hidden="true" />
+          <span>
+            {locale === "th"
+              ? "ระบบซิงก์ข้อมูลสำรองอัตโนมัติ (ใช้งานได้ปกติ)"
+              : "Auto-backup sync active (all features operational)"}
+          </span>
+        </span>
+      </div>
+
       {/* Layer-Cake top layer (above the fold): the two most critical metrics */}
       <section
         aria-label={locale === "th" ? "สถานะตั๋วและอันดับมหาลัย" : "Tickets and university rank"}

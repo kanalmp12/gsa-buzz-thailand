@@ -20,6 +20,10 @@ import {
 } from "lucide-react";
 import { BuzzBoltIcon, HoneyIcon } from "@/components/icons/PlatformIcons";
 import { computeTicketSummary } from "@/lib/buzz";
+import {
+  mergeClipsWithLocalBackup,
+  mergeWalletWithLocalBackup,
+} from "@/lib/local-backup";
 import { formatUniversityCompact } from "@/lib/universities";
 import type { ClipItem, UserProfile, WalletSummary } from "@/types/buzz";
 import { useLocale, LocaleSwitcher } from "@/components/i18n/LocaleContext";
@@ -103,16 +107,27 @@ function AppShellInner({
   }, [initialProfile]);
 
   useEffect(() => {
-    setMyClips(initialMyClips);
-  }, [initialMyClips]);
-
-  useEffect(() => {
-    setWeeklySupportCount(initialWeeklySupportCount);
-  }, [initialWeeklySupportCount]);
-
-  useEffect(() => {
-    setWallet(initialWallet);
-  }, [initialWallet]);
+    const mergedClips = mergeClipsWithLocalBackup(
+      initialProfile.uid,
+      initialMyClips,
+    );
+    const merged = mergeWalletWithLocalBackup(
+      initialProfile.uid,
+      weekId,
+      initialWallet,
+      initialWeeklySupportCount,
+      mergedClips,
+    );
+    setMyClips(mergedClips);
+    setWallet(merged.wallet);
+    setWeeklySupportCount(merged.weeklySupportCount);
+  }, [
+    initialProfile.uid,
+    initialMyClips,
+    initialWallet,
+    initialWeeklySupportCount,
+    weekId,
+  ]);
 
   useEffect(() => {
     setUnreadKudosCount(initialKudosCount);

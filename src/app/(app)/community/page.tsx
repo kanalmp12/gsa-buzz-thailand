@@ -17,14 +17,27 @@ export default async function CommunityPage() {
     redirect("/");
   }
 
-  const [leaderboards, directoryRes] = await Promise.all([
-    getThreeTierLeaderboards(supabase),
-    supabase.rpc("get_ambassador_directory_v2"),
-  ]);
+  const leaderboards = await getThreeTierLeaderboards(supabase);
 
-  const rawDirectory = (directoryRes.data ?? []) as Array<
-    Record<string, unknown>
-  >;
+  let rawDirectory: Array<Record<string, unknown>> = [];
+  try {
+    const directoryRes = await supabase.rpc("get_ambassador_directory_v2");
+    if (!directoryRes.error && Array.isArray(directoryRes.data)) {
+      rawDirectory = directoryRes.data as Array<Record<string, unknown>>;
+    } else {
+      const usersRes = await supabase
+        .from("users")
+        .select("*")
+        .not("gsa_id", "is", null)
+        .order("created_at", { ascending: false })
+        .limit(200);
+      rawDirectory = (
+        usersRes.error ? [] : (usersRes.data ?? [])
+      ) as Array<Record<string, unknown>>;
+    }
+  } catch {
+    rawDirectory = [];
+  }
 
   const directory: DirectoryMember[] = rawDirectory.map((row) => {
     const legacyHandle =
