@@ -11,10 +11,13 @@ import { M3eLoadingIndicator } from "@m3e/react/loading-indicator";
 import { M3eLinearProgressIndicator } from "@m3e/react/progress-indicator";
 import { QueueCardsSkullet } from "@/components/shared/SkulletSkeletons";
 import {
+  Archive,
   ArrowRight,
   CheckCircle2,
+  Crown,
   ExternalLink,
   Flame,
+  Lightbulb,
   Lock,
   Mail,
   MessageSquareQuote,
@@ -30,7 +33,7 @@ import {
   fetchWaveFeedAction,
 } from "@/app/actions";
 import { useLocale } from "@/components/i18n/LocaleContext";
-import { PlatformIcon } from "@/components/icons/PlatformIcons";
+import { HoneyIcon, PlatformIcon } from "@/components/icons/PlatformIcons";
 import { useAppShell } from "@/components/shell/AppShellContext";
 import {
   MIN_WATCH_DURATION_SEC,
@@ -772,13 +775,23 @@ export function BuzzHubClient({
 
                       {/* Honey Budget Status + Spotlight Burn Action */}
                       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#FBBC04]/35 bg-[#FEF7E0]/60 px-3 py-2 text-xs text-[#291F00]">
-                        <span className="tabular-nums font-medium">
-                          🍯 👑 {bestRem}/1 (+3) · 💡 {tipRem}/2 (+1)
+                        <span className="tabular-nums inline-flex items-center gap-1.5 font-medium">
+                          <HoneyIcon className="h-3.5 w-3.5" />
+                          <span className="inline-flex items-center gap-0.5">
+                            <Crown className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+                            <span>{bestRem}/1 (+3)</span>
+                          </span>
+                          <span>·</span>
+                          <span className="inline-flex items-center gap-0.5">
+                            <Lightbulb className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+                            <span>{tipRem}/2 (+1)</span>
+                          </span>
                         </span>
 
                         {isThisClipSpotlight ? (
-                          <span className="tabular-nums rounded-md bg-[#FBBC04] px-2 py-0.5 font-semibold text-[#291F00]">
-                            🔦 {spotlightTimer.formatted}
+                          <span className="tabular-nums inline-flex items-center gap-1 rounded-md bg-[#FBBC04] px-2 py-0.5 font-semibold text-[#291F00]">
+                            <Sparkles className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+                            <span>{spotlightTimer.formatted}</span>
                           </span>
                         ) : isConfirming ? (
                           <div className="flex flex-wrap items-center gap-1.5">
@@ -915,8 +928,11 @@ export function BuzzHubClient({
               {/* Submitted Backlog Vault Clips (Weeks 1-6) */}
               {backlogClips.length > 0 ? (
                 <div className="mt-1 flex flex-col gap-2.5 border-t border-[#E2E8F0] pt-3">
-                  <span className="thai-safe text-xs font-bold text-[#9A4A00]">
-                    ⚡ Backlog Vault ({backlogClips.length}/{wallet.backlog_limit})
+                  <span className="thai-safe inline-flex items-center gap-1.5 text-xs font-bold text-[#9A4A00]">
+                    <Archive className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+                    <span>
+                      Backlog Vault ({backlogClips.length}/{wallet.backlog_limit})
+                    </span>
                   </span>
                   {backlogClips.map((clip) => (
                     <div
@@ -927,12 +943,21 @@ export function BuzzHubClient({
                         <span className="tabular-nums rounded-md bg-[#FBBC04] px-2 py-0.5 font-bold text-[#451A03]">
                           Week {clip.mission_week} · #{clip.mission_number}
                         </span>
-                        <span className="tabular-nums font-semibold text-[#0F172A]">
-                          ⚡ {clip.buzz_count} Buzz
+                        <span className="tabular-nums inline-flex items-center gap-1 font-semibold text-[#0F172A]">
+                          <Zap className="h-3 w-3 text-[#1A73E8] stroke-[2]" aria-hidden="true" />
+                          <span>{clip.buzz_count} Buzz</span>
                         </span>
-                        <span className="tabular-nums text-[#9A4A00]">
-                          🍯 👑 {clip.best_feedback_remaining ?? 1}/1 · 💡{" "}
-                          {clip.helpful_tip_remaining ?? 2}/2
+                        <span className="tabular-nums inline-flex items-center gap-1.5 text-[#9A4A00]">
+                          <HoneyIcon className="h-3 w-3" />
+                          <span className="inline-flex items-center gap-0.5">
+                            <Crown className="h-3 w-3 stroke-[2]" aria-hidden="true" />
+                            {clip.best_feedback_remaining ?? 1}/1
+                          </span>
+                          <span>·</span>
+                          <span className="inline-flex items-center gap-0.5">
+                            <Lightbulb className="h-3 w-3 stroke-[2]" aria-hidden="true" />
+                            {clip.helpful_tip_remaining ?? 2}/2
+                          </span>
                         </span>
                       </div>
                       <a

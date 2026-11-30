@@ -16,6 +16,7 @@ import {
   User,
   Zap,
 } from "lucide-react";
+import { BuzzBoltIcon, HoneyIcon } from "@/components/icons/PlatformIcons";
 import { computeTicketSummary } from "@/lib/buzz";
 import { formatUniversityCompact } from "@/lib/universities";
 import type { ClipItem, UserProfile, WalletSummary } from "@/types/buzz";
@@ -418,16 +419,18 @@ function AppShellInner({
           {sidebarCollapsed ? (
             <div className="flex flex-col items-center gap-2 border-t border-[#E2E8F0] px-2 py-3">
               <div
-                title={`⚡ ${wallet.daily_buzz_count}/${wallet.daily_buzz_limit} Today`}
-                className="tabular-nums flex h-9 w-11 items-center justify-center rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-[11px] font-bold text-[#0F172A]"
+                title={`${wallet.daily_buzz_count}/${wallet.daily_buzz_limit} Buzz Today`}
+                className="tabular-nums flex h-9 w-11 items-center justify-center gap-1 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-[11px] font-bold text-[#0F172A]"
               >
-                ⚡{wallet.daily_buzz_count}
+                <BuzzBoltIcon className="h-3 w-3" />
+                <span>{wallet.daily_buzz_count}</span>
               </div>
               <div
-                title={`🍯 ${wallet.honey_spendable} Spendable Honey`}
-                className="tabular-nums flex h-9 w-11 items-center justify-center rounded-xl border border-[#FBBC04]/45 bg-[#FEF7E0] text-[11px] font-bold text-[#451A03]"
+                title={`${wallet.honey_spendable} Spendable Honey`}
+                className="tabular-nums flex h-9 w-11 items-center justify-center gap-1 rounded-xl border border-[#FBBC04]/45 bg-[#FEF7E0] text-[11px] font-bold text-[#451A03]"
               >
-                🍯{wallet.honey_spendable}
+                <HoneyIcon className="h-3 w-3" />
+                <span>{wallet.honey_spendable}</span>
               </div>
               <LocaleSwitcher compact />
             </div>
@@ -435,16 +438,18 @@ function AppShellInner({
             <div className="flex flex-col gap-3 border-t border-[#E2E8F0] p-4">
               <div className="grid grid-cols-2 gap-2">
                 <div className="flex flex-col rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
-                  <span className="text-[11px] font-medium text-[#64748B]">
-                    ⚡ {t.ticketBar.dailyBuzzLabel}
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#64748B]">
+                    <BuzzBoltIcon className="h-3 w-3" />
+                    <span>{t.ticketBar.dailyBuzzLabel}</span>
                   </span>
                   <span className="tabular-nums text-sm font-bold text-[#0F172A]">
                     {wallet.daily_buzz_count}/{wallet.daily_buzz_limit}
                   </span>
                 </div>
                 <div className="flex flex-col rounded-xl border border-[#FBBC04]/45 bg-[#FEF7E0] px-3 py-2">
-                  <span className="text-[11px] font-medium text-[#9A4A00]">
-                    🍯 Honey
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#9A4A00]">
+                    <HoneyIcon className="h-3 w-3" />
+                    <span>Honey</span>
                   </span>
                   <span className="tabular-nums text-sm font-bold text-[#451A03]">
                     {wallet.honey_spendable}
@@ -516,7 +521,8 @@ function AppShellInner({
                 className="tabular-nums inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-[#FBBC04]/45 bg-[#FEF7E0] px-2 py-1 text-xs font-bold text-[#451A03]"
                 aria-label={`Honey ${wallet.honey_spendable}`}
               >
-                🍯 {wallet.honey_spendable}
+                <HoneyIcon className="h-3.5 w-3.5" />
+                <span>{wallet.honey_spendable}</span>
               </span>
               <LocaleSwitcher compact />
               <Link

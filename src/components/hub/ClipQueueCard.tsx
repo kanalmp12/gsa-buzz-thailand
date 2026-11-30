@@ -6,12 +6,14 @@ import { M3eCircularProgressIndicator } from "@m3e/react/progress-indicator";
 import {
   CheckCircle2,
   Clock,
+  Crown,
   ExternalLink,
   Globe2,
+  Lightbulb,
   Play,
   Zap,
 } from "lucide-react";
-import { PlatformIcon } from "@/components/icons/PlatformIcons";
+import { HoneyIcon, PlatformIcon } from "@/components/icons/PlatformIcons";
 import { useLocale } from "@/components/i18n/LocaleContext";
 import {
   BUZZ_MORE_RETRO_POINTS,
@@ -221,8 +223,9 @@ export function ClipQueueCard({
 
           <div className="flex items-center gap-1.5">
             {isRetroBonus ? (
-              <span className="tabular-nums rounded-full bg-[#FBBC04] px-2.5 py-1 text-[11px] font-bold text-[#451A03]">
-                ⚡ 1.5x (+{buzzMorePoints})
+              <span className="tabular-nums inline-flex items-center gap-1 rounded-full bg-[#FBBC04] px-2.5 py-1 text-[11px] font-bold text-[#451A03]">
+                <Zap className="h-3 w-3 stroke-[2.2]" aria-hidden="true" />
+                <span>1.5x (+{buzzMorePoints})</span>
               </span>
             ) : (
               <span className="tabular-nums rounded-full bg-[#E8F0FE] px-2 py-1 text-[11px] font-semibold text-[#174EA6]">
@@ -275,8 +278,17 @@ export function ClipQueueCard({
               {locale === "th" ? "Directory · กำลังใจเท่านั้น" : "Directory only"}
             </span>
           ) : hasHoneyBudget ? (
-            <span className="tabular-nums font-semibold text-[#9A4A00]">
-              🍯 👑{bestRemaining} · 💡{tipRemaining}
+            <span className="tabular-nums inline-flex items-center gap-1.5 font-semibold text-[#9A4A00]">
+              <HoneyIcon className="h-3.5 w-3.5" />
+              <span className="inline-flex items-center gap-0.5">
+                <Crown className="h-3 w-3 stroke-[2]" aria-hidden="true" />
+                {bestRemaining}
+              </span>
+              <span>·</span>
+              <span className="inline-flex items-center gap-0.5">
+                <Lightbulb className="h-3 w-3 stroke-[2]" aria-hidden="true" />
+                {tipRemaining}
+              </span>
             </span>
           ) : null}
         </div>

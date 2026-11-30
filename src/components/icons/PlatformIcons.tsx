@@ -143,3 +143,61 @@ export function SocialLinkIconRow({
     </div>
   );
 }
+
+/**
+ * Clean hexagonal Honey comb/drop mark replacing raw 🍯 emoji
+ */
+export function HoneyIcon({
+  className = "h-3.5 w-3.5 shrink-0",
+}: {
+  className?: string;
+}) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className={className}
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M12 2.25 19.79 6.75v9L12 20.25 4.21 15.75v-9L12 2.25Z"
+        fill="#FBBC04"
+        stroke="#B45309"
+        strokeWidth="1.75"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M12 6.5 16 8.8v4.6L12 15.7 8 13.4V8.8L12 6.5Z"
+        fill="#FEF7E0"
+        fillOpacity="0.65"
+      />
+    </svg>
+  );
+}
+
+/**
+ * Clean Buzz energy lightning bolt replacing raw ⚡ emoji
+ */
+export function BuzzBoltIcon({
+  className = "h-3.5 w-3.5 shrink-0",
+}: {
+  className?: string;
+}) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className={className}
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M13.5 2.5 5 13.5h6.2l-1.2 8 9-11h-6.2l.7-8Z"
+        fill="#1A73E8"
+        stroke="#174EA6"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+

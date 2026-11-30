@@ -5,6 +5,7 @@ import { M3eButton } from "@m3e/react/button";
 import { M3eCard } from "@m3e/react/card";
 import { M3eLinearProgressIndicator } from "@m3e/react/progress-indicator";
 import { Archive, CheckCircle2, Clock, Plus, Zap } from "lucide-react";
+import { HoneyIcon } from "@/components/icons/PlatformIcons";
 import { useLocale } from "@/components/i18n/LocaleContext";
 import { useAppShell } from "@/components/shell/AppShellContext";
 import { getBangkokWeekCountdown } from "@/lib/buzz";
@@ -81,7 +82,8 @@ export function TicketStatusBar() {
 
             {/* Dual-Currency Honey Wallet Pill */}
             <span className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#FBBC04]/45 bg-[#FEF7E0] px-3 py-1 text-xs font-semibold text-[#451A03] tabular-nums">
-              <span>🍯 {wallet.weekly_honey_earned}</span>
+              <HoneyIcon className="h-3.5 w-3.5" />
+              <span>{wallet.weekly_honey_earned}</span>
               <span className="font-medium text-[#9A4A00]">
                 ({wallet.honey_spendable} {t.ticketBar.honeySpendableLabel})
               </span>
