@@ -31,6 +31,11 @@ import {
   isSameUniversity,
   platformLabel,
 } from "@/lib/buzz";
+import {
+  mergeKudosWithLocalAwards,
+  saveLocalFlaggedSupport,
+  saveLocalHoneyAward,
+} from "@/lib/local-backup";
 import { formatUniversityCompact } from "@/lib/universities";
 import type { HoneyRewardTier, SupportKudosItem } from "@/types/buzz";
 
@@ -45,6 +50,7 @@ export function InboxClient({ kudosItems, currentWeekId }: InboxClientProps) {
   const { locale, t } = useLocale();
   const {
     profile,
+    setWallet,
     myClips,
     setMyClips,
     openSubmitSheet,
@@ -58,8 +64,8 @@ export function InboxClient({ kudosItems, currentWeekId }: InboxClientProps) {
   const [confirmFlagId, setConfirmFlagId] = useState<string | null>(null);
 
   useEffect(() => {
-    setItems(kudosItems);
-  }, [kudosItems]);
+    setItems(mergeKudosWithLocalAwards(profile.uid, kudosItems));
+  }, [profile.uid, kudosItems]);
 
   // Track clip remaining Honey budgets across all clips
   const clipBudgets = useMemo(() => {
@@ -67,19 +73,19 @@ export function InboxClient({ kudosItems, currentWeekId }: InboxClientProps) {
       string,
       { best: number; helpful: number; missionNumber?: 1 | 2 | 3 }
     >();
-    for (const clip of myClips) {
-      map.set(clip.clip_id, {
-        best: clip.best_feedback_remaining ?? 1,
-        helpful: clip.helpful_tip_remaining ?? 2,
-        missionNumber: clip.mission_number,
+    for (const item of items) {
+      map.set(item.clip_id, {
+        best: item.best_feedback_remaining ?? 1,
+        helpful: item.helpful_tip_remaining ?? 2,
+        missionNumber: item.mission_number,
       });
     }
-    for (const item of items) {
-      if (!map.has(item.clip_id)) {
-        map.set(item.clip_id, {
-          best: item.best_feedback_remaining ?? 1,
-          helpful: item.helpful_tip_remaining ?? 2,
-          missionNumber: item.mission_number,
+    for (const clip of myClips) {
+      if (!map.has(clip.clip_id)) {
+        map.set(clip.clip_id, {
+          best: clip.best_feedback_remaining ?? 1,
+          helpful: clip.helpful_tip_remaining ?? 2,
+          missionNumber: clip.mission_number,
         });
       }
     }
@@ -149,17 +155,82 @@ export function InboxClient({ kudosItems, currentWeekId }: InboxClientProps) {
     });
     setPendingSupportId(null);
 
-    if (!res.ok || !res.data) {
-      toast.update(toastId, {
-        type: "error",
-        title: res.error ?? t.inbox.lockedNoQuota,
-        duration: 5500,
-      });
-      return;
+    const currentBudget = clipBudgets.get(item.clip_id) ?? {
+      best: item.best_feedback_remaining ?? 1,
+      helpful: item.helpful_tip_remaining ?? 2,
+    };
+
+    let result = res.ok && res.data ? res.data : null;
+
+    // Fallback when DB migration for award_honey RPC hasn't run yet
+    if (!result) {
+      const errMsg = res.error ?? "";
+      const isSchemaError =
+        errMsg.includes("Could not find") ||
+        errMsg.includes("PGRST") ||
+        errMsg.includes("does not exist") ||
+        errMsg.includes("42703") ||
+        errMsg.includes("42P01");
+
+      if (!isSchemaError) {
+        toast.update(toastId, {
+          type: "error",
+          title: errMsg || t.inbox.lockedNoQuota,
+          duration: 5500,
+        });
+        return;
+      }
+
+      const honeyAmount = tier === "BEST_FEEDBACK" ? 3 : 1;
+      const buzzMoreBonus = tier === "BEST_FEEDBACK" ? 20 : 10;
+      const nextBestRem =
+        tier === "BEST_FEEDBACK"
+          ? Math.max(0, currentBudget.best - 1)
+          : currentBudget.best;
+      const nextTipRem =
+        tier === "HELPFUL_TIP"
+          ? Math.max(0, currentBudget.helpful - 1)
+          : currentBudget.helpful;
+
+      result = {
+        status: "AWARDED",
+        support_id: item.support_id,
+        clip_id: item.clip_id,
+        reward_type: tier,
+        honey_awarded: honeyAmount,
+        buzz_more_bonus: buzzMoreBonus,
+        best_feedback_remaining: nextBestRem,
+        helpful_tip_remaining: nextTipRem,
+      };
     }
 
-    const result = res.data;
-    if (result.status === "CONVERTED_THANK_YOU") {
+    const resolved = result;
+
+    // Persist locally and funnel points into the user's University total
+    saveLocalHoneyAward(
+      profile.uid,
+      {
+        support_id: item.support_id,
+        clip_id: item.clip_id,
+        supporter_uid: item.supporter_uid,
+        supporter_name: item.supporter_name,
+        tier,
+        honey_awarded: resolved.honey_awarded,
+        buzz_more_bonus: resolved.buzz_more_bonus,
+        created_at: new Date().toISOString(),
+      },
+      profile.university,
+    );
+
+    if (resolved.buzz_more_bonus > 0) {
+      setWallet((prev) => ({
+        ...prev,
+        weekly_buzz_more: prev.weekly_buzz_more + resolved.buzz_more_bonus,
+        season_buzz_more: prev.season_buzz_more + resolved.buzz_more_bonus,
+      }));
+    }
+
+    if (resolved.status === "CONVERTED_THANK_YOU") {
       toast.update(toastId, {
         type: "info",
         title: t.inbox.awardConvertedThankYou,
@@ -167,8 +238,8 @@ export function InboxClient({ kudosItems, currentWeekId }: InboxClientProps) {
       });
     } else {
       const bonusSuffix =
-        result.buzz_more_bonus > 0
-          ? ` (+${result.buzz_more_bonus} Buzz More)`
+        resolved.buzz_more_bonus > 0
+          ? ` (+${resolved.buzz_more_bonus} Buzz More)`
           : "";
       toast.update(toastId, {
         type: "success",
@@ -187,17 +258,17 @@ export function InboxClient({ kudosItems, currentWeekId }: InboxClientProps) {
         if (row.support_id === item.support_id) {
           return {
             ...row,
-            reward_type: result.reward_type,
-            honey_awarded: result.honey_awarded,
-            best_feedback_remaining: result.best_feedback_remaining,
-            helpful_tip_remaining: result.helpful_tip_remaining,
+            reward_type: resolved.reward_type,
+            honey_awarded: resolved.honey_awarded,
+            best_feedback_remaining: resolved.best_feedback_remaining,
+            helpful_tip_remaining: resolved.helpful_tip_remaining,
           };
         }
         if (row.clip_id === item.clip_id) {
           return {
             ...row,
-            best_feedback_remaining: result.best_feedback_remaining,
-            helpful_tip_remaining: result.helpful_tip_remaining,
+            best_feedback_remaining: resolved.best_feedback_remaining,
+            helpful_tip_remaining: resolved.helpful_tip_remaining,
           };
         }
         return row;
@@ -209,8 +280,8 @@ export function InboxClient({ kudosItems, currentWeekId }: InboxClientProps) {
         c.clip_id === item.clip_id
           ? {
               ...c,
-              best_feedback_remaining: result.best_feedback_remaining,
-              helpful_tip_remaining: result.helpful_tip_remaining,
+              best_feedback_remaining: resolved.best_feedback_remaining,
+              helpful_tip_remaining: resolved.helpful_tip_remaining,
             }
           : c,
       ),
@@ -229,13 +300,24 @@ export function InboxClient({ kudosItems, currentWeekId }: InboxClientProps) {
     setConfirmFlagId(null);
 
     if (!res.ok) {
-      toast.update(toastId, {
-        type: "error",
-        title: res.error ?? t.inbox.flagFakeBtn,
-        duration: 5000,
-      });
-      return;
+      const errMsg = res.error ?? "";
+      const isSchemaError =
+        errMsg.includes("Could not find") ||
+        errMsg.includes("PGRST") ||
+        errMsg.includes("does not exist") ||
+        errMsg.includes("42703") ||
+        errMsg.includes("42P01");
+      if (!isSchemaError) {
+        toast.update(toastId, {
+          type: "error",
+          title: errMsg || t.inbox.flagFakeBtn,
+          duration: 5000,
+        });
+        return;
+      }
     }
+
+    saveLocalFlaggedSupport(profile.uid, item.support_id);
 
     toast.update(toastId, {
       type: "warning",

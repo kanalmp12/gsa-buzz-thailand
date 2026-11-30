@@ -22,14 +22,20 @@ export default async function FeedbackPage() {
     redirect("/");
   }
 
-  const { data } = await supabase
-    .from("system_feedback")
-    .select("*")
-    .eq("user_uid", user.id)
-    .order("created_at", { ascending: false })
-    .limit(20);
-
-  const initialHistory = (data ?? []) as SystemFeedbackItem[];
+  let initialHistory: SystemFeedbackItem[] = [];
+  try {
+    const { data, error } = await supabase
+      .from("system_feedback")
+      .select("*")
+      .eq("user_uid", user.id)
+      .order("created_at", { ascending: false })
+      .limit(20);
+    if (!error && Array.isArray(data)) {
+      initialHistory = data as SystemFeedbackItem[];
+    }
+  } catch {
+    initialHistory = [];
+  }
 
   return <FeedbackClient initialHistory={initialHistory} />;
 }

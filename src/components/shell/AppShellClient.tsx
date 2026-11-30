@@ -23,6 +23,7 @@ import { computeTicketSummary } from "@/lib/buzz";
 import {
   mergeClipsWithLocalBackup,
   mergeWalletWithLocalBackup,
+  readLocalBackup,
 } from "@/lib/local-backup";
 import { formatUniversityCompact } from "@/lib/universities";
 import type { ClipItem, UserProfile, WalletSummary } from "@/types/buzz";
@@ -103,10 +104,7 @@ function AppShellInner({
   }, []);
 
   useEffect(() => {
-    setProfile(initialProfile);
-  }, [initialProfile]);
-
-  useEffect(() => {
+    const backup = readLocalBackup(initialProfile.uid);
     const mergedClips = mergeClipsWithLocalBackup(
       initialProfile.uid,
       initialMyClips,
@@ -118,11 +116,19 @@ function AppShellInner({
       initialWeeklySupportCount,
       mergedClips,
     );
+    setProfile({
+      ...initialProfile,
+      total_supports_all_time: Math.max(
+        initialProfile.total_supports_all_time ?? 0,
+        merged.weeklySupportCount,
+        backup.supports.length,
+      ),
+    });
     setMyClips(mergedClips);
     setWallet(merged.wallet);
     setWeeklySupportCount(merged.weeklySupportCount);
   }, [
-    initialProfile.uid,
+    initialProfile,
     initialMyClips,
     initialWallet,
     initialWeeklySupportCount,

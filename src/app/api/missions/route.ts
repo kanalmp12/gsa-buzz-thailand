@@ -126,8 +126,11 @@ export async function POST(request: Request) {
       });
     }
 
-    // 2) Final legacy base-column INSERT fallback if RPCs failed due to missing schema
-    if (isSchemaFallbackError(rpcRes.error)) {
+    // 2) Final legacy base-column INSERT fallback if RPCs failed due to missing schema or backlog unique constraint
+    if (
+      isSchemaFallbackError(rpcRes.error) ||
+      (missionWeek < CURRENT_CAMPAIGN_WEEK && rpcRes.error)
+    ) {
       const userRes = await supabase
         .from("users")
         .select("*")
@@ -136,7 +139,10 @@ export async function POST(request: Request) {
       const profileRow = (userRes.data ?? {}) as Record<string, unknown>;
       const primaryUrl = cleanUrls[0];
       const normalizedUrl = primaryUrl.toLowerCase().replace(/\/+$/, "");
-      const weekId = getBangkokWeekId();
+      const weekId =
+        missionWeek < CURRENT_CAMPAIGN_WEEK
+          ? `BACKLOG-W${missionWeek}`
+          : getBangkokWeekId();
 
       const insertRes = await supabase
         .from("clips")

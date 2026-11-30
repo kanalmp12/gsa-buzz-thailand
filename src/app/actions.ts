@@ -280,9 +280,14 @@ export async function submitMissionClipAction(input: {
     });
   }
 
-  // 5) Final fallback: direct base-column INSERT into public.clips so user submissions STILL save to DB
+  // 5) Final fallback: direct base-column INSERT into public.clips so user submissions (including Backlog W1-W6) STILL save to DB
+  const targetWeek = input.mission_week ?? CURRENT_CAMPAIGN_WEEK;
+  const isBacklogSubmission = targetWeek < CURRENT_CAMPAIGN_WEEK;
   let created: ClipItem | null = null;
-  if (isSchemaError(rpcRes.error)) {
+  if (
+    isSchemaError(rpcRes.error) ||
+    (isBacklogSubmission && Boolean(rpcRes.error))
+  ) {
     try {
       const userRes = await supabase
         .from("users")
@@ -292,7 +297,9 @@ export async function submitMissionClipAction(input: {
       const profileRow = (userRes.data ?? {}) as Record<string, unknown>;
       const primaryUrl = cleanUrls[0];
       const normalizedUrl = primaryUrl.toLowerCase().replace(/\/+$/, "");
-      const weekId = getBangkokWeekId();
+      const weekId = isBacklogSubmission
+        ? `BACKLOG-W${targetWeek}`
+        : getBangkokWeekId();
 
       const insertRes = await supabase
         .from("clips")

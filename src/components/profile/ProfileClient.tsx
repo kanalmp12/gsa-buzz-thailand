@@ -575,16 +575,13 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
             <SocialLinksEditor value={socialLinks} onChange={setSocialLinks} />
 
             <div className="flex justify-end pt-2">
-              <M3eButton
+              <button
                 type="submit"
-                variant="filled"
-                size="medium"
-                shape="rounded"
                 disabled={isSaving || !isDirty}
-                className="buzz-btn-primary"
+                className="taste-btn thai-safe inline-flex min-h-[44px] items-center justify-center rounded-xl bg-[#1A73E8] px-5 text-sm font-semibold text-white shadow-[0_1px_2px_rgba(26,115,232,0.22)] hover:bg-[#1557B0] disabled:cursor-not-allowed disabled:opacity-45"
               >
                 {isSaving ? t.profile.saving : t.profile.saveChanges}
-              </M3eButton>
+              </button>
             </div>
           </form>
 
@@ -600,23 +597,15 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
               </span>
             </div>
 
-            <M3eButton
+            <button
               type="button"
-              variant="outlined"
-              size="medium"
               disabled={isSigningOut}
               onClick={handleSignOut}
-              style={
-                {
-                  "--m3e-outlined-button-label-text-color": "#D93025",
-                  "--m3e-outlined-button-icon-color": "#D93025",
-                  "--m3e-outlined-button-outline-color": "rgba(26, 26, 24, 0.14)",
-                } as React.CSSProperties
-              }
+              className="thai-safe inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-[#E2E8F0] bg-white px-4 text-sm font-semibold text-[#D93025] transition-colors hover:bg-[#FEF2F2] disabled:opacity-50"
             >
-              <LogOut slot="icon" className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
-              {isSigningOut ? t.profile.signingOut : t.profile.signOut}
-            </M3eButton>
+              <LogOut className="h-4 w-4 stroke-[1.75]" aria-hidden="true" />
+              <span>{isSigningOut ? t.profile.signingOut : t.profile.signOut}</span>
+            </button>
           </div>
         </div>
       </M3eCard>

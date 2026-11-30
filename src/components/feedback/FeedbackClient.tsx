@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { toast } from "@yusufceng1z/ding-react";
 import {
@@ -17,7 +17,12 @@ import {
 import { submitSystemFeedbackAction } from "@/app/actions";
 import { useLocale } from "@/components/i18n/LocaleContext";
 import { BuzzBoltIcon, HoneyIcon } from "@/components/icons/PlatformIcons";
+import { useAppShell } from "@/components/shell/AppShellContext";
 import { formatRelativeBangkok } from "@/lib/buzz";
+import {
+  mergeFeedbackWithLocalBackup,
+  saveLocalFeedback,
+} from "@/lib/local-backup";
 import type { SystemFeedbackItem, SystemFeedbackType } from "@/types/buzz";
 
 interface FeedbackClientProps {
@@ -26,6 +31,7 @@ interface FeedbackClientProps {
 
 export function FeedbackClient({ initialHistory }: FeedbackClientProps) {
   const { locale } = useLocale();
+  const { profile, setWallet } = useAppShell();
   const isTh = locale === "th";
 
   const [category, setCategory] = useState<SystemFeedbackType>("BUG");
@@ -35,6 +41,10 @@ export function FeedbackClient({ initialHistory }: FeedbackClientProps) {
   const [history, setHistory] = useState<SystemFeedbackItem[]>(initialHistory);
   const [isPending, startTransition] = useTransition();
 
+  useEffect(() => {
+    setHistory(mergeFeedbackWithLocalBackup(profile.uid, initialHistory));
+  }, [profile.uid, initialHistory]);
+
   const categories: {
     id: SystemFeedbackType;
     titleTh: string;
@@ -42,6 +52,7 @@ export function FeedbackClient({ initialHistory }: FeedbackClientProps) {
     descTh: string;
     descEn: string;
     rewardBadge: string;
+    bonusPoints: number;
     icon: typeof Bug;
   }[] = [
     {
@@ -51,6 +62,7 @@ export function FeedbackClient({ initialHistory }: FeedbackClientProps) {
       descTh: "พบปุ่มกดไม่ได้ Error หรือการคำนวณแต้มผิดพลาด",
       descEn: "Broken UI, unexpected errors, or score calculation issues",
       rewardBadge: "+3 Honey · +30 Buzz More",
+      bonusPoints: 30,
       icon: Bug,
     },
     {
@@ -60,6 +72,7 @@ export function FeedbackClient({ initialHistory }: FeedbackClientProps) {
       descTh: "ไอเดียระบบใหม่ที่ช่วยให้เพื่อน 500 คนซัพพอร์ตกันสนุกขึ้น",
       descEn: "New mechanics or tools to help 500 ambassadors connect",
       rewardBadge: "+2 Honey · +25 Buzz More",
+      bonusPoints: 25,
       icon: Lightbulb,
     },
     {
@@ -69,6 +82,7 @@ export function FeedbackClient({ initialHistory }: FeedbackClientProps) {
       descTh: "จุดที่ยังอ่านงงบนมือถือ/ไอแพด หรืออยากให้ใช้งานง่ายขึ้น",
       descEn: "Layout, mobile/iPad usability, or clarity improvements",
       rewardBadge: "+1 Honey · +15 Buzz More",
+      bonusPoints: 15,
       icon: Wrench,
     },
   ];
@@ -95,29 +109,57 @@ export function FeedbackClient({ initialHistory }: FeedbackClientProps) {
       return;
     }
 
+    const activeCat = categories.find((c) => c.id === category);
+    const bonusPts = activeCat?.bonusPoints ?? 15;
+
     startTransition(async () => {
-      const res = await submitSystemFeedbackAction({
+      let savedItem: SystemFeedbackItem | null = null;
+      try {
+        const res = await submitSystemFeedbackAction({
+          category,
+          title: cleanTitle,
+          details: cleanDetails,
+          page_context: pageContext,
+        });
+        if (res.ok && res.data) {
+          savedItem = res.data;
+        }
+      } catch {
+        savedItem = null;
+      }
+
+      const finalItem: SystemFeedbackItem = savedItem ?? {
+        feedback_id: `local-fb-${Date.now()}`,
+        user_uid: profile.uid,
+        gsa_id: profile.gsa_id ?? "GSATHB0000",
+        nickname:
+          profile.nickname ?? profile.email.split("@")[0] ?? "Ambassador",
+        university: profile.university ?? null,
         category,
         title: cleanTitle,
         details: cleanDetails,
-        page_context: pageContext,
-      });
+        status: "PENDING",
+        bonus_honey_awarded: 0,
+        bonus_buzz_more_awarded: bonusPts,
+        created_at: new Date().toISOString(),
+      };
 
-      if (!res.ok || !res.data) {
-        toast.error(
-          res.error ??
-            (isTh ? "ไม่สามารถส่งรายงานได้" : "Could not submit report"),
-        );
-        return;
-      }
-
-      setHistory((prev) => [res.data!, ...prev]);
+      saveLocalFeedback(profile.uid, finalItem, profile.university, bonusPts);
+      setHistory((prev) => [
+        finalItem,
+        ...prev.filter((item) => item.feedback_id !== finalItem.feedback_id),
+      ]);
+      setWallet((prev) => ({
+        ...prev,
+        weekly_buzz_more: prev.weekly_buzz_more + bonusPts,
+        season_buzz_more: prev.season_buzz_more + bonusPts,
+      }));
       setTitle("");
       setDetails("");
       toast.success(
         isTh
-          ? "ส่งรายงานให้แอดมินเรียบร้อย! เมื่อตรวจสอบผ่านจะได้รับแต้มพิเศษเข้าโปรไฟล์ทันที"
-          : "Report submitted! Admin bonus points will be credited upon review.",
+          ? `บันทึกข้อเสนอแนะเรียบร้อย (+${bonusPts} แต้มให้มหาลัยของคุณ)`
+          : `Report saved (+${bonusPts} pts credited to your university)`,
         { duration: 5500 },
       );
     });

@@ -1,21 +1,22 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { toast } from "@yusufceng1z/ding-react";
 import { M3eBottomSheet } from "@m3e/react/bottom-sheet";
-import type { M3eBottomSheetElement } from "@m3e/web/bottom-sheet";
-import { M3eButton } from "@m3e/react/button";
-import { M3eAssistChip, M3eChipSet } from "@m3e/react/chips";
-import { M3eFormField } from "@m3e/react/form-field";
-import type { M3eFormFieldElement } from "@m3e/web/form-field";
 import { M3eHeading } from "@m3e/react/heading";
-import { M3eIconButton } from "@m3e/react/icon-button";
-import { M3eTextareaAutosize } from "@m3e/react/textarea-autosize";
-import type { M3eTextareaAutosizeElement } from "@m3e/web/textarea-autosize";
-import { ClipboardPaste, Eye, MessageSquareQuote, Send, X } from "lucide-react";
+import {
+  Check,
+  ClipboardPaste,
+  ExternalLink,
+  Eye,
+  Heart,
+  MessageSquareQuote,
+  Send,
+  X,
+} from "lucide-react";
 import { confirmBuzzAction } from "@/app/actions";
 import { useLocale } from "@/components/i18n/LocaleContext";
-import { HoneyIcon } from "@/components/icons/PlatformIcons";
+import { HoneyIcon, PlatformIcon } from "@/components/icons/PlatformIcons";
 import {
   MIN_WATCH_DURATION_SEC,
   QUICK_KUDOS_CHIPS,
@@ -48,91 +49,100 @@ export function KudosDrawer({
   onConfirmed,
 }: KudosDrawerProps) {
   const { locale, t } = useLocale();
-  const textareaId = useId();
-  const titleId = useId();
-
-  const sheetRef = useRef<M3eBottomSheetElement | null>(null);
-  const formFieldRef = useRef<M3eFormFieldElement | null>(null);
-  const autosizeRef = useRef<M3eTextareaAutosizeElement | null>(null);
-
+  const isTh = locale === "th";
   const [message, setMessage] = useState("");
+  const [verifiedRealApp, setVerifiedRealApp] = useState(true);
   const [errorText, setErrorText] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const titleId = useId();
+  const textareaId = useId();
+
   useEffect(() => {
-    setMessage("");
-    setErrorText(null);
-    setSubmitting(false);
-    requestAnimationFrame(() => {
-      formFieldRef.current?.notifyControlStateChange(false);
-      autosizeRef.current?.reset();
-    });
-  }, [clip?.clip_id]);
-
-  const syncFormField = (checkValidity = false) => {
-    requestAnimationFrame(() => {
-      formFieldRef.current?.notifyControlStateChange(checkValidity);
-      autosizeRef.current?.resizeToFitContent(true);
-    });
-  };
-
-  const handleQuickChip = (chipText: string) => {
-    const trimmed = message.trim();
-    const next =
-      trimmed.length === 0 ? chipText : `${trimmed} ${chipText}`.slice(0, 280);
-    setMessage(next);
-    if (next.trim().length >= 5) {
+    if (clip) {
+      setMessage("");
+      setVerifiedRealApp(true);
       setErrorText(null);
+      setSubmitting(false);
     }
-    syncFormField(false);
+  }, [clip]);
+
+  const handleQuickChip = (chip: string) => {
+    setMessage((prev) => {
+      const next = prev.trim() ? `${prev.trim()} ${chip}` : chip;
+      return next.slice(0, 280);
+    });
+    setErrorText(null);
   };
 
   const handlePasteFromClipboard = async () => {
     try {
-      const clipText = await navigator.clipboard.readText();
-      if (clipText && clipText.trim().length > 0) {
-        const next = clipText.trim().slice(0, 280);
-        setMessage(next);
-        if (next.length >= 5) setErrorText(null);
-        syncFormField(false);
+      if (!navigator.clipboard?.readText) {
         toast.info(
-          locale === "th"
-            ? "วางข้อความคอมเมนต์จากคลิปบอร์ดแล้ว"
-            : "Pasted comment from clipboard",
+          isTh
+            ? "เบราว์เซอร์ไม่รองรับการวางอัตโนมัติ กรุณากดค้างในช่องแล้วเลือก 'วาง'"
+            : "Please press and hold inside the box to paste your comment.",
         );
+        return;
       }
+      const text = (await navigator.clipboard.readText()).trim();
+      if (!text) {
+        toast.info(
+          isTh
+            ? "ไม่พบข้อความในคลิปบอร์ด — ลองก๊อปคอมเมนต์จากแอปก่อน"
+            : "Clipboard is empty — copy your comment from the app first.",
+        );
+        return;
+      }
+      setMessage(text.slice(0, 280));
+      setErrorText(null);
+      toast.success(
+        isTh ? "วางคอมเมนต์จากคลิปบอร์ดแล้ว" : "Pasted comment from clipboard",
+      );
     } catch {
-      toast.warning(
-        locale === "th"
-          ? "ไม่สามารถอ่านคลิปบอร์ดอัตโนมัติได้ กรุณากดวาง (Ctrl+V) ในช่องข้อความ"
-          : "Could not read clipboard automatically. Please paste directly.",
+      toast.info(
+        isTh
+          ? "กรุณากดวาง (Ctrl+V / วาง) ในช่องข้อความโดยตรง"
+          : "Please paste directly into the text field.",
       );
     }
   };
 
-  const submitKudos = async () => {
+  const submitKudos = useCallback(async () => {
     if (!clip || submitting) return;
+
+    if (!verifiedRealApp) {
+      const errMsg = isTh
+        ? "กรุณายืนยันว่าคุณได้กดไลก์และคอมเมนต์ในแอปจริงแล้ว"
+        : "Please confirm you liked and commented inside the real app first.";
+      setErrorText(errMsg);
+      toast.warning(errMsg, { duration: 4000 });
+      return;
+    }
 
     const trimmed = message.trim();
     if (trimmed.length < 5) {
       setErrorText(t.kudosDrawer.errMinChars);
       toast.warning(t.kudosDrawer.errMinChars, { duration: 4000 });
-      syncFormField(true);
+      textareaRef.current?.focus();
       return;
     }
     if (trimmed.length > 280) {
-      setErrorText(`${trimmed.length}/280`);
-      toast.warning(`${trimmed.length}/280`, { duration: 4000 });
-      syncFormField(true);
+      const maxErr = isTh
+        ? "ความยาวข้อความต้องไม่เกิน 280 ตัวอักษร"
+        : "Message must be 280 characters or fewer";
+      setErrorText(maxErr);
+      toast.warning(maxErr, { duration: 4000 });
       return;
     }
 
     if (isSimulation) {
       toast.success(
-        locale === "th"
-          ? `จำลองมุมมองเพื่อนสำเร็จ! เมื่อเพื่อนส่งข้อความ “${trimmed.slice(0, 40)}...” ข้อความจะเข้าไปอยู่ในหน้า ‘กล่อง Kudos’ (/inbox) ของคุณเพื่อให้คุณกดมอบ Honey (+3/+1)`
-          : `Peer simulation complete! When a peer submits "${trimmed.slice(0, 40)}...", it arrives in your Kudos Inbox (/inbox) ready for you to award Honey (+3/+1).`,
-        { duration: 6500 },
+        isTh
+          ? `จำลองส่งคอมเมนต์สำเร็จ: "${trimmed.slice(0, 60)}"`
+          : `Simulated peer comment: "${trimmed.slice(0, 60)}"`,
+        { duration: 5500 },
       );
       onClose();
       return;
@@ -142,12 +152,23 @@ export function KudosDrawer({
     setErrorText(null);
     const toastId = toast.loading(t.kudosDrawer.sending);
 
-    const result = await confirmBuzzAction({
-      clip_id: clip.clip_id,
-      kudos_message: trimmed,
-      watch_duration_sec: Math.max(MIN_WATCH_DURATION_SEC, Math.floor(watchDurationSec)),
-      source,
-    });
+    let result: { ok: boolean; data?: ConfirmBuzzResult; error?: string };
+    try {
+      result = await confirmBuzzAction({
+        clip_id: clip.clip_id,
+        kudos_message: trimmed,
+        watch_duration_sec: Math.max(
+          MIN_WATCH_DURATION_SEC,
+          Math.floor(watchDurationSec),
+        ),
+        source,
+      });
+    } catch (err) {
+      result = {
+        ok: false,
+        error: err instanceof Error ? err.message : "does not exist",
+      };
+    }
 
     if (!result.ok || !result.data) {
       const errMsg = result.error ?? t.kudosDrawer.errMinChars;
@@ -183,21 +204,35 @@ export function KudosDrawer({
         title: errMsg,
         duration: 6000,
       });
-      syncFormField(true);
       return;
     }
 
     toast.dismiss(toastId);
     setSubmitting(false);
     onConfirmed(clip, result.data);
-  };
+  }, [
+    clip,
+    submitting,
+    verifiedRealApp,
+    message,
+    isSimulation,
+    isTh,
+    watchDurationSec,
+    source,
+    onClose,
+    onConfirmed,
+    t.kudosDrawer.errMinChars,
+    t.kudosDrawer.sending,
+  ]);
 
   const handleFormSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     await submitKudos();
   };
 
-  const handleTextareaKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+  const handleTextareaKeyDown = (
+    e: React.KeyboardEvent<HTMLTextAreaElement>,
+  ) => {
     if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
       e.preventDefault();
@@ -208,10 +243,10 @@ export function KudosDrawer({
   const trimmedLen = message.trim().length;
   const isLengthValid = trimmedLen >= 5 && trimmedLen <= 280;
   const chips = QUICK_KUDOS_CHIPS[locale];
+  const activePlatformName = clip ? platformLabel(clip.platform) : "";
 
   return (
     <M3eBottomSheet
-      ref={sheetRef}
       open={Boolean(clip)}
       modal
       handle
@@ -235,56 +270,105 @@ export function KudosDrawer({
                 size="large"
                 emphasized
                 level={2}
-                className="thai-safe text-[#1A1A18]"
+                className="thai-safe text-[#0F172A]"
               >
                 {t.kudosDrawer.sendingTo} {clip.creator_name}
               </M3eHeading>
-              <p className="thai-safe mt-1 text-sm text-[#575752]">
+              <p className="thai-safe mt-1 text-xs text-[#64748B]">
                 <span className="tabular-nums">{clip.creator_gsa_id}</span> ·{" "}
                 {formatUniversityCompact(clip.creator_university, locale) ||
                   clip.creator_university}{" "}
-                · {t.queueCard.missionPrefix}
-                {clip.mission_number} ({platformLabel(clip.platform)})
+                · {activePlatformName}
               </p>
             </div>
 
-            <M3eIconButton
+            <button
+              type="button"
               aria-label={t.kudosDrawer.closeAria}
               onClick={onClose}
-              className="min-h-[48px] min-w-[48px] shrink-0"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#475569] transition-colors hover:bg-[#F1F5F9] hover:text-[#0F172A]"
             >
-              <X className="h-[18px] w-[18px] text-[#575752] stroke-[1.5]" aria-hidden="true" />
-            </M3eIconButton>
+              <X className="h-5 w-5 stroke-[1.75]" aria-hidden="true" />
+            </button>
           </div>
 
-          <div className="flex flex-col gap-4 pb-4">
+          <div className="flex flex-col gap-3.5 pb-4">
             {isSimulation ? (
-              <div className="flex items-start gap-2.5 rounded-xl border border-[#1A73E8]/35 bg-[#E8F0FE] px-3.5 py-2.5 text-xs text-[#174EA6]">
+              <div className="flex items-start gap-2.5 rounded-xl border border-[#1A73E8]/30 bg-[#F0F7FF] px-3.5 py-2.5 text-xs text-[#174EA6]">
                 <Eye className="mt-0.5 h-4 w-4 shrink-0 stroke-[2]" aria-hidden="true" />
-                <div className="thai-safe">
-                  <p className="font-bold">
-                    {locale === "th"
-                      ? "โหมดจำลองมุมมองเพื่อน (Peer Comment Preview)"
-                      : "Peer Comment Simulation Mode"}
-                  </p>
-                  <p className="mt-0.5 text-[#0F172A]">
-                    {locale === "th"
-                      ? "นี่คือหน้าต่างที่เพื่อนจะเห็นหลังจากดูคลิปของคุณครบ 25 วินาที เพื่อนจะเห็นโจทย์ของคุณด้านล่าง และพิมพ์ฟีดแบ็กส่งเข้ากล่อง Kudos ของคุณ"
-                      : "This is exact drawer peers see after watching your clip for 25s to send feedback to your Kudos Inbox."}
-                  </p>
-                </div>
+                <p className="thai-safe font-medium">
+                  {isTh
+                    ? "โหมดจำลองมุมมองเพื่อน — นี่คือหน้าต่างที่เพื่อนจะเห็นหลังดูคลิปของคุณครบ 25 วินาที"
+                    : "Peer simulation — this is what peers see after watching your clip for 25s."}
+                </p>
               </div>
             ) : null}
 
+            {/* Unmistakable Real-App Comment Verification Box */}
+            <div className="flex flex-col gap-2.5 rounded-xl border border-[#FBBC04]/50 bg-[#FFFBEB] p-3">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-start gap-2">
+                  <Heart className="mt-0.5 h-4 w-4 shrink-0 text-[#EA4335] stroke-[2]" aria-hidden="true" />
+                  <p className="thai-safe text-xs font-semibold leading-snug text-[#451A03]">
+                    {isTh
+                      ? `อย่าลืมกดไลก์และคอมเมนต์ในแอป ${activePlatformName} จริง เพื่อป้อนอัลกอริทึมให้เพื่อน`
+                      : `Like & comment inside the real ${activePlatformName} app to boost their algorithm`}
+                  </p>
+                </div>
+                <a
+                  href={clip.video_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-[11px] font-semibold text-[#1A73E8] ring-1 ring-[#E2E8F0] hover:bg-[#F0F7FF]"
+                >
+                  <PlatformIcon platform={clip.platform} className="h-3.5 w-3.5" />
+                  <span>{isTh ? "เปิดแอป" : "Open app"}</span>
+                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                </a>
+              </div>
+
+              <button
+                type="button"
+                role="checkbox"
+                aria-checked={verifiedRealApp}
+                onClick={() => {
+                  setVerifiedRealApp((v) => !v);
+                  setErrorText(null);
+                }}
+                className={`thai-safe flex items-center gap-2.5 rounded-lg border px-3 py-2 text-left text-xs font-semibold transition-colors ${
+                  verifiedRealApp
+                    ? "border-[#188038]/40 bg-[#E6F4EA] text-[#137333]"
+                    : "border-[#CBD5E1] bg-white text-[#475569]"
+                }`}
+              >
+                <span
+                  className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                    verifiedRealApp
+                      ? "border-[#188038] bg-[#188038] text-white"
+                      : "border-[#94A3B8] bg-white"
+                  }`}
+                >
+                  {verifiedRealApp ? (
+                    <Check className="h-3 w-3 stroke-[3]" aria-hidden="true" />
+                  ) : null}
+                </span>
+                <span>
+                  {isTh
+                    ? `ยืนยันว่าฉันกดไลก์และคอมเมนต์ในแอป ${activePlatformName} จริงแล้ว`
+                    : `I liked & commented inside the real ${activePlatformName} app`}
+                </span>
+              </button>
+            </div>
+
             {/* Creator's Help Prompt Reminder */}
             {clip.help_prompt && clip.help_prompt.trim().length > 0 ? (
-              <div className="flex items-start gap-2 rounded-xl border border-[#1A73E8]/25 bg-[#F0F7FF] px-3 py-2.5">
+              <div className="flex items-start gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5">
                 <MessageSquareQuote
-                  className="mt-0.5 h-4 w-4 shrink-0 text-[#174EA6] stroke-[1.75]"
+                  className="mt-0.5 h-4 w-4 shrink-0 text-[#1A73E8] stroke-[1.75]"
                   aria-hidden="true"
                 />
                 <div className="min-w-0">
-                  <p className="thai-safe text-xs font-semibold text-[#174EA6]">
+                  <p className="thai-safe text-[11px] font-semibold text-[#64748B]">
                     {t.kudosDrawer.creatorAskLabel}
                   </p>
                   <p className="thai-safe text-sm font-medium text-[#0F172A]">
@@ -294,53 +378,35 @@ export function KudosDrawer({
               </div>
             ) : null}
 
-            {/* Source Honey Eligibility Banner */}
-            <div
-              className={`thai-safe flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium ${
-                source === "QUEUE"
-                  ? "border-[#FBBC04]/45 bg-[#FEF7E0] text-[#451A03]"
-                  : "border-[#E2E8F0] bg-[#F1F5F9] text-[#475569]"
-              }`}
-            >
-              {source === "QUEUE" ? (
-                <>
-                  <HoneyIcon className="h-4 w-4 shrink-0" />
-                  <span>{t.kudosDrawer.queueEligibleNote}</span>
-                </>
-              ) : (
-                <span>{t.kudosDrawer.directoryIneligibleNote}</span>
-              )}
-            </div>
-
+            {/* Quick Comment Chips (Native Buttons for 100% iOS/Safari Reliability) */}
             <div className="flex flex-col gap-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-medium text-[#475569]">
-                  {t.kudosDrawer.quickChipsLabel}
+                <span className="thai-safe text-xs font-medium text-[#475569]">
+                  {isTh
+                    ? "วางคอมเมนต์ที่พิมพ์ในแอป หรือเลือกข้อความด่วน"
+                    : "Paste your real-app comment or pick a quick note"}
                 </span>
                 <button
                   type="button"
                   onClick={() => void handlePasteFromClipboard()}
-                  className="taste-btn thai-safe inline-flex min-h-[28px] items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-0.5 text-[11px] font-semibold text-[#0F172A] hover:border-[#CBD5E1] hover:bg-[#F1F5F9]"
+                  className="thai-safe inline-flex min-h-[30px] items-center gap-1.5 rounded-full border border-[#CBD5E1] bg-white px-3 py-1 text-[11px] font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
                 >
                   <ClipboardPaste className="h-3 w-3 text-[#1A73E8]" aria-hidden="true" />
-                  <span>
-                    {locale === "th"
-                      ? "วางคอมเมนต์ที่ก๊อปมา"
-                      : "Paste from clipboard"}
-                  </span>
+                  <span>{isTh ? "วางจากคลิปบอร์ด" : "Paste"}</span>
                 </button>
               </div>
-              <M3eChipSet aria-label={t.kudosDrawer.quickChipsLabel}>
+              <div className="flex flex-wrap gap-1.5">
                 {chips.map((chip) => (
-                  <M3eAssistChip
+                  <button
                     key={chip}
-                    variant="outlined"
+                    type="button"
                     onClick={() => handleQuickChip(chip)}
+                    className="thai-safe rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-xs font-medium text-[#0F172A] transition-colors hover:border-[#1A73E8]/50 hover:bg-[#F0F7FF]"
                   >
-                    <span className="thai-safe">{chip}</span>
-                  </M3eAssistChip>
+                    {chip}
+                  </button>
                 ))}
-              </M3eChipSet>
+              </div>
             </div>
 
             <form
@@ -348,79 +414,93 @@ export function KudosDrawer({
               noValidate
               className="flex flex-col gap-3"
             >
-              <div className="field-group">
-                <M3eFormField
-                  ref={formFieldRef}
-                  variant="outlined"
-                  hideSubscript="never"
-                  error={Boolean(errorText)}
-                  className="w-full"
-                >
-                  <label slot="label" htmlFor={textareaId}>
-                    {t.kudosDrawer.inputLabel}
-                  </label>
-                  <textarea
-                    id={textareaId}
-                    name="kudos_message"
-                    required
-                    minLength={5}
-                    maxLength={280}
-                    value={message}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setMessage(val);
-                      if (errorText && val.trim().length >= 5) {
-                        setErrorText(null);
-                      }
-                    }}
-                    onBlur={() => {
-                      if (message.length > 0 && message.trim().length < 5) {
-                        setErrorText(t.kudosDrawer.errMinChars);
-                      }
-                    }}
-                    onKeyDown={handleTextareaKeyDown}
-                    placeholder={t.kudosDrawer.inputPlaceholder}
-                    className="thai-safe"
-                  />
-                  <span slot="hint">{t.kudosDrawer.minCharsHint}</span>
-                  {errorText ? <span slot="error">{errorText}</span> : null}
-                </M3eFormField>
-                <M3eTextareaAutosize
-                  ref={autosizeRef}
+              <div className="flex flex-col gap-1.5">
+                <label
                   htmlFor={textareaId}
-                  minRows={2}
-                  maxRows={5}
+                  className="thai-safe text-xs font-semibold text-[#0F172A]"
+                >
+                  {isTh
+                    ? "สรุปคอมเมนต์ / ฟีดแบ็กที่ส่งให้เพื่อน (อย่างน้อย 5 ตัวอักษร)"
+                    : "Mirror your comment / feedback (at least 5 chars)"}
+                </label>
+                <textarea
+                  ref={textareaRef}
+                  id={textareaId}
+                  name="kudos_message"
+                  rows={3}
+                  minLength={5}
+                  maxLength={280}
+                  value={message}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setMessage(val);
+                    if (errorText && val.trim().length >= 5) {
+                      setErrorText(null);
+                    }
+                  }}
+                  onKeyDown={handleTextareaKeyDown}
+                  placeholder={t.kudosDrawer.inputPlaceholder}
+                  className={`thai-safe w-full resize-none rounded-xl border bg-white px-3.5 py-2.5 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:ring-2 ${
+                    errorText
+                      ? "border-[#EA4335] focus:ring-[#EA4335]/20"
+                      : "border-[#CBD5E1] focus:border-[#1A73E8] focus:ring-[#1A73E8]/20"
+                  }`}
                 />
+                {errorText ? (
+                  <p className="thai-safe text-xs font-medium text-[#C5221F]">
+                    {errorText}
+                  </p>
+                ) : (
+                  <div className="flex items-center justify-between text-[11px] text-[#64748B]">
+                    <span className="thai-safe inline-flex items-center gap-1">
+                      {source === "QUEUE" ? (
+                        <>
+                          <HoneyIcon className="h-3.5 w-3.5" />
+                          <span>
+                            {isTh
+                              ? "ลุ้นรับ +3 Honey จากเจ้าของคลิป"
+                              : "Eligible for +3 Honey from creator"}
+                          </span>
+                        </>
+                      ) : (
+                        <span>{t.kudosDrawer.directoryIneligibleNote}</span>
+                      )}
+                    </span>
+                    <span
+                      className={`tabular-nums font-semibold ${
+                        isLengthValid ? "text-[#188038]" : "text-[#64748B]"
+                      }`}
+                    >
+                      {trimmedLen}/280
+                    </span>
+                  </div>
+                )}
               </div>
 
-              <div className="flex items-center justify-between gap-3 pt-1">
-                <span
-                  className={`tabular-nums text-xs font-medium ${
-                    isLengthValid ? "text-[#188038]" : "text-[#575752]"
-                  }`}
+              {/* Native HTML Buttons — 100% Clickable on Safari / iPadOS / iOS / Chrome */}
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="thai-safe inline-flex min-h-[46px] items-center justify-center rounded-xl border border-[#E2E8F0] bg-white px-4 text-sm font-semibold text-[#475569] transition-colors hover:bg-[#F8FAFC] hover:text-[#0F172A]"
                 >
-                  {trimmedLen}/280
-                </span>
-
-                <div className="flex items-center gap-2">
-                  <M3eButton
-                    type="button"
-                    variant="text"
-                    onClick={onClose}
-                    className="min-h-[48px]"
-                  >
-                    {t.kudosDrawer.cancel}
-                  </M3eButton>
-                  <M3eButton
-                    type="submit"
-                    variant="filled"
-                    disabled={submitting}
-                    className="buzz-btn-unlocked min-h-[48px]"
-                  >
-                    <Send slot="icon" className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
-                    {submitting ? t.kudosDrawer.sending : t.kudosDrawer.submit}
-                  </M3eButton>
-                </div>
+                  {t.kudosDrawer.cancel}
+                </button>
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => void submitKudos()}
+                  className="taste-btn thai-safe inline-flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#1A73E8] px-5 text-sm font-bold text-white shadow-[0_2px_8px_rgba(26,115,232,0.3)] hover:bg-[#1557B0] disabled:opacity-55 sm:flex-initial"
+                >
+                  <Send className="h-4 w-4 stroke-[2]" aria-hidden="true" />
+                  <span>
+                    {submitting
+                      ? t.kudosDrawer.sending
+                      : isTh
+                        ? "ยืนยันคอมเมนต์ & ส่ง Buzz"
+                        : "Verify comment & Send Buzz"}
+                  </span>
+                </button>
               </div>
             </form>
           </div>

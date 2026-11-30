@@ -4,23 +4,15 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "@yusufceng1z/ding-react";
-import { SkeletonBox } from "skullet/react";
 import {
   ArrowRight,
-  Award,
   CheckCircle2,
   Clock,
-  Crown,
-  Eye,
   Layers,
-  Lightbulb,
-  MessageSquareQuote,
   ShieldCheck,
-  Sparkles,
   Trophy,
   Zap,
 } from "lucide-react";
-import { BuzzBoltIcon, HoneyIcon } from "@/components/icons/PlatformIcons";
 import { createClient } from "@/lib/supabase/client";
 import type { WeekCountdown } from "@/lib/buzz";
 import type { LandingStats } from "@/types/buzz";
@@ -90,7 +82,7 @@ async function generateNoncePair(): Promise<{
 
 function OfficialGoogleMark() {
   return (
-    <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" aria-hidden="true">
       <path
         fill="#4285F4"
         d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09Z"
@@ -107,6 +99,123 @@ function OfficialGoogleMark() {
         fill="#EA4335"
         d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53Z"
       />
+    </svg>
+  );
+}
+
+/**
+ * Custom flat-vector bee swarm artwork — replaces generic boxed preview frames
+ * with an airy, unbordered vector composition native to GSA Buzz.
+ */
+function FlatBeeSwarmIllustration() {
+  return (
+    <svg
+      viewBox="0 0 460 360"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      className="h-auto w-full max-w-[460px] select-none"
+      aria-hidden="true"
+    >
+      {/* Subtle geometric honeycomb backdrop (pure flat strokes, no blobs/gradients) */}
+      <g stroke="#E2E8F0" strokeWidth="1.5">
+        <polygon points="245,48 282,69 282,112 245,133 208,112 208,69" fill="#FFFBEB" />
+        <polygon points="319,91 356,112 356,155 319,176 282,155 282,112" fill="#FFFFFF" />
+        <polygon points="171,91 208,112 208,155 171,176 134,155 134,112" fill="#FFFFFF" />
+        <polygon points="245,133 282,155 282,198 245,219 208,198 208,155" fill="#FEF7E0" />
+        <polygon points="319,176 356,198 356,241 319,262 282,241 282,198" fill="#F8FAFC" />
+        <polygon points="171,176 208,198 208,241 171,262 134,241 134,198" fill="#F0F7FF" />
+        <polygon points="245,219 282,241 282,284 245,305 208,284 208,241" fill="#FFFFFF" />
+      </g>
+
+      {/* Dashed flight trails connecting the swarm */}
+      <path
+        d="M66 254 C 110 218, 138 156, 198 152"
+        stroke="#CBD5E1"
+        strokeWidth="2"
+        strokeDasharray="5 6"
+        strokeLinecap="round"
+      />
+      <path
+        d="M96 96 C 148 76, 184 82, 224 102"
+        stroke="#FBBC04"
+        strokeWidth="2"
+        strokeDasharray="5 6"
+        strokeLinecap="round"
+      />
+      <path
+        d="M398 110 C 362 152, 336 172, 294 176"
+        stroke="#93C5FD"
+        strokeWidth="2"
+        strokeDasharray="5 6"
+        strokeLinecap="round"
+      />
+      <path
+        d="M368 286 C 322 276, 286 250, 264 212"
+        stroke="#CBD5E1"
+        strokeWidth="2"
+        strokeDasharray="5 6"
+        strokeLinecap="round"
+      />
+
+      {/* Central Hero Flat-Vector Bee */}
+      <g transform="translate(206, 128)">
+        {/* Wings */}
+        <ellipse cx="32" cy="18" rx="18" ry="11" transform="rotate(-24 32 18)" fill="#E8F0FE" stroke="#1A73E8" strokeWidth="2" />
+        <ellipse cx="52" cy="18" rx="18" ry="11" transform="rotate(24 52 18)" fill="#E8F0FE" stroke="#1A73E8" strokeWidth="2" />
+        {/* Body */}
+        <rect x="14" y="24" width="56" height="36" rx="18" fill="#FBBC04" stroke="#0F172A" strokeWidth="2.4" />
+        {/* Stripes */}
+        <path d="M32 25 V59 M46 25 V59" stroke="#0F172A" strokeWidth="4.5" strokeLinecap="round" />
+        {/* Face */}
+        <circle cx="59" cy="40" r="2.6" fill="#0F172A" />
+        {/* Antennae */}
+        <path d="M62 25 C 66 15, 73 14, 76 17" stroke="#0F172A" strokeWidth="2" strokeLinecap="round" />
+        <circle cx="77" cy="17" r="2.2" fill="#1A73E8" />
+        {/* Stinger */}
+        <path d="M14 42 L6 42" stroke="#0F172A" strokeWidth="2.4" strokeLinecap="round" />
+      </g>
+
+      {/* Top-Left Scout Bee */}
+      <g transform="translate(74, 70) rotate(-14)">
+        <ellipse cx="18" cy="10" rx="10" ry="6" transform="rotate(-22 18 10)" fill="#E8F0FE" stroke="#1A73E8" strokeWidth="1.6" />
+        <ellipse cx="29" cy="10" rx="10" ry="6" transform="rotate(22 29 10)" fill="#E8F0FE" stroke="#1A73E8" strokeWidth="1.6" />
+        <rect x="8" y="13" width="32" height="20" rx="10" fill="#FBBC04" stroke="#0F172A" strokeWidth="2" />
+        <path d="M19 14 V32 M27 14 V32" stroke="#0F172A" strokeWidth="3" strokeLinecap="round" />
+        <circle cx="34" cy="22" r="1.8" fill="#0F172A" />
+      </g>
+
+      {/* Top-Right Worker Bee */}
+      <g transform="translate(364, 86) scale(-1, 1) rotate(-12)">
+        <ellipse cx="18" cy="10" rx="10" ry="6" transform="rotate(-22 18 10)" fill="#E6F4EA" stroke="#188038" strokeWidth="1.6" />
+        <ellipse cx="29" cy="10" rx="10" ry="6" transform="rotate(22 29 10)" fill="#E6F4EA" stroke="#188038" strokeWidth="1.6" />
+        <rect x="8" y="13" width="32" height="20" rx="10" fill="#FBBC04" stroke="#0F172A" strokeWidth="2" />
+        <path d="M19 14 V32 M27 14 V32" stroke="#0F172A" strokeWidth="3" strokeLinecap="round" />
+        <circle cx="34" cy="22" r="1.8" fill="#0F172A" />
+      </g>
+
+      {/* Bottom-Left Helper Bee */}
+      <g transform="translate(46, 232) rotate(-18)">
+        <ellipse cx="16" cy="9" rx="9" ry="5.5" transform="rotate(-20 16 9)" fill="#FEF7E0" stroke="#9A4A00" strokeWidth="1.5" />
+        <ellipse cx="26" cy="9" rx="9" ry="5.5" transform="rotate(20 26 9)" fill="#FEF7E0" stroke="#9A4A00" strokeWidth="1.5" />
+        <rect x="7" y="12" width="28" height="18" rx="9" fill="#FBBC04" stroke="#0F172A" strokeWidth="1.8" />
+        <path d="M17 13 V29 M23 13 V29" stroke="#0F172A" strokeWidth="2.8" strokeLinecap="round" />
+        <circle cx="30" cy="20" r="1.6" fill="#0F172A" />
+      </g>
+
+      {/* Bottom-Right Buzz Bee */}
+      <g transform="translate(382, 260) scale(-1, 1) rotate(12)">
+        <ellipse cx="16" cy="9" rx="9" ry="5.5" transform="rotate(-20 16 9)" fill="#E8F0FE" stroke="#1A73E8" strokeWidth="1.5" />
+        <ellipse cx="26" cy="9" rx="9" ry="5.5" transform="rotate(20 26 9)" fill="#E8F0FE" stroke="#1A73E8" strokeWidth="1.5" />
+        <rect x="7" y="12" width="28" height="18" rx="9" fill="#FBBC04" stroke="#0F172A" strokeWidth="1.8" />
+        <path d="M17 13 V29 M23 13 V29" stroke="#0F172A" strokeWidth="2.8" strokeLinecap="round" />
+        <circle cx="30" cy="20" r="1.6" fill="#0F172A" />
+      </g>
+
+      {/* Minimal Floating Accent Hex Dots (Google Accent Palette) */}
+      <circle cx="144" cy="64" r="5" fill="#1A73E8" />
+      <circle cx="332" cy="62" r="4" fill="#34A853" />
+      <circle cx="122" cy="284" r="4.5" fill="#FBBC04" />
+      <circle cx="318" cy="306" r="4" fill="#EA4335" />
     </svg>
   );
 }
@@ -193,8 +302,6 @@ export function LandingClient({
     });
 
     hostEl.innerHTML = "";
-    // Z-pattern point 2: the GIS button lives in the top-right header slot,
-    // so keep it compact (short label on narrow phones).
     const isNarrow = window.innerWidth < 640;
     gis.renderButton(hostEl, {
       type: "standard",
@@ -222,6 +329,12 @@ export function LandingClient({
     }
 
     let cancelled = false;
+    // Fallback timeout so iPad/Safari users ALWAYS see a working Google button
+    const fallbackTimer = window.setTimeout(() => {
+      if (!cancelled) {
+        setGisState((prev) => (prev === "loading" ? "fallback" : prev));
+      }
+    }, 2200);
 
     async function setup() {
       if (window.google?.accounts?.id) {
@@ -261,6 +374,7 @@ export function LandingClient({
 
     return () => {
       cancelled = true;
+      window.clearTimeout(fallbackTimer);
       try {
         window.google?.accounts?.id?.cancel();
       } catch {
@@ -305,417 +419,236 @@ export function LandingClient({
 
   const countdownText =
     locale === "th" ? weekCountdown.formattedTh : weekCountdown.formatted;
-
   const isTh = locale === "th";
 
   return (
     <div className="min-h-dvh w-full bg-[#FFFFFF] text-[#0F172A]">
-      {/* ── Z-PATTERN · Point 1 (top-left) → Point 2 (top-right) ── */}
-      <header className="sticky top-0 z-40 border-b border-[#E2E8F0] bg-white/95 backdrop-blur-md">
-        <div className="mx-auto flex h-16 w-full max-w-[1200px] items-center justify-between gap-3 px-5 lg:px-10">
-          {/* Point 1: Brand mark */}
+      {/* Quiet Top Bar — Z-Pattern Point 1 (Left) → Point 2 (Right) */}
+      <header className="sticky top-0 z-40 border-b border-[#F1F5F9] bg-white/95 backdrop-blur-md">
+        <div className="mx-auto flex h-16 w-full max-w-[1160px] items-center justify-between gap-3 px-5 lg:px-10">
           <a href="#top" className="flex shrink-0 items-center gap-2.5">
-            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#E2E8F0] bg-white p-0.5">
-              <img
-                src="/brand/gsa-buzz-mark.png"
-                alt=""
-                className="h-full w-full object-contain"
-              />
-            </span>
-            <span className="text-base font-bold tracking-tight text-[#0F172A]">
+            <img
+              src="/brand/gsa-buzz-mark.png"
+              alt="GSA Buzz"
+              className="h-8 w-8 object-contain"
+            />
+            <span className="text-base font-semibold tracking-tight text-[#0F172A]">
               {t.brand.name}
             </span>
           </a>
 
-          {/* Point 2: Secondary links + Continue with Google */}
-          <div className="flex min-w-0 items-center gap-2 sm:gap-4">
+          <div className="flex items-center gap-3 sm:gap-5">
             <nav
               aria-label={isTh ? "เมนูหน้าแรก" : "Landing navigation"}
-              className="hidden items-center gap-6 text-sm font-medium text-[#475569] lg:flex"
+              className="hidden items-center gap-6 text-sm font-medium text-[#64748B] md:flex"
             >
-              <a href="#ecosystem" className="taste-link hover:text-[#0F172A]">
+              <a href="#how" className="transition-colors hover:text-[#0F172A]">
                 {isTh ? "ระบบทำงานยังไง" : "How it works"}
               </a>
-              <Link href="/guide" className="taste-link hover:text-[#0F172A]">
+              <Link href="/guide" className="transition-colors hover:text-[#0F172A]">
                 {isTh ? "คัมภีร์ขึ้นฟีด" : "Playbook"}
               </Link>
             </nav>
+
             <LocaleSwitcher compact />
-            {googleClientId && gisState !== "fallback" ? (
-              <div className="flex min-h-[40px] items-center">
-                {gisState === "loading" ? (
-                  <SkeletonBox className="h-[40px] w-[120px] rounded-full sm:w-[220px]" />
-                ) : null}
-                <div
-                  ref={buttonHostRef}
-                  className={gisState === "ready" ? "flex items-center" : "hidden"}
-                />
-              </div>
-            ) : (
-              <button
-                type="button"
-                disabled={isSigningIn}
-                onClick={handleOAuthFallback}
-                className="taste-btn inline-flex min-h-[40px] items-center gap-2 rounded-full border border-[#CBD5E1] bg-white px-3.5 text-sm font-semibold text-[#0F172A] hover:bg-[#F8FAFC] disabled:opacity-50"
-              >
-                <OfficialGoogleMark />
-                <span className="thai-safe hidden sm:inline">{t.landing.continueGoogle}</span>
-                <span className="thai-safe sm:hidden">{isTh ? "เข้าสู่ระบบ" : "Sign in"}</span>
-              </button>
-            )}
+
+            {/* Guaranteed visible Continue with Google button */}
+            <div className="flex items-center">
+              <div
+                ref={buttonHostRef}
+                className={gisState === "ready" ? "flex items-center" : "hidden"}
+              />
+              {gisState !== "ready" ? (
+                <button
+                  type="button"
+                  disabled={isSigningIn}
+                  onClick={handleOAuthFallback}
+                  className="inline-flex min-h-[40px] items-center gap-2 rounded-full bg-white px-4 text-sm font-medium text-[#0F172A] shadow-[0_1px_4px_rgba(15,23,42,0.1)] ring-1 ring-[#E2E8F0] transition-colors hover:bg-[#F8FAFC] disabled:opacity-50"
+                >
+                  <OfficialGoogleMark />
+                  <span className="thai-safe hidden sm:inline">
+                    {t.landing.continueGoogle}
+                  </span>
+                  <span className="thai-safe sm:hidden">
+                    {isTh ? "เข้าสู่ระบบ" : "Sign in"}
+                  </span>
+                </button>
+              ) : null}
+            </div>
           </div>
         </div>
       </header>
 
+      {/* Clean, Spacious Hero — Pure #FFFFFF Canvas, Zero Boxy Templates */}
       <main id="top">
-        {/* ── Z-PATTERN · Point 3 (center → bottom-left) → Point 4 (bottom-right CTA) ── */}
         <section
           aria-labelledby="hero-heading"
-          className="flex min-h-[calc(100svh-64px)] items-center bg-[#FFFFFF] py-10 lg:py-14"
+          className="flex min-h-[calc(100svh-64px)] items-center py-12 lg:py-16"
         >
-          <div className="mx-auto grid w-full max-w-[1200px] grid-cols-1 gap-8 px-5 lg:grid-cols-12 lg:grid-rows-[1fr_auto] lg:gap-x-12 lg:gap-y-10 lg:px-10">
-            {/* Point 3: Headline + 3 benefit bullets (left, flows down to bottom-left) */}
-            <div className="flex flex-col justify-end gap-7 lg:col-span-7 lg:row-span-2">
-              <span className="taste-enter-1 tabular-nums inline-flex w-fit items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 text-xs font-semibold text-[#0F172A]">
+          <div className="mx-auto grid w-full max-w-[1160px] grid-cols-1 items-center gap-12 px-5 lg:grid-cols-12 lg:gap-10 lg:px-10">
+            {/* Left: Editorial Headline + Concise Value Points */}
+            <div className="flex flex-col gap-7 lg:col-span-6">
+              <div className="inline-flex w-fit items-center gap-2 text-xs font-medium text-[#64748B]">
                 <Clock className="h-3.5 w-3.5 text-[#1A73E8]" aria-hidden="true" />
-                {t.ticketBar.weekPrefix} {weekCountdown.weekNumber} · {countdownText}
-              </span>
+                <span className="tabular-nums">
+                  {t.ticketBar.weekPrefix} {weekCountdown.weekNumber} · {countdownText}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="tabular-nums">
+                  {stats.ambassador_count.toLocaleString()} {t.landing.ambassadors}
+                </span>
+              </div>
 
               <h1
                 id="hero-heading"
-                className="taste-enter-1 thai-safe max-w-[16ch] text-[34px] font-bold leading-[1.15] tracking-[-0.025em] text-[#0F172A] sm:text-[44px] lg:text-[52px]"
+                className="thai-safe text-[32px] font-semibold leading-[1.22] tracking-[-0.02em] text-[#0F172A] sm:text-[42px] lg:text-[46px]"
               >
-                {isTh
-                  ? "รวมพลัง 500 ชาว #TeamGoogle ป้อนอาหารอัลกอริทึม ดันฟีดไปด้วยกัน"
-                  : "500 #TeamGoogle ambassadors feeding the algorithm together"}
+                {isTh ? (
+                  <>
+                    รวมพลัง 500 ชาว #TeamGoogle
+                    <br className="hidden sm:inline" /> ป้อนอาหารอัลกอริทึม ดันฟีดไปด้วยกัน
+                  </>
+                ) : (
+                  "500 #TeamGoogle ambassadors feeding the algorithm together"
+                )}
               </h1>
 
-              <ul className="taste-enter-2 flex flex-col gap-3.5" role="list">
+              <ul className="flex flex-col gap-4" role="list">
                 <li className="flex items-start gap-3">
-                  <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#E8F0FE] text-[#1A73E8]">
-                    <Eye className="h-4 w-4 stroke-[1.75]" aria-hidden="true" />
-                  </span>
-                  <p className="thai-safe text-base text-[#475569]">
+                  <CheckCircle2
+                    className="mt-0.5 h-5 w-5 shrink-0 text-[#1A73E8] stroke-[1.75]"
+                    aria-hidden="true"
+                  />
+                  <p className="thai-safe text-[15px] leading-relaxed text-[#475569]">
                     <strong className="font-semibold text-[#0F172A]">
                       {isTh ? "การันตี 5 คนแรกดูคลิป" : "First 5 viewers guaranteed"}
                     </strong>
-                    {isTh ? " · ดูจริง " : " · real "}
-                    <strong className="font-semibold text-[#0F172A]">
-                      {isTh ? "25 วินาที" : "25-second"}
-                    </strong>
-                    {isTh ? " ทุกครั้ง" : " watches"}
+                    {isTh
+                      ? " · ดูจริงในแอป 25 วินาที พร้อมไลก์และคอมเมนต์"
+                      : " · 25 seconds in the real app with genuine comments"}
                   </p>
                 </li>
                 <li className="flex items-start gap-3">
-                  <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#FEF7E0] text-[#9A4A00]">
-                    <Layers className="h-4 w-4 stroke-[1.75]" aria-hidden="true" />
-                  </span>
-                  <p className="thai-safe text-base text-[#475569]">
+                  <Layers
+                    className="mt-0.5 h-5 w-5 shrink-0 text-[#B45309] stroke-[1.75]"
+                    aria-hidden="true"
+                  />
+                  <p className="thai-safe text-[15px] leading-relaxed text-[#475569]">
                     <strong className="font-semibold text-[#0F172A]">
                       {isTh ? "ระบบคิวน้ำตก W1–W7" : "Waterfall queue W1–W7"}
                     </strong>
-                    {isTh ? " · คลิปย้อนหลังได้ " : " · retro clips earn "}
-                    <strong className="font-semibold text-[#0F172A]">1.5x Retro Bonus</strong>
+                    {isTh
+                      ? " · คลิปใหม่ขึ้นก่อน คลิปย้อนหลังรับ 1.5x Retro Bonus"
+                      : " · fresh clips first, retro clips earn 1.5x Retro Bonus"}
                   </p>
                 </li>
                 <li className="flex items-start gap-3">
-                  <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#E6F4EA] text-[#137333]">
-                    <Trophy className="h-4 w-4 stroke-[1.75]" aria-hidden="true" />
-                  </span>
-                  <p className="thai-safe text-base text-[#475569]">
+                  <Trophy
+                    className="mt-0.5 h-5 w-5 shrink-0 text-[#188038] stroke-[1.75]"
+                    aria-hidden="true"
+                  />
+                  <p className="thai-safe text-[15px] leading-relaxed text-[#475569]">
                     <strong className="font-semibold text-[#0F172A]">
-                      {isTh ? "ชิงแชมป์มหาลัย Buzz More" : "University Buzz More war"}
+                      {isTh ? "ชิงโพเดียมมหาลัย Buzz More" : "University Buzz More podium"}
                     </strong>
-                    {isTh ? " · คอมเมนต์ดีรับ " : " · great feedback earns "}
-                    <strong className="font-semibold text-[#0F172A]">+3 Honey</strong>
+                    {isTh
+                      ? " · ทุกแต้มไหลรวมเข้ามหาลัย พร้อมรับ +3 Honey"
+                      : " · every point feeds your campus total plus +3 Honey"}
                   </p>
                 </li>
               </ul>
 
-              <p className="taste-enter-2 tabular-nums text-sm text-[#64748B]">
-                {stats.ambassador_count.toLocaleString()} {t.landing.ambassadors} ·{" "}
-                {stats.total_buzzes.toLocaleString()} Buzz
-              </p>
-            </div>
-
-            {/* Supporting product preview (right, between Point 2 and Point 4 — never holds actions) */}
-            <div
-              className="taste-enter-frame order-last lg:order-none lg:col-span-5 lg:col-start-8 lg:row-start-1"
-              aria-hidden="true"
-            >
-              <div className="taste-lit-panel relative overflow-hidden rounded-3xl border border-[#E2E8F0] p-5">
-                <div className="rounded-2xl border border-[#E2E8F0] bg-white p-4 shadow-[0_8px_24px_-12px_rgba(15,23,42,0.12)]">
-                  <div className="mb-3 inline-flex items-center gap-1.5 rounded-lg bg-[#E8F0FE] px-2.5 py-1 text-xs font-bold text-[#174EA6]">
-                    <BuzzBoltIcon className="h-3.5 w-3.5" />
-                    {isTh ? "รับ +10 Buzz More (ภารกิจ W7)" : "Earn +10 Buzz More (W7 mission)"}
-                  </div>
-                  <div className="flex items-center gap-2.5">
-                    <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#E8F0FE] text-xs font-bold text-[#174EA6]">
-                      PK
-                    </span>
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-[#0F172A]">
-                        Pimchanok · KMUTT
-                      </p>
-                      <p className="text-xs text-[#64748B]">TikTok · Wave 1 (2/5)</p>
-                    </div>
-                  </div>
-                  <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-[#F1F5F9]">
-                    <div className="h-full w-2/5 rounded-full bg-[#FBBC04]" />
-                  </div>
-                  <div className="mt-3 flex items-start gap-2 rounded-xl bg-[#F8FAFC] px-3 py-2 text-xs text-[#0F172A]">
-                    <MessageSquareQuote
-                      className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1A73E8]"
-                      aria-hidden="true"
-                    />
-                    <span className="thai-safe">
-                      {isTh
-                        ? "ช่วยเช็ก 3 วิแรก น่าหยุดดูไหม"
-                        : "Is the first 3-second hook strong?"}
-                    </span>
-                  </div>
-                  <div className="mt-3 grid grid-cols-2 gap-2 text-xs font-semibold">
-                    <span className="inline-flex h-9 items-center justify-center rounded-xl bg-[#F1F5F9] text-[#0F172A]">
-                      {isTh ? "1. ดูคลิปจริง ↗" : "1. Watch clip ↗"}
-                    </span>
-                    <span className="inline-flex h-9 items-center justify-center gap-1 rounded-xl bg-[#137333] text-white">
-                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      {isTh ? "2. ส่ง Buzz" : "2. Send Buzz"}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="mt-3 flex items-center justify-between gap-2 rounded-2xl border border-[#FBBC04]/60 bg-white px-4 py-3 text-xs">
-                  <span className="inline-flex items-center gap-1.5 font-bold text-[#9A4A00]">
-                    <BuzzBoltIcon className="h-3.5 w-3.5" />
-                    {isTh ? "รับ +15 (คลิปย้อนหลัง W6)" : "Earn +15 (retro W6)"}
+              {/* Single Primary CTA */}
+              <div className="flex flex-col items-start gap-3 pt-1">
+                <button
+                  type="button"
+                  disabled={isSigningIn}
+                  onClick={handleOAuthFallback}
+                  className="taste-btn inline-flex min-h-[54px] w-full items-center justify-center gap-2.5 rounded-full bg-[#0F172A] px-8 text-base font-semibold text-white shadow-[0_12px_28px_-12px_rgba(15,23,42,0.45)] hover:bg-[#1E293B] disabled:opacity-60 sm:w-auto"
+                >
+                  <span className="thai-safe">
+                    {isTh ? "เริ่มป้อน Buzz เลย" : "Start feeding Buzz"}
                   </span>
-                  <span className="inline-flex items-center gap-1 font-semibold text-[#0F172A]">
-                    <HoneyIcon className="h-3.5 w-3.5" />
-                    Nattapong · SUT
+                  <ArrowRight className="taste-arrow h-4 w-4 stroke-[2.2]" aria-hidden="true" />
+                </button>
+                <p className="thai-safe flex items-center gap-1.5 text-xs text-[#64748B]">
+                  <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#188038]" aria-hidden="true" />
+                  <span>
+                    {isTh
+                      ? "เข้าใช้งานด้วยบัญชี Google · ตรวจรหัส GSATHB อัตโนมัติ"
+                      : "Sign in with Google · GSATHB ID verified automatically"}
                   </span>
-                </div>
+                </p>
               </div>
             </div>
 
-            {/* Point 4: The ONLY primary CTA, anchored at the end of the Z-path */}
-            <div
-              id="auth-card"
-              className="taste-enter-2 flex flex-col items-stretch gap-2.5 lg:col-span-5 lg:col-start-8 lg:row-start-2 lg:items-end lg:self-end"
-            >
-              <button
-                type="button"
-                disabled={isSigningIn}
-                onClick={handleOAuthFallback}
-                className="taste-btn inline-flex min-h-[56px] items-center justify-center gap-2.5 rounded-2xl bg-[#1A73E8] px-7 text-base font-bold text-white shadow-[0_10px_24px_-12px_rgba(26,115,232,0.7)] hover:bg-[#1557B0] disabled:opacity-60 lg:min-w-[300px]"
-              >
-                <span className="thai-safe">
-                  {isTh ? "เริ่มป้อน Buzz เลย" : "Start feeding Buzz"}
-                </span>
-                <ArrowRight className="taste-arrow h-5 w-5 stroke-[2.25]" aria-hidden="true" />
-              </button>
-              <p className="thai-safe flex items-center justify-center gap-1.5 text-xs text-[#64748B] lg:justify-end">
-                <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#137333]" aria-hidden="true" />
-                {isTh
-                  ? "ใช้บัญชี Google · ตรวจรหัส GSATHB อัตโนมัติ"
-                  : "Google account · GSATHB ID auto-verified"}
-              </p>
+            {/* Right: Custom Flat-Vector Bee Swarm Illustration (Unboxed, Airy) */}
+            <div className="flex items-center justify-center lg:col-span-6">
+              <FlatBeeSwarmIllustration />
             </div>
           </div>
         </section>
 
-        {/* SCREEN 2: ECOSYSTEM MECHANICS — 3 Equal-Height Cards with Live Fragments */}
-        <section
-          id="ecosystem"
-          aria-labelledby="ecosystem-heading"
-          className="border-t border-[#E2E8F0] bg-[#F8FAFC] py-20 lg:py-24"
-        >
-          <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-10 px-5 lg:px-10">
-            <div className="max-w-2xl space-y-2.5">
-              <h2
-                id="ecosystem-heading"
-                className="thai-safe text-2xl font-bold tracking-[-0.02em] text-[#0F172A] sm:text-3xl"
-              >
-                {isTh
-                  ? "คิวน้ำตก แต้มเกียรติยศจากผู้รับ และกติกาป้องกันการฮั้ว 4 ชั้น"
-                  : "Waterfall queue, creator-verified Honey, and four anti-collusion guardrails"}
+        {/* Simple 3-Step Strip — Clean Flat Layout, No Boxy Clutter */}
+        <section id="how" className="border-t border-[#F1F5F9] bg-[#FAFAFA] py-16">
+          <div className="mx-auto grid w-full max-w-[1160px] grid-cols-1 gap-8 px-5 md:grid-cols-3 lg:px-10">
+            <div className="flex flex-col gap-2">
+              <span className="tabular-nums text-xs font-semibold text-[#1A73E8]">01</span>
+              <h2 className="thai-safe text-base font-semibold text-[#0F172A]">
+                {isTh ? "เปิดแอปดูคลิปเพื่อน 25 วินาที" : "Watch in the real app for 25s"}
               </h2>
-              <p className="thai-safe text-base text-[#475569]">
+              <p className="thai-safe text-sm leading-relaxed text-[#64748B]">
                 {isTh
-                  ? "แยกพลังงานปลดล็อกสิทธิ์ (Buzz) ออกจากคะแนนจัดอันดับบอส (Honey) เพื่อป้องกันแต้มเฟ้อและให้ทุกสถาบันช่วยกันจริง"
-                  : "Separating utility energy (Buzz) from prestige merit (Honey) stops point farming while keeping cross-campus support fair."}
+                  ? "กดไลก์และคอมเมนต์ใน TikTok, IG Reels หรือ Shorts จริง เพื่อส่งสัญญาณให้อัลกอริทึมเปิดการมองเห็น"
+                  : "Like and comment directly on TikTok, Reels, or Shorts to signal real engagement to the algorithm."}
               </p>
             </div>
-
-            <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-              {/* Card 1: Waterfall Queue + 1.5x Retro */}
-              <article className="taste-card taste-card-interactive flex flex-col justify-between overflow-hidden p-6 pb-0">
-                <div className="space-y-2 pb-6">
-                  <h3 className="thai-safe text-lg font-semibold text-[#0F172A]">
-                    {isTh
-                      ? "คิวน้ำตก Week 7 และโบนัส Retro 1.5x"
-                      : "Week 7 Waterfall and 1.5x Retro Bonus"}
-                  </h3>
-                  <p className="thai-safe text-[15px] leading-relaxed text-[#475569]">
-                    {isTh
-                      ? "ดันคลิป Week 7 ให้ครบ 5 คนแรกก่อน จากนั้นไหลย้อนหลังไปอุ้มคลิป Week 6 ถึง Week 1 พร้อมรับคะแนนมหาลัย +15 Buzz More"
-                      : "Fresh Week 7 clips get Wave 1 priority first, then the queue cascades across Weeks 6–1 with +15 Buzz More per retro support."}
-                  </p>
-                </div>
-
-                <div className="taste-lit-panel -mx-6 mt-auto px-5 pt-5">
-                  <div className="space-y-2 rounded-t-xl border border-b-0 border-[#E2E8F0] bg-white p-3.5 text-xs">
-                    <div className="flex items-center justify-between rounded-lg bg-[#E8F0FE] px-2.5 py-2 font-semibold text-[#174EA6]">
-                      <span>Week 7 · Wave 1 (0–4)</span>
-                      <span className="tabular-nums">+10 pts</span>
-                    </div>
-                    <div className="flex items-center justify-between rounded-lg bg-[#FEF7E0] px-2.5 py-2 font-semibold text-[#9A4A00]">
-                      <span>Week 6 · Retro 1.5x</span>
-                      <span className="tabular-nums">+15 pts</span>
-                    </div>
-                    <div className="flex items-center justify-between rounded-lg bg-[#F8FAFC] px-2.5 py-2 font-medium text-[#475569]">
-                      <span>Weeks 5–1 · Backlog Vault</span>
-                      <span className="tabular-nums">+15 pts</span>
-                    </div>
-                  </div>
-                </div>
-              </article>
-
-              {/* Card 2: Creator-Verified Honey + Guardrails */}
-              <article className="taste-card taste-card-interactive flex flex-col justify-between overflow-hidden p-6 pb-0">
-                <div className="space-y-2 pb-6">
-                  <h3 className="thai-safe text-lg font-semibold text-[#0F172A]">
-                    {isTh
-                      ? "แต้ม Honey เสกเองไม่ได้ 100%"
-                      : "Creator-verified Honey with four guardrails"}
-                  </h3>
-                  <p className="thai-safe text-[15px] leading-relaxed text-[#475569]">
-                    {isTh
-                      ? "เจ้าของคลิปมีงบแจกสูงสุด 5 Honey ต่อคลิป ล็อกห้ามแจกซ้ำหน้าเดิมในสัปดาห์ และจำกัดแต้มจากม.เดียวกันไม่เกิน 30%"
-                      : "Each clip holds a fixed 5-Honey budget, 1-on-1 weekly lock, Queue-only eligibility, and a 30% same-university cap."}
-                  </p>
-                </div>
-
-                <div className="taste-lit-panel -mx-6 mt-auto px-5 pt-5">
-                  <div className="space-y-2 rounded-t-xl border border-b-0 border-[#E2E8F0] bg-white p-3.5 text-xs">
-                    <div className="flex items-center justify-between rounded-lg bg-[#FBBC04] px-2.5 py-2 font-bold text-[#451A03]">
-                      <span className="inline-flex items-center gap-1.5">
-                        <Award className="h-3.5 w-3.5" aria-hidden="true" />
-                        Best Feedback (1/clip)
-                      </span>
-                      <span className="tabular-nums">+3 Honey · +20 pts</span>
-                    </div>
-                    <div className="flex items-center justify-between rounded-lg bg-[#E6F4EA] px-2.5 py-2 font-semibold text-[#137333]">
-                      <span className="inline-flex items-center gap-1.5">
-                        <Lightbulb className="h-3.5 w-3.5" aria-hidden="true" />
-                        Helpful Tip (2/clip)
-                      </span>
-                      <span className="tabular-nums">+1 Honey · +10 pts</span>
-                    </div>
-                    <div className="flex items-center justify-between px-1 pt-1 text-[11px] font-medium text-[#64748B]">
-                      <span>1-on-1 Weekly Lock</span>
-                      <span>30% Intra-Uni Cap</span>
-                    </div>
-                  </div>
-                </div>
-              </article>
-
-              {/* Card 3: 3-Tier Leaderboards + Spotlight */}
-              <article
-                id="leaderboards"
-                className="taste-card taste-card-interactive flex flex-col justify-between overflow-hidden p-6 pb-0"
-              >
-                <div className="space-y-2 pb-6">
-                  <h3 className="thai-safe text-lg font-semibold text-[#0F172A]">
-                    {isTh
-                      ? "Spotlight 15 นาที และอันดับ 3 ระดับ"
-                      : "15-minute Spotlight and 3-tier leaderboards"}
-                  </h3>
-                  <p className="thai-safe text-[15px] leading-relaxed text-[#475569]">
-                    {isTh
-                      ? "เผา 5 Honey ปักหมุดคลิปบนสุด 15 นาทีโดยอันดับไม่ตก พร้อมตาราง Live Boss, ทำเนียบแชมป์ W1–W6 และคะแนนรวมซีซัน"
-                      : "Burn 5 spendable Honey for a 15-minute Spotlight without lowering your Boss rank across Weekly Live, W1–W6 Hall of Fame, and Season War."}
-                  </p>
-                </div>
-
-                <div className="taste-lit-panel -mx-6 mt-auto px-5 pt-5">
-                  <div className="space-y-2 rounded-t-xl border border-b-0 border-[#E2E8F0] bg-white p-3.5 text-xs">
-                    <div className="flex items-center justify-between rounded-lg bg-[#FEF7E0] px-2.5 py-2 font-semibold text-[#451A03]">
-                      <span className="inline-flex items-center gap-1.5">
-                        <Sparkles className="h-3.5 w-3.5 text-[#9A4A00]" aria-hidden="true" />
-                        15m Spotlight Pin
-                      </span>
-                      <span className="tabular-nums">5 Honey Burn</span>
-                    </div>
-                    <div className="flex items-center justify-between rounded-lg bg-[#F8FAFC] px-2.5 py-2 font-semibold text-[#0F172A]">
-                      <span className="inline-flex items-center gap-1.5">
-                        <Crown className="h-3.5 w-3.5 text-[#FBBC04]" aria-hidden="true" />
-                        Weekly Boss + Hall of Fame
-                      </span>
-                      <span className="tabular-nums text-[#1A73E8]">W1–W7</span>
-                    </div>
-                    <div className="flex items-center justify-between px-1 pt-1 text-[11px] font-medium text-[#64748B]">
-                      <span>Season University War</span>
-                      <span>UTC+7 Reset</span>
-                    </div>
-                  </div>
-                </div>
-              </article>
+            <div className="flex flex-col gap-2">
+              <span className="tabular-nums text-xs font-semibold text-[#B45309]">02</span>
+              <h2 className="thai-safe text-base font-semibold text-[#0F172A]">
+                {isTh ? "กลับมาส่ง Buzz ปลดล็อกตั๋ว" : "Return to verify & unlock tickets"}
+              </h2>
+              <p className="thai-safe text-sm leading-relaxed text-[#64748B]">
+                {isTh
+                  ? "ส่งคอมเมนต์รับ +10 ถึง +15 Buzz More ทันที พร้อมปลดล็อกตั๋วส่งคลิปสัปดาห์ปัจจุบันและย้อนหลัง W1–W6"
+                  : "Verify your comment for +10 to +15 Buzz More and unlock current and W1–W6 backlog tickets."}
+              </p>
+            </div>
+            <div className="flex flex-col gap-2">
+              <span className="tabular-nums text-xs font-semibold text-[#188038]">03</span>
+              <h2 className="thai-safe text-base font-semibold text-[#0F172A]">
+                {isTh ? "แจก Honey และพามหาลัยขึ้นโพเดียม" : "Award Honey & climb the podium"}
+              </h2>
+              <p className="thai-safe text-sm leading-relaxed text-[#64748B]">
+                {isTh
+                  ? "เจ้าของคลิปมอบ +3 Honey ให้คอมเมนต์ที่ช่วยได้จริง ทุกคะแนนรวมขึ้นโพเดียมมหาวิทยาลัยอันดับ 1"
+                  : "Creators award +3 Honey to genuinely helpful feedback while every point boosts your campus podium."}
+              </p>
             </div>
           </div>
         </section>
       </main>
 
-      {/* SCREEN 3: CLOSING CTA & FOOTER — Dark Surface Band */}
-      <footer className="bg-[#0F172A] text-white">
-        <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-12 px-5 py-16 lg:px-10 lg:py-20">
-          <div className="flex flex-col items-start justify-between gap-6 border-b border-white/10 pb-12 md:flex-row md:items-end">
-            <div className="max-w-xl space-y-3">
-              <div className="flex items-center gap-2.5">
-                <span className="inline-flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl bg-white p-0.5">
-                  <img
-                    src="/brand/gsa-buzz-mark.png"
-                    alt="GSA Buzz"
-                    className="h-full w-full object-contain"
-                  />
-                </span>
-                <span className="text-sm font-semibold text-[#FBBC04]">
-                  #TeamGoogle Thailand · Batch 2
-                </span>
-              </div>
-              <h2 className="thai-safe text-2xl font-bold tracking-[-0.02em] text-white sm:text-3xl">
-                {isTh
-                  ? "ยืนยันรหัส GSATHB และปลดล็อกตั๋วภารกิจใบที่ 1 ทันที"
-                  : "Verify your GSATHB ID and unlock Ticket #1 right away"}
-              </h2>
-            </div>
-
-            <button
-              type="button"
-              disabled={isSigningIn}
-              onClick={handleOAuthFallback}
-              className="taste-btn inline-flex min-h-[52px] shrink-0 items-center gap-2.5 rounded-xl bg-[#FBBC04] px-6 text-sm font-bold text-[#451A03] hover:bg-[#F5B400] disabled:opacity-60"
-            >
-              <Zap className="h-4 w-4 fill-[#451A03] stroke-[1.75]" aria-hidden="true" />
-              <span className="thai-safe">{isTh ? "เริ่มป้อน Buzz เลย" : "Start feeding Buzz"}</span>
-              <ArrowRight className="taste-arrow h-4 w-4 stroke-[2]" aria-hidden="true" />
-            </button>
+      {/* Minimal Footer */}
+      <footer className="border-t border-[#F1F5F9] bg-white">
+        <div className="mx-auto flex w-full max-w-[1160px] flex-col items-start justify-between gap-4 px-5 py-8 text-xs text-[#64748B] sm:flex-row sm:items-center lg:px-10">
+          <div className="flex items-center gap-2">
+            <Zap className="h-3.5 w-3.5 text-[#FBBC04]" aria-hidden="true" />
+            <span className="thai-safe">
+              GSA Buzz · Batch 2 Thailand · {stats.total_clips.toLocaleString()}{" "}
+              {t.landing.activeClips} · {stats.total_buzzes.toLocaleString()} Buzz
+            </span>
           </div>
-
-          <div className="flex flex-col items-start justify-between gap-4 text-xs text-[#94A3B8] sm:flex-row sm:items-center">
-            <p className="thai-safe">
-              GSA Buzz · [Batch 2] Google Student Ambassador Thailand ·{" "}
-              {stats.total_clips.toLocaleString()} {t.landing.activeClips} ·{" "}
-              {stats.total_buzzes.toLocaleString()} Buzz
-            </p>
-            <div className="flex items-center gap-5">
-              <Link href="/terms" className="taste-link text-[#CBD5E1] hover:text-white">
-                {t.landing.terms}
-              </Link>
-              <Link href="/privacy" className="taste-link text-[#CBD5E1] hover:text-white">
-                {t.landing.privacy}
-              </Link>
-            </div>
+          <div className="flex items-center gap-5">
+            <Link href="/guide" className="hover:text-[#0F172A]">
+              {isTh ? "คัมภีร์ขึ้นฟีด" : "Playbook"}
+            </Link>
+            <Link href="/terms" className="hover:text-[#0F172A]">
+              {t.landing.terms}
+            </Link>
+            <Link href="/privacy" className="hover:text-[#0F172A]">
+              {t.landing.privacy}
+            </Link>
           </div>
         </div>
       </footer>

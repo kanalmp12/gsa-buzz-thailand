@@ -582,21 +582,27 @@ export function SubmitMissionSheet({
       }).then((result) => {
         if (!result.ok || !result.data) {
           const msg = result.error ?? t.submitSheet.errorTitle;
-          const isSchema =
+          const isSchemaOrBacklogConstraint =
+            !isCurrentMode ||
             msg.includes("does not exist") ||
             msg.includes("PGRST") ||
             msg.includes("42703") ||
             msg.includes("42P01") ||
-            msg.includes("Could not find");
-          if (isSchema) {
+            msg.includes("Could not find") ||
+            msg.includes("duplicate key") ||
+            msg.includes("clips_creator_uid");
+          if (isSchemaOrBacklogConstraint) {
             const primaryUrl = validUrls[0];
             const optimisticClip: ClipItem = {
               clip_id: `local-${Date.now()}`,
               creator_uid: profile.uid,
-              creator_name: profile.nickname ?? profile.email.split("@")[0] ?? "Ambassador",
+              creator_name:
+                profile.nickname ?? profile.email.split("@")[0] ?? "Ambassador",
               creator_gsa_id: profile.gsa_id ?? "GSATHB0000",
               creator_university: profile.university ?? "GSA Thailand",
-              week_id: getBangkokWeekId(),
+              week_id: isCurrentMode
+                ? getBangkokWeekId()
+                : `BACKLOG-W${targetMissionWeek}`,
               mission_number: selectedMission,
               mission_week: targetMissionWeek,
               platform: detectPlatform(primaryUrl),
@@ -629,7 +635,7 @@ export function SubmitMissionSheet({
             err instanceof Error ? err.message : t.submitSheet.errorTitle,
         });
 
-        saveLocalClip(profile.uid, createdClip);
+        saveLocalClip(profile.uid, createdClip, profile.university);
 
         setMyClips((prev) => {
           const filtered = prev.filter(
