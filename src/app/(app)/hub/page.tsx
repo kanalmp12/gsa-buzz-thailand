@@ -56,26 +56,30 @@ export default async function HubPage() {
 
   const weekId = getBangkokWeekId();
 
-  const [waterfallRes, spotlightRes, waveFeedRes, kudosRes] = await Promise.all([
-    supabase.rpc("get_waterfall_queue", {
-      p_exclude_ids: [],
-      p_limit: 3,
-    }),
-    supabase.rpc("get_active_spotlight"),
-    supabase.rpc("get_wave_feed", {
-      p_wave: null,
-      p_limit: 12,
-    }),
-    supabase
-      .from("supports")
-      .select(
-        "support_id, clip_id, supporter_uid, supporter_name, supporter_gsa_id, creator_uid, week_id, kudos_message, created_at, clips:clip_id(mission_number, platform, video_url)",
-      )
-      .eq("creator_uid", user.id)
-      .eq("week_id", weekId)
-      .order("created_at", { ascending: false })
-      .limit(4),
-  ]);
+  const [waterfallRes, spotlightRes, waveFeedRes, kudosRes, totalBuzzRes] =
+    await Promise.all([
+      supabase.rpc("get_waterfall_queue", {
+        p_exclude_ids: [],
+        p_limit: 3,
+      }),
+      supabase.rpc("get_active_spotlight"),
+      supabase.rpc("get_wave_feed", {
+        p_wave: null,
+        p_limit: 16,
+      }),
+      supabase
+        .from("supports")
+        .select(
+          "support_id, clip_id, supporter_uid, supporter_name, supporter_gsa_id, creator_uid, week_id, kudos_message, created_at, clips:clip_id(mission_number, platform, video_url)",
+        )
+        .eq("creator_uid", user.id)
+        .eq("week_id", weekId)
+        .order("created_at", { ascending: false })
+        .limit(4),
+      supabase
+        .from("supports")
+        .select("support_id", { count: "exact", head: true }),
+    ]);
 
   let initialQueue = (waterfallRes.data ?? []) as ClipItem[];
   if (waterfallRes.error) {
@@ -101,6 +105,7 @@ export default async function HubPage() {
   const spotlightList = (spotlightRes.data ?? []) as SpotlightClipItem[];
   const initialSpotlight = spotlightList[0] ?? null;
   const initialWaveFeed = (waveFeedRes.data ?? []) as WaveClipItem[];
+  const initialTotalBuzzes = totalBuzzRes.count ?? 0;
 
   const rawKudos = (
     kudosExtendedRes.error ? (kudosRes.data ?? []) : (kudosExtendedRes.data ?? [])
@@ -136,6 +141,7 @@ export default async function HubPage() {
       initialSpotlight={initialSpotlight}
       initialWaveFeed={initialWaveFeed}
       initialRecentKudos={initialRecentKudos}
+      initialTotalBuzzes={initialTotalBuzzes}
       weekId={weekId}
     />
   );

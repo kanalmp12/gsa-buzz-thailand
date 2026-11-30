@@ -10,11 +10,14 @@ import { M3eHeading } from "@m3e/react/heading";
 import { M3eLinearProgressIndicator } from "@m3e/react/progress-indicator";
 import { M3eDivider } from "@m3e/react/divider";
 import {
+  Crown,
   ExternalLink,
   GraduationCap,
+  Lightbulb,
   Lock,
   LogOut,
   Plus,
+  Sparkles,
   Zap,
 } from "lucide-react";
 import { signOutAction, updateProfileAction } from "@/app/actions";
@@ -30,10 +33,16 @@ import { sanitizeSocialLinks } from "@/lib/social";
 import { formatUniversityDisplay } from "@/lib/universities";
 import type { SocialLinkItem } from "@/types/buzz";
 import { useLocale } from "@/components/i18n/LocaleContext";
-import { PlatformIcon, SocialLinkIconRow } from "@/components/icons/PlatformIcons";
+import {
+  BuzzBoltIcon,
+  HoneyIcon,
+  PlatformIcon,
+  SocialLinkIconRow,
+} from "@/components/icons/PlatformIcons";
 import { UniversityCombobox } from "@/components/shared/UniversityCombobox";
 import { SocialLinksEditor } from "@/components/shared/SocialLinksEditor";
 import { useAppShell } from "@/components/shell/AppShellContext";
+import { AchievementsShowcase } from "./AchievementsShowcase";
 
 export interface ProfileClientProps {
   weekCountdown: WeekCountdown;
@@ -249,43 +258,49 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
 
           {/* Dual-Currency Wallet & Stats Grid */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-            <div className="flex flex-col gap-1 rounded-xl border border-[rgba(26,26,24,0.08)] bg-[#F7F7F5] p-3">
-              <span className="tabular-nums text-lg font-semibold text-[#1A1A18]">
-                ⚡ {wallet.daily_buzz_count}/{wallet.daily_buzz_limit}
+            <div className="flex flex-col gap-1 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+              <span className="tabular-nums inline-flex items-center gap-1.5 text-lg font-semibold text-[#0F172A]">
+                <BuzzBoltIcon className="h-4 w-4" />
+                <span>
+                  {wallet.daily_buzz_count}/{wallet.daily_buzz_limit}
+                </span>
               </span>
-              <span className="thai-safe text-xs text-[#575752]">
+              <span className="thai-safe text-xs text-[#475569]">
                 {t.profile.dailyBuzzLabel}
               </span>
             </div>
-            <div className="flex flex-col gap-1 rounded-xl border border-[rgba(26,26,24,0.08)] bg-[#F7F7F5] p-3">
-              <span className="tabular-nums text-lg font-semibold text-[#1A73E8]">
-                ⚡ {weeklySupportCount.toLocaleString()}
+            <div className="flex flex-col gap-1 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+              <span className="tabular-nums inline-flex items-center gap-1.5 text-lg font-semibold text-[#1A73E8]">
+                <BuzzBoltIcon className="h-4 w-4" />
+                <span>{weeklySupportCount.toLocaleString()}</span>
               </span>
-              <span className="thai-safe text-xs text-[#575752]">
+              <span className="thai-safe text-xs text-[#475569]">
                 {t.profile.thisWeekLabel}
               </span>
             </div>
             <div className="flex flex-col gap-1 rounded-xl border border-[#FBBC04]/45 bg-[#FEF7E0] p-3">
-              <span className="tabular-nums text-lg font-semibold text-[#291F00]">
-                🍯 {wallet.weekly_honey_earned.toLocaleString()}
+              <span className="tabular-nums inline-flex items-center gap-1.5 text-lg font-semibold text-[#291F00]">
+                <HoneyIcon className="h-4 w-4" />
+                <span>{wallet.weekly_honey_earned.toLocaleString()}</span>
               </span>
               <span className="thai-safe text-xs text-[#8A5300]">
                 {t.profile.weeklyHoneyLabel}
               </span>
             </div>
             <div className="flex flex-col gap-1 rounded-xl border border-[#FBBC04]/30 bg-[#FEF7E0]/60 p-3">
-              <span className="tabular-nums text-lg font-semibold text-[#291F00]">
-                🔦 {wallet.honey_spendable.toLocaleString()}
+              <span className="tabular-nums inline-flex items-center gap-1.5 text-lg font-semibold text-[#291F00]">
+                <Sparkles className="h-4 w-4 text-[#B45309] stroke-[2]" aria-hidden="true" />
+                <span>{wallet.honey_spendable.toLocaleString()}</span>
               </span>
               <span className="thai-safe text-xs text-[#8A5300]">
                 {t.profile.spendableHoneyLabel}
               </span>
             </div>
-            <div className="col-span-2 flex flex-col gap-1 rounded-xl border border-[rgba(26,26,24,0.08)] bg-[#F1F1EE] p-3 sm:col-span-1">
-              <span className="tabular-nums text-lg font-semibold text-[#1A1A18]">
+            <div className="col-span-2 flex flex-col gap-1 rounded-xl border border-[#E2E8F0] bg-[#F1F5F9] p-3 sm:col-span-1">
+              <span className="tabular-nums text-lg font-semibold text-[#0F172A]">
                 {ticketSummary.submittedCount}/3
               </span>
-              <span className="thai-safe text-xs text-[#575752]">
+              <span className="thai-safe text-xs text-[#475569]">
                 {t.profile.missionsLabel} ({profile.total_supports_all_time.toLocaleString()}{" "}
                 {t.profile.allTimeLabel})
               </span>
@@ -293,6 +308,9 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
           </div>
         </div>
       </M3eCard>
+
+      {/* Ambassador Achievements Showcase (16 Badges across 11 Weeks) */}
+      <AchievementsShowcase />
 
       {/* Weekly Missions Summary */}
       <M3eCard
@@ -362,9 +380,17 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
                         >
                           {waveMeta.shortLabel}
                         </span>
-                        <span className="tabular-nums rounded-md bg-[#FEF7E0] px-2 py-1 text-xs font-medium text-[#8A5300]">
-                          🍯 👑 {clip.best_feedback_remaining ?? 1}/1 · 💡{" "}
-                          {clip.helpful_tip_remaining ?? 2}/2
+                        <span className="tabular-nums inline-flex items-center gap-1.5 rounded-md bg-[#FEF7E0] px-2 py-1 text-xs font-medium text-[#8A5300]">
+                          <HoneyIcon className="h-3 w-3" />
+                          <span className="inline-flex items-center gap-0.5">
+                            <Crown className="h-3 w-3 stroke-[2]" aria-hidden="true" />
+                            {clip.best_feedback_remaining ?? 1}/1
+                          </span>
+                          <span>·</span>
+                          <span className="inline-flex items-center gap-0.5">
+                            <Lightbulb className="h-3 w-3 stroke-[2]" aria-hidden="true" />
+                            {clip.helpful_tip_remaining ?? 2}/2
+                          </span>
                         </span>
                       </div>
 

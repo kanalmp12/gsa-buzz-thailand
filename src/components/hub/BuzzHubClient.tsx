@@ -55,6 +55,7 @@ import type {
   WaveClipItem,
   WaveNumber,
 } from "@/types/buzz";
+import { BuzzerHiveBar } from "./BuzzerHiveBar";
 import { ClipQueueCard } from "./ClipQueueCard";
 import { KudosDrawer, type ConfirmBuzzSuccessPayload } from "./KudosDrawer";
 import { TicketStatusBar } from "./TicketStatusBar";
@@ -64,6 +65,7 @@ export interface BuzzHubClientProps {
   initialSpotlight: SpotlightClipItem | null;
   initialWaveFeed: WaveClipItem[];
   initialRecentKudos: SupportKudosItem[];
+  initialTotalBuzzes?: number;
   weekId: string;
 }
 
@@ -74,6 +76,7 @@ export function BuzzHubClient({
   initialSpotlight,
   initialWaveFeed,
   initialRecentKudos,
+  initialTotalBuzzes = 0,
 }: BuzzHubClientProps) {
   const { locale, t } = useLocale();
   const {
@@ -90,6 +93,7 @@ export function BuzzHubClient({
   } = useAppShell();
 
   const [queue, setQueue] = useState<ClipItem[]>(initialQueue);
+  const [totalBuzzes, setTotalBuzzes] = useState<number>(initialTotalBuzzes);
   const [spotlight, setSpotlight] = useState<SpotlightClipItem | null>(
     initialSpotlight,
   );
@@ -224,18 +228,29 @@ export function BuzzHubClient({
     setSkippedCount(skippedIdsRef.current.size);
 
     const prevUnlocked = ticketSummary.unlockedCount;
+    setTotalBuzzes((prev) => prev + 1);
     setWeeklySupportCount(result.weekly_support_count);
-    setWallet((prev) => ({
-      ...prev,
-      daily_buzz_count: result.daily_buzz_count,
-      daily_buzz_limit: result.daily_buzz_limit,
-      weekly_buzz_earned: result.weekly_support_count,
-      weekly_buzz_more:
-        result.weekly_buzz_more || prev.weekly_buzz_more + result.buzz_more_awarded,
-      season_buzz_more:
-        result.season_buzz_more || prev.season_buzz_more + result.buzz_more_awarded,
-      backlog_unlocked: result.weekly_support_count >= 1,
-    }));
+    setWallet((prev) => {
+      const nextBacklogUnlockedCount =
+        1 +
+        (result.weekly_support_count >= 2 ? 1 : 0) +
+        (result.weekly_support_count >= 4 ? 1 : 0);
+      return {
+        ...prev,
+        daily_buzz_count: result.daily_buzz_count,
+        daily_buzz_limit: result.daily_buzz_limit,
+        weekly_buzz_earned: result.weekly_support_count,
+        weekly_buzz_more:
+          result.weekly_buzz_more ||
+          prev.weekly_buzz_more + result.buzz_more_awarded,
+        season_buzz_more:
+          result.season_buzz_more ||
+          prev.season_buzz_more + result.buzz_more_awarded,
+        backlog_unlocked_tickets: nextBacklogUnlockedCount,
+        backlog_unlocked:
+          prev.backlog_submitted_this_week < nextBacklogUnlockedCount,
+      };
+    });
     setSelectedBuzzTarget(null);
 
     const remaining = queue.filter((c) => c.clip_id !== confirmedClip.clip_id);
@@ -423,6 +438,14 @@ export function BuzzHubClient({
           </div>
         </section>
       ) : null}
+
+      {/* Section 0.5: Global Buzzer Hive Milestone Counter (500 -> 10,000) & 11-Week Campaign Tracker */}
+      <section aria-label="Global Buzzer Hive">
+        <BuzzerHiveBar
+          totalBuzzes={totalBuzzes}
+          currentCampaignWeek={wallet.current_campaign_week}
+        />
+      </section>
 
       {/* Section 1: Top Status, Dual-Currency Wallet & Ticket Ledger */}
       <section aria-label={t.ticketBar.trackLabel}>

@@ -400,6 +400,46 @@ export function computeTicketSummary(
   };
 }
 
+export interface BacklogTicketSummary {
+  weeklySupportCount: number;
+  unlockedCount: number;
+  submittedCount: number;
+  remainingUnlockedCount: number;
+  nextUnlockSupportsNeeded: number;
+  ticketThresholds: [0, 2, 4];
+}
+
+/**
+ * Fair Backlog Vault 3-Ticket Rule (Weeks 1 to currentCampaignWeek - 1):
+ * - Backlog Ticket #1: Unlocked immediately for FREE (0 Buzz) so every account can seed past clips right away!
+ * - Backlog Ticket #2: Unlocked at 2 weekly Buzz supports
+ * - Backlog Ticket #3: Unlocked at 4 weekly Buzz supports
+ */
+export function computeBacklogTicketSummary(
+  weeklySupportCount: number,
+  backlogSubmittedThisWeek: number,
+): BacklogTicketSummary {
+  const unlockedCount =
+    1 + (weeklySupportCount >= 2 ? 1 : 0) + (weeklySupportCount >= 4 ? 1 : 0);
+  const submittedCount = Math.max(0, backlogSubmittedThisWeek);
+  const remainingUnlockedCount = Math.max(0, unlockedCount - submittedCount);
+  const nextUnlockSupportsNeeded =
+    weeklySupportCount < 2
+      ? 2 - weeklySupportCount
+      : weeklySupportCount < 4
+        ? 4 - weeklySupportCount
+        : 0;
+
+  return {
+    weeklySupportCount,
+    unlockedCount,
+    submittedCount,
+    remainingUnlockedCount,
+    nextUnlockSupportsNeeded,
+    ticketThresholds: [0, 2, 4],
+  };
+}
+
 export function formatRelativeBangkok(iso: string, locale: Locale = "th"): string {
   const diffSec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
   if (locale === "th") {

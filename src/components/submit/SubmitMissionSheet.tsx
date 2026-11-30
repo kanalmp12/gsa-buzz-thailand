@@ -30,6 +30,7 @@ import {
   CURRENT_CAMPAIGN_WEEK,
   HELP_PROMPT_SUGGESTIONS,
   MAX_HELP_PROMPT_LENGTH,
+  computeBacklogTicketSummary,
   detectPlatform,
   isValidVideoUrl,
   platformLabel,
@@ -426,12 +427,17 @@ export function SubmitMissionSheet({
   // Current week quota state
   const isCurrentLockedOrUsed = ticketSummary.remainingUnlockedCount === 0;
 
-  // Backlog Vault quota state (unlocked after >= 1 weekly support, max 3/week)
-  const backlogRemaining = Math.max(
-    0,
-    wallet.backlog_limit - wallet.backlog_submitted_this_week,
+  // Fair Backlog Vault 3-Ticket Rule (Ticket #1 Free at 0 Buzz, #2 at 2 Buzz, #3 at 4 Buzz)
+  const backlogTickets = useMemo(
+    () =>
+      computeBacklogTicketSummary(
+        ticketSummary.weeklySupportCount,
+        wallet.backlog_submitted_this_week,
+      ),
+    [ticketSummary.weeklySupportCount, wallet.backlog_submitted_this_week],
   );
-  const isBacklogLocked = !wallet.backlog_unlocked || backlogRemaining === 0;
+  const backlogRemaining = backlogTickets.remainingUnlockedCount;
+  const isBacklogLocked = backlogRemaining === 0;
 
   // Check if a given mission slot for the selected backlog week is already submitted
   const usedBacklogMissionsForWeek = useMemo(() => {
@@ -807,17 +813,22 @@ export function SubmitMissionSheet({
                           : `Backlog Vault (W1–W${currentCampaignWeek - 1})`}
                       </p>
                       <span className="tabular-nums rounded-full bg-[#FEF7E0] px-2 py-0.5 text-[11px] font-bold text-[#9A4A00]">
-                        1.5x Bonus
+                        {backlogRemaining}{" "}
+                        {locale === "th" ? "ตั๋วพร้อมใช้" : "ready"}
                       </span>
                     </div>
                     <p className="thai-safe mt-0.5 text-xs text-[#475569]">
-                      {wallet.backlog_unlocked
+                      {backlogRemaining > 0
                         ? locale === "th"
-                          ? `ปลดล็อกแล้ว · เหลือโควตาส่งย้อนหลัง ${backlogRemaining}/${wallet.backlog_limit} คลิป`
-                          : `Unlocked · ${backlogRemaining}/${wallet.backlog_limit} backlog slots left`
-                        : locale === "th"
-                          ? "ช่วย Buzz เพื่อน 1 คลิปในสัปดาห์นี้เพื่อปลดล็อก"
-                          : "Complete 1 Buzz support this week to unlock"}
+                          ? `ตั๋วย้อนหลังใบที่ 1 ฟรี! · ใบที่ 2-3 ปลดล็อกที่ 2 และ 4 Buzz (เหลือ ${backlogRemaining} ใบ)`
+                          : `Ticket #1 is free! · #2 & #3 unlock at 2 and 4 Buzz (${backlogRemaining} ready)`
+                        : backlogTickets.nextUnlockSupportsNeeded > 0
+                          ? locale === "th"
+                            ? `ช่วย Buzz เพื่อนอีก ${backlogTickets.nextUnlockSupportsNeeded} คลิปเพื่อปลดล็อกตั๋วย้อนหลังใบถัดไป`
+                            : `Support ${backlogTickets.nextUnlockSupportsNeeded} more peers to unlock your next Backlog ticket`
+                          : locale === "th"
+                            ? "ใช้ตั๋วย้อนหลังครบ 3 ใบของสัปดาห์นี้แล้ว"
+                            : "All 3 weekly Backlog tickets used"}
                     </p>
                   </div>
                 </button>

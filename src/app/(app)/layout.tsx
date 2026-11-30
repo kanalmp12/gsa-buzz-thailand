@@ -4,6 +4,7 @@ import {
   BACKLOG_WEEKLY_LIMIT,
   CURRENT_CAMPAIGN_WEEK,
   DAILY_BUZZ_CAP,
+  computeBacklogTicketSummary,
   getBangkokDateString,
   getBangkokWeekId,
 } from "@/lib/buzz";
@@ -87,8 +88,7 @@ export default async function AuthenticatedAppLayout({
         .from("clips")
         .select("*")
         .eq("creator_uid", user.id)
-        .eq("week_id", weekId)
-        .order("mission_number", { ascending: true }),
+        .order("created_at", { ascending: false }),
       supabase
         .from("supports")
         .select("support_id", { count: "exact", head: true })
@@ -112,8 +112,22 @@ export default async function AuthenticatedAppLayout({
     rawWalletRow?.current_campaign_week ?? CURRENT_CAMPAIGN_WEEK,
   );
   const fallbackBacklogCount = myClips.filter(
-    (c) => typeof c.mission_week === "number" && c.mission_week < campaignWeek,
+    (c) =>
+      c.week_id === weekId &&
+      typeof c.mission_week === "number" &&
+      c.mission_week < campaignWeek,
   ).length;
+
+  const resolvedWeeklyBuzz = Number(
+    rawWalletRow?.weekly_buzz_earned ?? fallbackWeeklyBuzz,
+  );
+  const resolvedBacklogSubmitted = Number(
+    rawWalletRow?.backlog_submitted_this_week ?? fallbackBacklogCount,
+  );
+  const backlogTickets = computeBacklogTicketSummary(
+    resolvedWeeklyBuzz,
+    resolvedBacklogSubmitted,
+  );
 
   const initialWallet: WalletSummary = {
     week_id: rawWalletRow?.week_id ?? weekId,
@@ -126,9 +140,7 @@ export default async function AuthenticatedAppLayout({
           : 0),
     ),
     daily_buzz_limit: Number(rawWalletRow?.daily_buzz_limit ?? DAILY_BUZZ_CAP),
-    weekly_buzz_earned: Number(
-      rawWalletRow?.weekly_buzz_earned ?? fallbackWeeklyBuzz,
-    ),
+    weekly_buzz_earned: resolvedWeeklyBuzz,
     weekly_honey_earned: Number(
       rawWalletRow?.weekly_honey_earned ?? safeProfile.weekly_honey_earned ?? 0,
     ),
@@ -144,14 +156,10 @@ export default async function AuthenticatedAppLayout({
     season_buzz_more: Number(
       rawWalletRow?.season_buzz_more ?? safeProfile.season_buzz_more ?? 0,
     ),
-    backlog_submitted_this_week: Number(
-      rawWalletRow?.backlog_submitted_this_week ?? fallbackBacklogCount,
-    ),
+    backlog_submitted_this_week: resolvedBacklogSubmitted,
     backlog_limit: Number(rawWalletRow?.backlog_limit ?? BACKLOG_WEEKLY_LIMIT),
-    backlog_unlocked:
-      typeof rawWalletRow?.backlog_unlocked === "boolean"
-        ? rawWalletRow.backlog_unlocked
-        : Number(rawWalletRow?.weekly_buzz_earned ?? fallbackWeeklyBuzz) >= 1,
+    backlog_unlocked_tickets: backlogTickets.unlockedCount,
+    backlog_unlocked: backlogTickets.remainingUnlockedCount > 0,
   };
 
   return (

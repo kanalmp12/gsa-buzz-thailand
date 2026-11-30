@@ -8,6 +8,8 @@ import { M3eAppBar } from "@m3e/react/app-bar";
 import { M3eNavRail } from "@m3e/react/nav-rail";
 import { M3eNavItem } from "@m3e/react/nav-bar";
 import {
+  BookOpen,
+  Bug,
   Inbox,
   PanelLeftClose,
   PanelLeftOpen,
@@ -233,6 +235,18 @@ function AppShellInner({
       icon: <User className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />,
       badge: 0,
     },
+    {
+      href: "/guide",
+      label: locale === "th" ? "คัมภีร์ & นโยบาย" : "Playbook & Policies",
+      icon: <BookOpen className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />,
+      badge: 0,
+    },
+    {
+      href: "/feedback",
+      label: locale === "th" ? "แจ้งบัค (+โบนัส)" : "Bug Bounty",
+      icon: <Bug className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />,
+      badge: 0,
+    },
   ];
 
   return (
@@ -411,6 +425,30 @@ function AppShellInner({
               >
                 <User slot="icon" className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />
                 {t.nav.profile}
+              </M3eNavItem>
+
+              <M3eNavItem
+                href="/guide"
+                selected={isRouteActive("/guide")}
+                onClick={(e) => {
+                  e.preventDefault();
+                  router.push("/guide");
+                }}
+              >
+                <BookOpen slot="icon" className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />
+                {locale === "th" ? "คัมภีร์ & นโยบาย" : "Playbook & Policies"}
+              </M3eNavItem>
+
+              <M3eNavItem
+                href="/feedback"
+                selected={isRouteActive("/feedback")}
+                onClick={(e) => {
+                  e.preventDefault();
+                  router.push("/feedback");
+                }}
+              >
+                <Bug slot="icon" className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />
+                {locale === "th" ? "แจ้งบัค (+โบนัส)" : "Bug Bounty"}
               </M3eNavItem>
             </M3eNavRail>
           )}

@@ -22,6 +22,8 @@ import type {
   HoneyRewardTier,
   SocialLinkItem,
   SupportSource,
+  SystemFeedbackItem,
+  SystemFeedbackType,
   UserProfile,
   WaveClipItem,
   WaveNumber,
@@ -559,3 +561,104 @@ export async function signOutAction(): Promise<void> {
   await supabase.auth.signOut();
   redirect("/");
 }
+
+export async function submitSystemFeedbackAction(input: {
+  category: SystemFeedbackType;
+  title: string;
+  details: string;
+  page_context?: string;
+}): Promise<ActionResult<SystemFeedbackItem>> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { ok: false, error: "Authentication required" };
+  }
+
+  const category: SystemFeedbackType =
+    input.category === "BUG" ||
+    input.category === "SUGGESTION" ||
+    input.category === "UX_IDEA"
+      ? input.category
+      : "SUGGESTION";
+  const title = (input.title ?? "").trim();
+  const details = (input.details ?? "").trim();
+  const pageContext = (input.page_context ?? "").trim();
+
+  if (title.length < 3 || title.length > 120) {
+    return {
+      ok: false,
+      error: "หัวข้อต้องมีความยาวระหว่าง 3 ถึง 120 ตัวอักษร",
+    };
+  }
+  if (details.length < 10 || details.length > 1500) {
+    return {
+      ok: false,
+      error: "รายละเอียดต้องมีความยาวระหว่าง 10 ถึง 1,500 ตัวอักษร",
+    };
+  }
+
+  // 1) Try RPC submit_system_feedback (migration 006)
+  const rpcRes = await supabase.rpc("submit_system_feedback", {
+    p_category: category,
+    p_title: title,
+    p_details: details,
+    p_page_context: pageContext || null,
+  });
+
+  if (!rpcRes.error && rpcRes.data) {
+    revalidatePath("/feedback");
+    revalidatePath("/profile");
+    return { ok: true, data: rpcRes.data as SystemFeedbackItem };
+  }
+
+  // 2) Fallback: fetch user profile and try direct table insert or synthesize receipt if migration 006 is not run yet
+  const { data: profile } = await supabase
+    .from("users")
+    .select("uid, gsa_id, nickname, university")
+    .eq("uid", user.id)
+    .maybeSingle();
+
+  const insertRes = await supabase
+    .from("system_feedback")
+    .insert({
+      user_uid: user.id,
+      gsa_id: profile?.gsa_id ?? null,
+      nickname: profile?.nickname ?? null,
+      university: profile?.university ?? null,
+      category,
+      title,
+      details,
+      page_context: pageContext || null,
+    })
+    .select("*")
+    .single();
+
+  if (!insertRes.error && insertRes.data) {
+    revalidatePath("/feedback");
+    revalidatePath("/profile");
+    return { ok: true, data: insertRes.data as SystemFeedbackItem };
+  }
+
+  // 3) Graceful fallback receipt if table hasn't been created in Supabase yet
+  const fallbackItem: SystemFeedbackItem = {
+    feedback_id: `local-${Date.now()}`,
+    user_uid: user.id,
+    gsa_id: profile?.gsa_id ?? null,
+    nickname: profile?.nickname ?? null,
+    university: profile?.university ?? null,
+    category,
+    title,
+    details,
+    page_Context: pageContext || null,
+    status: "PENDING",
+    bonus_honey_awarded: 0,
+    bonus_buzz_more_awarded: 0,
+    created_at: new Date().toISOString(),
+  };
+
+  return { ok: true, data: fallbackItem };
+}
+

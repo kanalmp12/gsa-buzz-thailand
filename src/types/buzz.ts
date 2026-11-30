@@ -68,6 +68,7 @@ export interface WalletSummary {
   season_buzz_more: number;
   backlog_submitted_this_week: number;
   backlog_limit: number;
+  backlog_unlocked_tickets?: number;
   backlog_unlocked: boolean;
 }
 
@@ -268,3 +269,50 @@ export interface ActionResult<T = void> {
   data?: T;
   error?: string;
 }
+
+export const TOTAL_CAMPAIGN_WEEKS = 11;
+
+export const BUZZER_MILESTONES = [500, 1000, 3000, 5000, 10000] as const;
+
+export type BuzzerMilestone = (typeof BUZZER_MILESTONES)[number];
+
+export interface BuzzerHiveStatus {
+  total_buzzes: number;
+  current_milestone: number;
+  next_milestone: BuzzerMilestone;
+  progress_pct: number;
+  milestones_reached: number[];
+  current_campaign_week: number;
+  total_campaign_weeks: number;
+}
+
+export type AchievementRarity = "COMMON" | "RARE" | "EPIC" | "MYTHIC";
+
+export type AchievementCategory =
+  | "BUZZER"
+  | "CREATOR"
+  | "HONEY_MASTER"
+  | "EXPLORER"
+  | "LEGEND";
+
+export type SystemFeedbackType = "BUG" | "SUGGESTION" | "UX_IDEA";
+
+export type SystemFeedbackStatus = "PENDING" | "REVIEWED" | "REWARDED";
+
+export interface SystemFeedbackItem {
+  feedback_id: string;
+  user_uid: string;
+  gsa_id: string | null;
+  nickname: string | null;
+  university: string | null;
+  category: SystemFeedbackType;
+  title: string;
+  details: string;
+  page_Context?: string | null;
+  status: SystemFeedbackStatus;
+  bonus_honey_awarded: number;
+  bonus_buzz_more_awarded: number;
+  admin_note?: string | null;
+  created_at: string;
+}
+
