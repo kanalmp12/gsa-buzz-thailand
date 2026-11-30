@@ -1,0 +1,29 @@
+# Dependencies
+/node_modules
+/.pnp
+.pnp.*
+
+# Next.js
+/.next/
+/out/
+/build
+
+# Env
+.env
+.env*.local
+
+# Debug & TypeScript
+npm-debug.log*
+*.tsbuildinfo
+next-env.d.ts
+
+# Local secrets & credentials
+/.secret/
+client_secret*.json
+
+# Local design research assets
+/research/
+
+# OS files
+.DS_Store
+Thumbs.db

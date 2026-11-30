@@ -1,0 +1,43 @@
+"use client";
+
+import { createContext, useContext } from "react";
+import type { ClipItem, TicketSummary, UserProfile } from "@/types/buzz";
+
+export type ToastTone = "default" | "success" | "error" | "warning" | "info";
+
+export interface ShowToastOptions {
+  description?: string;
+  duration?: number;
+  action?: {
+    label: string;
+    onClick: () => void | Promise<void>;
+  };
+}
+
+export interface AppShellContextValue {
+  profile: UserProfile;
+  setProfile: (next: UserProfile) => void;
+  myClips: ClipItem[];
+  setMyClips: React.Dispatch<React.SetStateAction<ClipItem[]>>;
+  weeklySupportCount: number;
+  setWeeklySupportCount: React.Dispatch<React.SetStateAction<number>>;
+  ticketSummary: TicketSummary;
+  unreadKudosCount: number;
+  openSubmitSheet: (preferredMission?: 1 | 2 | 3) => void;
+  showToast: (
+    message: string,
+    tone?: ToastTone,
+    options?: ShowToastOptions,
+  ) => void;
+  refreshAppData: () => void;
+}
+
+export const AppShellContext = createContext<AppShellContextValue | null>(null);
+
+export function useAppShell(): AppShellContextValue {
+  const ctx = useContext(AppShellContext);
+  if (!ctx) {
+    throw new Error("useAppShell must be used inside AppShellProvider");
+  }
+  return ctx;
+}

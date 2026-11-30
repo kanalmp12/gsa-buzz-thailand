@@ -1,0 +1,244 @@
+@import "tailwindcss";
+@import "skullet/styles.css";
+
+:root {
+  color-scheme: light;
+
+  /* Typography */
+  --font-sans: var(--font-latin), var(--font-thai), "Plus Jakarta Sans", "Noto Sans Thai", system-ui, -apple-system, sans-serif;
+  --md-sys-typescale-font: var(--font-sans);
+
+  /* Studio Paper Neutral Ramp + Google Brand Accents */
+  --md-sys-color-background: #f7f7f5;
+  --md-sys-color-on-background: #1a1a18;
+  --md-sys-color-surface: #f7f7f5;
+  --md-sys-color-on-surface: #1a1a18;
+  --md-sys-color-on-surface-variant: #575752;
+  --md-sys-color-surface-container-lowest: #ffffff;
+  --md-sys-color-surface-container-low: #f1f1ee;
+  --md-sys-color-surface-container: #ecece8;
+  --md-sys-color-surface-container-high: #e6e6e1;
+  --md-sys-color-surface-container-highest: #dfdfd9;
+
+  --md-sys-color-primary: #1a73e8;
+  --md-sys-color-on-primary: #ffffff;
+  --md-sys-color-primary-container: #e8f0fe;
+  --md-sys-color-on-primary-container: #174ea6;
+
+  --md-sys-color-tertiary: #8a5300;
+  --md-sys-color-tertiary-container: #fef7e0;
+  --md-sys-color-on-tertiary-container: #291f00;
+
+  --md-sys-color-error: #d93025;
+  --md-sys-color-on-error: #ffffff;
+  --md-sys-color-error-container: #fce8e6;
+  --md-sys-color-on-error-container: #8c1d18;
+
+  --md-sys-color-outline: #7a7a74;
+  --md-sys-color-outline-variant: rgba(26, 26, 24, 0.1);
+
+  /* M3E Component Tokens */
+  --m3e-card-shape: 16px;
+  --m3e-elevated-card-container-color: #ffffff;
+  --m3e-outlined-card-container-color: #ffffff;
+  --m3e-filled-card-container-color: #f1f1ee;
+
+  --m3e-dialog-container-color: #ffffff;
+  --m3e-dialog-shape: 24px;
+  --m3e-bottom-sheet-container-color: #ffffff;
+  --m3e-bottom-sheet-container-shape: 24px;
+
+  --m3e-nav-bar-container-color: #ffffff;
+  --m3e-nav-rail-container-color: #ffffff;
+  --m3e-search-bar-container-color: #ffffff;
+
+  --m3e-form-field-invalid-color: #d93025;
+  --m3e-form-field-focused-outline-color: #1a73e8;
+  --m3e-form-field-focused-color: #1a73e8;
+
+  /* Skullet warm Studio Paper ramp */
+  --skullet-base: #eaeae3;
+  --skullet-highlight: #f6f6f2;
+
+  --ease-ui: cubic-bezier(0.2, 0, 0, 1);
+}
+
+html {
+  font-family: var(--font-sans);
+  scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
+}
+
+body {
+  font-family: var(--font-sans);
+  min-block-size: 100dvh;
+  background-color: #f7f7f5;
+  color: #1a1a18;
+  line-height: 1.55;
+  letter-spacing: 0;
+}
+
+/* Top-layer popover reset for Ding toast viewport when opened above modals */
+.tst-viewport:popover-open {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+}
+
+/* Match Ding toast typography with app font (Plus Jakarta Sans + Noto Sans Thai) */
+.tst-viewport,
+.tst-viewport .tst,
+.tst-viewport button {
+  font-family: var(--font-sans) !important;
+  letter-spacing: 0;
+}
+
+.tst-viewport {
+  line-height: 1.45 !important;
+}
+
+.thai-safe {
+  line-height: 1.55;
+  letter-spacing: 0;
+  font-size-adjust: from-font;
+}
+
+@supports not (font-size-adjust: from-font) {
+  .thai-safe {
+    line-height: 1.6;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+m3e-form-field input,
+m3e-form-field textarea {
+  font-size: max(1rem, 1em);
+  line-height: 1.5;
+  color: #1a1a18;
+}
+
+.field-group:has(:user-invalid) {
+  --m3e-form-field-outline-color: #d93025;
+}
+
+.queue-card-container {
+  container-type: inline-size;
+}
+
+m3e-card,
+m3e-nav-bar,
+m3e-nav-rail,
+m3e-bottom-sheet,
+m3e-dialog,
+m3e-form-field,
+m3e-search-bar,
+m3e-tabs,
+m3e-linear-progress-indicator {
+  display: block;
+}
+
+.buzz-btn-primary {
+  --m3e-filled-button-container-color: #1a73e8;
+  --m3e-filled-button-label-text-color: #ffffff;
+  --m3e-filled-button-icon-color: #ffffff;
+}
+
+.buzz-btn-unlocked {
+  --m3e-filled-button-container-color: #188038;
+  --m3e-filled-button-label-text-color: #ffffff;
+  --m3e-filled-button-icon-color: #ffffff;
+}
+
+.buzz-btn-waiting {
+  --m3e-filled-button-container-color: #fef7e0;
+  --m3e-filled-button-label-text-color: #291f00;
+  --m3e-filled-button-icon-color: #8a5300;
+  --m3e-filled-button-disabled-container-color: #fef7e0;
+  --m3e-filled-button-disabled-label-text-color: #291f00;
+  --m3e-filled-button-disabled-icon-color: #8a5300;
+}
+
+.buzz-meter-active {
+  --m3e-progress-indicator-color: #fbbc04;
+  --m3e-progress-indicator-track-color: #efe8d2;
+}
+
+.buzz-meter-boosted {
+  --m3e-progress-indicator-color: #188038;
+  --m3e-progress-indicator-track-color: #d7eedc;
+}
+
+@keyframes tiktok-step-forward {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes tiktok-step-back {
+  from {
+    opacity: 0;
+    transform: translateX(-18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes tiktok-sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-tiktok-forward {
+  animation: tiktok-step-forward 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-tiktok-back {
+  animation: tiktok-step-back 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-tiktok-sheet {
+  animation: tiktok-sheet-up 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.expressive-motion {
+  transition-property: color, background-color, border-color, opacity, transform;
+  transition-duration: 180ms;
+  transition-timing-function: var(--ease-ui);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .expressive-motion,
+  .animate-tiktok-forward,
+  .animate-tiktok-back,
+  .animate-tiktok-sheet {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+.mobile-nav-safe-pad {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
+}
