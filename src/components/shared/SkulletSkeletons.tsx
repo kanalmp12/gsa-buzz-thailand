@@ -117,36 +117,50 @@ export function QueueCardsSkullet({
 export function LandingPageSkullet() {
   return (
     <Skeleton loading={true} id="landing-page-skullet" label="Loading GSA Buzz">
-      <div className="flex min-h-dvh w-full flex-col items-center justify-center bg-[#F5F5F5] md:bg-[#ECECEE] md:p-6">
-        <div className="flex min-h-dvh w-full flex-col bg-[#F5F5F5] md:min-h-[700px] md:max-w-[440px] md:overflow-hidden md:rounded-[28px] md:shadow-[0_12px_40px_rgba(22,24,35,0.08)]">
-          <header className="flex items-center justify-between px-6 pb-2 pt-5">
-            <div className="h-9 w-9 rounded-full bg-[#EAEAE3]" />
-            <div className="h-9 w-20 rounded-lg bg-[#EAEAE3]" />
-          </header>
+      <div className="flex min-h-dvh w-full flex-col bg-[#F5F5F5]">
+        <header className="hidden lg:mx-auto lg:flex lg:w-full lg:max-w-[1160px] lg:items-center lg:justify-between lg:px-10 lg:pb-2 lg:pt-6">
+          <div className="flex items-center gap-3">
+            <div className="h-9 w-9 rounded-xl bg-[#EAEAE3]" />
+            <span className="text-lg font-bold">GSA Buzz</span>
+          </div>
+          <div className="h-9 w-40 rounded-xl bg-[#EAEAE3]" />
+        </header>
 
-          <main className="flex flex-1 flex-col">
-            <div className="px-7 pb-8 pt-6">
-              <div className="text-[36px] font-bold leading-[1.12]">Sign up</div>
-              <div className="text-[36px] font-bold leading-[1.12]">for GSA Buzz</div>
-              <p className="mt-2.5 text-[13px] text-[#6B6D76]">
-                [Batch 2] Google Student Ambassador Thailand
-              </p>
-            </div>
+        <main className="flex w-full flex-1 flex-col md:items-center md:justify-center lg:mx-auto lg:grid lg:max-w-[1160px] lg:grid-cols-12 lg:items-center lg:gap-12 lg:px-10 lg:py-4">
+          <div className="hidden lg:col-span-6 lg:flex lg:flex-col lg:gap-5 xl:col-span-7">
+            <div className="h-4 w-56 rounded bg-[#EAEAE3]" />
+            <div className="h-12 w-full max-w-md rounded-xl bg-[#EAEAE3]" />
+            <div className="h-16 w-full max-w-lg rounded-xl bg-[#EAEAE3]" />
+            <div className="h-44 w-full rounded-2xl bg-white p-5" />
+          </div>
 
-            <div className="flex flex-col gap-3 px-7">
-              <div className="h-[52px] w-full rounded-[12px] bg-[#EAEAE3]" />
-              <div className="h-[52px] w-full rounded-[12px] bg-[#EAEAE3]" />
-              <div className="h-[52px] w-full rounded-[12px] bg-[#EAEAE3]" />
-            </div>
-
-            <div className="mt-auto flex flex-col">
-              <div className="px-8 pb-5 pt-8 text-center">
-                <p className="text-xs">By continuing, you agree to Terms and Privacy</p>
+          <div className="flex flex-1 flex-col md:flex-none lg:col-span-6 lg:items-end xl:col-span-5">
+            <div className="flex min-h-dvh w-full flex-col bg-[#F5F5F5] md:mx-auto md:my-6 md:min-h-0 md:w-[440px] md:max-w-[440px] md:overflow-hidden md:rounded-[28px] md:bg-white md:shadow-[0_12px_40px_rgba(22,24,35,0.08)] lg:mx-0 lg:my-0 lg:w-full">
+              <div className="flex items-center justify-between px-6 pb-2 pt-5 lg:hidden">
+                <div className="h-9 w-9 rounded-full bg-[#EAEAE3]" />
+                <div className="h-9 w-20 rounded-lg bg-[#EAEAE3]" />
               </div>
-              <div className="h-[62px] w-full bg-[#E6E6E8]" />
+
+              <div className="px-7 pb-6 pt-6 lg:px-8 lg:pt-8">
+                <div className="text-[32px] font-bold leading-[1.12]">Sign up</div>
+                <div className="text-[32px] font-bold leading-[1.12]">for GSA Buzz</div>
+              </div>
+
+              <div className="flex flex-col gap-3 px-7 lg:px-8">
+                <div className="h-[52px] w-full rounded-[12px] bg-[#EAEAE3]" />
+                <div className="h-[52px] w-full rounded-[12px] bg-[#EAEAE3]" />
+                <div className="h-[52px] w-full rounded-[12px] bg-[#EAEAE3] lg:hidden" />
+              </div>
+
+              <div className="mt-auto flex flex-col pt-8">
+                <div className="px-8 pb-5 text-center">
+                  <p className="text-xs">By continuing, you agree to Terms and Privacy</p>
+                </div>
+                <div className="h-[54px] w-full bg-[#E6E6E8]" />
+              </div>
             </div>
-          </main>
-        </div>
+          </div>
+        </main>
       </div>
     </Skeleton>
   );

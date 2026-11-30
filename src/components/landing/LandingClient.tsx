@@ -320,249 +320,142 @@ export function LandingClient({
     authMode === "signup" ? t.landing.signUpTitleLine2 : t.landing.logInTitleLine2;
 
   return (
-    <div className="flex min-h-dvh w-full flex-col items-center justify-center bg-[#F5F5F5] text-[#161823] md:bg-[#ECECEE] md:p-6">
-      <div className="relative flex min-h-dvh w-full flex-col bg-[#F5F5F5] md:min-h-[700px] md:max-w-[440px] md:overflow-hidden md:rounded-[28px] md:shadow-[0_12px_40px_rgba(22,24,35,0.08)] md:ring-1 md:ring-[rgba(22,24,35,0.06)]">
-        {/* Top Utility Row: Left '?' Help Trigger + Right Compact Language Switcher */}
-        <header className="flex items-center justify-between px-6 pb-2 pt-5">
-          <button
-            type="button"
-            onClick={() => setHelpOpen(true)}
-            aria-label={t.landing.helpAriaLabel}
-            className="-ml-2 inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-[#161823] transition-colors hover:bg-[#E6E6E8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FE2C55]"
-          >
-            <HelpCircle className="h-6 w-6 stroke-[1.75]" aria-hidden="true" />
-          </button>
+    <div className="flex min-h-dvh w-full flex-col bg-[#F5F5F5] text-[#161823]">
+      {/* Desktop Top Navigation Bar (>= 1024px) */}
+      <header className="hidden lg:mx-auto lg:flex lg:w-full lg:max-w-[1160px] lg:items-center lg:justify-between lg:px-10 lg:pb-2 lg:pt-6">
+        <div className="flex items-center gap-3">
+          <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#161823] text-white">
+            <Zap className="h-4 w-4 text-[#FE2C55] stroke-[2.2]" aria-hidden="true" />
+          </span>
+          <span className="text-lg font-bold tracking-tight text-[#161823]">
+            {t.brand.name}
+          </span>
+          <span className="rounded-full bg-[#E6E6E8] px-2.5 py-0.5 text-xs font-medium text-[#575962]">
+            {t.brand.batch}
+          </span>
+        </div>
 
-          <LocaleSwitcher compact />
-        </header>
+        <div className="flex items-center gap-3">
+          <div className="inline-flex items-center gap-2 rounded-xl border border-[rgba(22,24,35,0.08)] bg-white px-3.5 py-2 text-xs font-medium text-[#575962]">
+            <Clock className="h-4 w-4 text-[#FE2C55] stroke-[1.75]" aria-hidden="true" />
+            <span className="thai-safe tabular-nums">
+              {t.ticketBar.weekPrefix} {weekCountdown.weekNumber} · {countdownText}
+            </span>
+          </div>
+          <LocaleSwitcher />
+        </div>
+      </header>
 
-        {/* Main Content Stack */}
-        <main className="flex flex-1 flex-col">
-          {/* Bold Left-Aligned TikTok Display Heading */}
-          <div className="px-7 pb-8 pt-6">
-            <h1
-              key={authMode}
-              className="thai-safe animate-tiktok-forward text-[36px] font-bold leading-[1.12] tracking-[-0.025em] text-[#161823]"
-            >
-              <span className="block">{headingLine1}</span>
-              <span className="block">{headingLine2}</span>
-            </h1>
-            <p className="thai-safe mt-2.5 text-[13px] font-medium text-[#6B6D76]">
-              {t.brand.cohortTag} · {t.ticketBar.weekPrefix} {weekCountdown.weekNumber}
+      {/* Main Responsive Stage: Full-Screen Phone on Mobile, 12-Col Editorial Split on Desktop */}
+      <main className="flex w-full flex-1 flex-col md:items-center md:justify-center lg:mx-auto lg:grid lg:max-w-[1160px] lg:grid-cols-12 lg:items-center lg:gap-12 lg:px-10 lg:py-4">
+        {/* Left Editorial + Live Pulse Column (Desktop >= 1024px) */}
+        <section className="hidden lg:col-span-6 lg:flex lg:flex-col lg:gap-5 xl:col-span-7">
+          <div className="flex flex-col gap-3">
+            <p className="thai-safe text-xs font-semibold text-[#FE2C55]">
+              {t.brand.cohortTag}
+            </p>
+            <h2 className="thai-safe max-w-xl text-[38px] font-bold leading-[1.14] tracking-[-0.025em] text-[#161823] xl:text-[44px]">
+              {t.landing.headline}
+            </h2>
+            <p className="thai-safe max-w-lg text-[15px] leading-relaxed text-[#575962]">
+              {t.landing.description}
             </p>
           </div>
 
-          {/* Soft-Filled TikTok Action Rows */}
-          <div className="flex flex-col gap-3 px-7">
-            {gisState !== "fallback" ? (
-              <div
-                className={`relative flex min-h-[52px] w-full items-center justify-center rounded-[12px] border border-[rgba(22,24,35,0.1)] bg-white px-2 py-1.5 transition-opacity ${
-                  isSigningIn ? "pointer-events-none opacity-60" : ""
-                }`}
-              >
-                <div
-                  ref={buttonHostRef}
-                  className="flex min-h-[44px] w-full items-center justify-center"
-                />
-                {gisState === "loading" ? (
-                  <div className="absolute inset-x-2 flex items-center">
-                    <SkeletonBox height={44} width="100%" radius={8} />
-                  </div>
-                ) : null}
-              </div>
-            ) : (
-              <button
-                type="button"
-                disabled={isSigningIn}
-                onClick={handleOAuthFallback}
-                className="relative flex h-[52px] w-full items-center justify-center rounded-[12px] bg-[#E6E6E8] px-12 text-[15px] font-semibold text-[#161823] transition-colors hover:bg-[#DCDCE0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FE2C55] active:scale-[0.99] disabled:opacity-50"
-              >
-                <span className="absolute left-4 flex items-center justify-center">
-                  <OfficialGoogleMark />
-                </span>
-                <span className="thai-safe truncate">
-                  {isSigningIn ? t.landing.connectGoogle : t.landing.continueGoogle}
-                </span>
-              </button>
-            )}
-
-            {gisState === "ready" ? (
-              <button
-                type="button"
-                disabled={isSigningIn}
-                onClick={handleOAuthFallback}
-                className="relative flex h-[52px] w-full items-center justify-center rounded-[12px] bg-[#E6E6E8] px-12 text-[15px] font-semibold text-[#161823] transition-colors hover:bg-[#DCDCE0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FE2C55] active:scale-[0.99] disabled:opacity-50"
-              >
-                <UserRound
-                  className="absolute left-4 h-5 w-5 text-[#161823] stroke-[1.75]"
-                  aria-hidden="true"
-                />
-                <span className="thai-safe truncate">{t.landing.useBrowserRedirect}</span>
-              </button>
-            ) : null}
-
-            <button
-              type="button"
-              onClick={() => setHelpOpen(true)}
-              className="relative flex h-[52px] w-full items-center justify-center rounded-[12px] bg-[#E6E6E8] px-12 text-[15px] font-semibold text-[#161823] transition-colors hover:bg-[#DCDCE0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FE2C55] active:scale-[0.99]"
-            >
-              <Zap
-                className="absolute left-4 h-5 w-5 text-[#FE2C55] stroke-[1.9]"
-                aria-hidden="true"
-              />
-              <span className="thai-safe tabular-nums truncate">
-                {t.landing.pulseRowPrefix} · {stats.total_buzzes.toLocaleString()} Buzz
-              </span>
-            </button>
-
-            {isSigningIn ? (
-              <div className="flex items-center justify-center gap-2 pt-2 text-[13px] font-medium text-[#161823]">
-                <span className="inline-flex items-center gap-1" aria-hidden="true">
-                  <span className="h-2 w-2 animate-pulse rounded-full bg-[#25F4EE]" />
-                  <span className="h-2 w-2 animate-pulse rounded-full bg-[#FE2C55]" />
-                </span>
-                <span className="thai-safe">{t.landing.signingIn}</span>
-              </div>
-            ) : null}
-          </div>
-
-          {/* Bottom Legal Disclaimer + Pinned Mode-Toggle Footer Strip */}
-          <div className="mt-auto flex flex-col">
-            <p className="thai-safe px-8 pb-5 pt-8 text-center text-[12px] leading-[1.55] text-[#73757E]">
-              {t.landing.legalPrefix}{" "}
-              <Link
-                href="/terms"
-                className="font-medium text-[#2B4C7E] hover:underline"
-              >
-                {t.landing.terms}
-              </Link>{" "}
-              {t.landing.legalMid}{" "}
-              <Link
-                href="/privacy"
-                className="font-medium text-[#2B4C7E] hover:underline"
-              >
-                {t.landing.privacy}
-              </Link>{" "}
-              {t.landing.legalSuffix}
-            </p>
-
-            <footer className="bg-[#E6E6E8] px-6 py-5 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] text-center text-[15px] text-[#575962]">
-              <p className="thai-safe">
-                {authMode === "signup"
-                  ? t.landing.alreadyHaveAccount
-                  : t.landing.noAccountYet}{" "}
-                <button
-                  type="button"
-                  onClick={() =>
-                    setAuthMode((prev) => (prev === "signup" ? "login" : "signup"))
-                  }
-                  className="font-semibold text-[#FE2C55] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FE2C55]"
-                >
-                  {authMode === "signup" ? t.landing.logInAction : t.landing.signUpAction}
-                </button>
-              </p>
-            </footer>
-          </div>
-        </main>
-
-        {/* Weekly Pulse & How It Works Sheet */}
-        {helpOpen ? (
+          {/* Live Weekly Pulse Card */}
           <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={t.landing.helpSheetTitle}
-            className="fixed inset-0 z-50 flex items-end justify-center bg-[rgba(22,24,35,0.45)] md:absolute md:items-end"
-            onClick={() => setHelpOpen(false)}
+            aria-label={t.landing.pulseLabel}
+            className="flex flex-col gap-4 rounded-2xl border border-[rgba(22,24,35,0.08)] bg-white p-5 shadow-[0_6px_24px_rgba(22,24,35,0.04)]"
           >
-            <div
-              className="animate-tiktok-sheet flex w-full max-w-[440px] flex-col gap-5 rounded-t-[24px] bg-white px-6 pb-[max(1.5rem,env(safe-area-inset-bottom,0px))] pt-3 text-[#161823] shadow-xl"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="mx-auto h-1 w-9 rounded-full bg-[#DCDCE0]" aria-hidden="true" />
+            <div className="flex items-center justify-between gap-3">
+              <span className="thai-safe inline-flex items-center gap-2 text-xs font-semibold text-[#161823]">
+                <Zap className="h-4 w-4 text-[#FE2C55] stroke-[2]" aria-hidden="true" />
+                {t.landing.pulseLabel}
+              </span>
+              <span className="tabular-nums rounded-full bg-[#F5F5F5] px-2.5 py-0.5 text-xs font-medium text-[#6B6D76]">
+                {stats.week_id || weekCountdown.weekId}
+              </span>
+            </div>
 
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#161823] text-white">
-                    <Zap className="h-4 w-4 text-[#FE2C55]" aria-hidden="true" />
-                  </span>
-                  <div>
-                    <h2 className="thai-safe text-base font-bold text-[#161823]">
-                      {t.landing.helpSheetTitle}
-                    </h2>
-                    <p className="thai-safe tabular-nums text-xs text-[#6B6D76]">
-                      {t.ticketBar.weekPrefix} {weekCountdown.weekNumber} · {countdownText}
-                    </p>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setHelpOpen(false)}
-                  aria-label="Close"
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#F5F5F5] text-[#161823] hover:bg-[#E6E6E8]"
-                >
-                  <X className="h-4 w-4 stroke-[2]" aria-hidden="true" />
-                </button>
-              </div>
-
-              <div className="rounded-2xl bg-[#F5F5F5] p-4">
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="thai-safe text-xs font-medium text-[#6B6D76]">
-                    {t.landing.pulseLabel}
-                  </span>
-                  <span className="tabular-nums text-xs font-medium text-[#6B6D76]">
-                    {stats.week_id || weekCountdown.weekId}
-                  </span>
-                </div>
-                <p className="tabular-nums mt-1 text-3xl font-bold tracking-tight text-[#161823]">
+            <div className="grid grid-cols-3 gap-3">
+              <div className="flex flex-col gap-0.5 rounded-xl bg-[#F5F5F5] px-3.5 py-3">
+                <span className="tabular-nums text-2xl font-bold tracking-tight text-[#161823]">
                   {stats.total_buzzes.toLocaleString()}
-                </p>
-                <p className="thai-safe text-xs text-[#6B6D76]">
-                  {t.landing.buzzesSentLabel}
-                </p>
-
-                <div className="mt-3 grid grid-cols-2 gap-2.5">
-                  <div className="flex items-center gap-2.5 rounded-xl bg-white px-3 py-2.5">
-                    <Video className="h-4 w-4 shrink-0 text-[#FE2C55]" aria-hidden="true" />
-                    <div className="min-w-0">
-                      <p className="tabular-nums text-sm font-bold text-[#161823]">
-                        {stats.total_clips.toLocaleString()}
-                      </p>
-                      <p className="thai-safe truncate text-xs text-[#6B6D76]">
-                        {t.landing.activeClips}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2.5 rounded-xl bg-white px-3 py-2.5">
-                    <Users className="h-4 w-4 shrink-0 text-[#161823]" aria-hidden="true" />
-                    <div className="min-w-0">
-                      <p className="tabular-nums text-sm font-bold text-[#161823]">
-                        {stats.ambassador_count.toLocaleString()}
-                      </p>
-                      <p className="thai-safe truncate text-xs text-[#6B6D76]">
-                        {t.landing.ambassadors}
-                      </p>
-                    </div>
-                  </div>
-                </div>
+                </span>
+                <span className="thai-safe truncate text-xs text-[#6B6D76]">
+                  Buzz
+                </span>
               </div>
 
-              <ul className="flex flex-col gap-2.5 text-xs text-[#575962]">
-                <li className="flex items-start gap-2.5">
-                  <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#161823]" aria-hidden="true" />
-                  <span className="thai-safe">{t.landing.rule1}</span>
-                </li>
-                <li className="flex items-start gap-2.5">
-                  <Clock className="mt-0.5 h-4 w-4 shrink-0 text-[#161823]" aria-hidden="true" />
-                  <span className="thai-safe">{t.landing.rule2}</span>
-                </li>
-                <li className="flex items-start gap-2.5">
-                  <HeartHandshake className="mt-0.5 h-4 w-4 shrink-0 text-[#161823]" aria-hidden="true" />
-                  <span className="thai-safe">{t.landing.rule3}</span>
-                </li>
-              </ul>
+              <div className="flex flex-col gap-0.5 rounded-xl bg-[#F5F5F5] px-3.5 py-3">
+                <div className="flex items-center gap-1.5">
+                  <Video className="h-4 w-4 shrink-0 text-[#FE2C55]" aria-hidden="true" />
+                  <span className="tabular-nums text-2xl font-bold tracking-tight text-[#161823]">
+                    {stats.total_clips.toLocaleString()}
+                  </span>
+                </div>
+                <span className="thai-safe truncate text-xs text-[#6B6D76]">
+                  {t.landing.activeClips}
+                </span>
+              </div>
 
-              <p className="thai-safe border-t border-[rgba(22,24,35,0.08)] pt-3 text-center text-xs text-[#6B6D76]">
+              <div className="flex flex-col gap-0.5 rounded-xl bg-[#F5F5F5] px-3.5 py-3">
+                <div className="flex items-center gap-1.5">
+                  <Users className="h-4 w-4 shrink-0 text-[#161823]" aria-hidden="true" />
+                  <span className="tabular-nums text-2xl font-bold tracking-tight text-[#161823]">
+                    {stats.ambassador_count.toLocaleString()}
+                  </span>
+                </div>
+                <span className="thai-safe truncate text-xs text-[#6B6D76]">
+                  {t.landing.ambassadors}
+                </span>
+              </div>
+            </div>
+
+            <ul className="grid grid-cols-1 gap-2 border-t border-[rgba(22,24,35,0.06)] pt-3.5 text-xs text-[#575962]">
+              <li className="flex items-center gap-2.5">
+                <ShieldCheck className="h-4 w-4 shrink-0 text-[#161823]" aria-hidden="true" />
+                <span className="thai-safe">{t.landing.rule1}</span>
+              </li>
+              <li className="flex items-center gap-2.5">
+                <Clock className="h-4 w-4 shrink-0 text-[#161823]" aria-hidden="true" />
+                <span className="thai-safe">{t.landing.rule2}</span>
+              </li>
+              <li className="flex items-center gap-2.5">
+                <HeartHandshake className="h-4 w-4 shrink-0 text-[#161823]" aria-hidden="true" />
+                <span className="thai-safe">{t.landing.rule3}</span>
+              </li>
+            </ul>
+          </div>
+        </section>
+
+        {/* Right Auth Card (Full Screen on Mobile, Clean Compact Card on Tablet/Desktop) */}
+        <div className="flex flex-1 flex-col md:flex-none lg:col-span-6 lg:items-end xl:col-span-5">
+          <div className="relative flex min-h-dvh w-full flex-col bg-[#F5F5F5] md:mx-auto md:my-6 md:min-h-0 md:w-[440px] md:max-w-[440px] md:overflow-hidden md:rounded-[28px] md:bg-white md:shadow-[0_12px_40px_rgba(22,24,35,0.08)] md:ring-1 md:ring-[rgba(22,24,35,0.06)] lg:mx-0 lg:my-0 lg:w-full">
+            {/* Mobile / Tablet Top Utility Row (< 1024px) */}
+            <header className="flex items-center justify-between px-6 pb-2 pt-5 lg:hidden">
+              <button
+                type="button"
+                onClick={() => setHelpOpen(true)}
+                aria-label={t.landing.helpAriaLabel}
+                className="-ml-2 inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-[#161823] transition-colors hover:bg-[#E6E6E8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FE2C55]"
+              >
+                <HelpCircle className="h-6 w-6 stroke-[1.75]" aria-hidden="true" />
+              </button>
+
+              <LocaleSwitcher compact />
+            </header>
+
+            {/* Bold Left-Aligned TikTok Display Heading */}
+            <div className="px-7 pb-6 pt-6 lg:px-8 lg:pb-6 lg:pt-8">
+              <h1
+                key={authMode}
+                className="thai-safe animate-tiktok-forward text-[36px] font-bold leading-[1.12] tracking-[-0.025em] text-[#161823] lg:text-[32px]"
+              >
+                <span className="block">{headingLine1}</span>
+                <span className="block">{headingLine2}</span>
+              </h1>
+              <p className="thai-safe mt-2.5 text-[13px] font-medium text-[#6B6D76]">
                 {t.landing.verifyNotePrefix}{" "}
                 <span className="tabular-nums font-semibold text-[#161823]">
                   GSATHBxxxx
@@ -570,9 +463,235 @@ export function LandingClient({
                 {t.landing.verifyNoteSuffix}
               </p>
             </div>
+
+            {/* Soft-Filled TikTok Action Rows (Single Mounted GIS Host) */}
+            <div className="flex flex-col gap-3 px-7 lg:px-8">
+              {gisState !== "fallback" ? (
+                <div
+                  className={`relative flex min-h-[52px] w-full items-center justify-center rounded-[12px] border border-[rgba(22,24,35,0.12)] bg-white px-2 py-1.5 transition-opacity ${
+                    isSigningIn ? "pointer-events-none opacity-60" : ""
+                  }`}
+                >
+                  <div
+                    ref={buttonHostRef}
+                    className="flex min-h-[44px] w-full items-center justify-center"
+                  />
+                  {gisState === "loading" ? (
+                    <div className="absolute inset-x-2 flex items-center">
+                      <SkeletonBox height={44} width="100%" radius={8} />
+                    </div>
+                  ) : null}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={isSigningIn}
+                  onClick={handleOAuthFallback}
+                  className="relative flex h-[52px] w-full items-center justify-center rounded-[12px] bg-[#E6E6E8] px-12 text-[15px] font-semibold text-[#161823] transition-colors hover:bg-[#DCDCE0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FE2C55] active:scale-[0.99] disabled:opacity-50 lg:bg-[#F2F2F4] lg:hover:bg-[#E6E6E8]"
+                >
+                  <span className="absolute left-4 flex items-center justify-center">
+                    <OfficialGoogleMark />
+                  </span>
+                  <span className="thai-safe truncate">
+                    {isSigningIn ? t.landing.connectGoogle : t.landing.continueGoogle}
+                  </span>
+                </button>
+              )}
+
+              {gisState === "ready" ? (
+                <button
+                  type="button"
+                  disabled={isSigningIn}
+                  onClick={handleOAuthFallback}
+                  className="relative flex h-[52px] w-full items-center justify-center rounded-[12px] bg-[#E6E6E8] px-12 text-[15px] font-semibold text-[#161823] transition-colors hover:bg-[#DCDCE0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FE2C55] active:scale-[0.99] disabled:opacity-50 lg:bg-[#F2F2F4] lg:hover:bg-[#E6E6E8]"
+                >
+                  <UserRound
+                    className="absolute left-4 h-5 w-5 text-[#161823] stroke-[1.75]"
+                    aria-hidden="true"
+                  />
+                  <span className="thai-safe truncate">{t.landing.useBrowserRedirect}</span>
+                </button>
+              ) : null}
+
+              {/* Weekly Pulse Row on Mobile/Tablet only (Desktop shows full card on left) */}
+              <button
+                type="button"
+                onClick={() => setHelpOpen(true)}
+                className="relative flex h-[52px] w-full items-center justify-center rounded-[12px] bg-[#E6E6E8] px-12 text-[15px] font-semibold text-[#161823] transition-colors hover:bg-[#DCDCE0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FE2C55] active:scale-[0.99] lg:hidden"
+              >
+                <Zap
+                  className="absolute left-4 h-5 w-5 text-[#FE2C55] stroke-[1.9]"
+                  aria-hidden="true"
+                />
+                <span className="thai-safe tabular-nums truncate">
+                  {t.landing.pulseRowPrefix} · {stats.total_buzzes.toLocaleString()} Buzz
+                </span>
+              </button>
+
+              {isSigningIn ? (
+                <div className="flex items-center justify-center gap-2 pt-1 text-[13px] font-medium text-[#161823]">
+                  <span className="inline-flex items-center gap-1" aria-hidden="true">
+                    <span className="h-2 w-2 animate-pulse rounded-full bg-[#25F4EE]" />
+                    <span className="h-2 w-2 animate-pulse rounded-full bg-[#FE2C55]" />
+                  </span>
+                  <span className="thai-safe">{t.landing.signingIn}</span>
+                </div>
+              ) : null}
+            </div>
+
+            {/* Bottom Legal Disclaimer + Pinned Mode-Toggle Footer Strip */}
+            <div className="mt-auto flex flex-col pt-6 lg:pt-8">
+              <p className="thai-safe px-8 pb-5 text-center text-[12px] leading-[1.55] text-[#73757E]">
+                {t.landing.legalPrefix}{" "}
+                <Link
+                  href="/terms"
+                  className="font-medium text-[#2B4C7E] hover:underline"
+                >
+                  {t.landing.terms}
+                </Link>{" "}
+                {t.landing.legalMid}{" "}
+                <Link
+                  href="/privacy"
+                  className="font-medium text-[#2B4C7E] hover:underline"
+                >
+                  {t.landing.privacy}
+                </Link>{" "}
+                {t.landing.legalSuffix}
+              </p>
+
+              <footer className="bg-[#E6E6E8] px-6 py-4.5 pb-[max(1.125rem,env(safe-area-inset-bottom,0px))] text-center text-[15px] text-[#575962] md:bg-[#F2F2F4]">
+                <p className="thai-safe">
+                  {authMode === "signup"
+                    ? t.landing.alreadyHaveAccount
+                    : t.landing.noAccountYet}{" "}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setAuthMode((prev) => (prev === "signup" ? "login" : "signup"))
+                    }
+                    className="font-semibold text-[#FE2C55] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FE2C55]"
+                  >
+                    {authMode === "signup" ? t.landing.logInAction : t.landing.signUpAction}
+                  </button>
+                </p>
+              </footer>
+            </div>
+
+            {/* Mobile/Tablet Weekly Pulse & Help Sheet */}
+            {helpOpen ? (
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label={t.landing.helpSheetTitle}
+                className="fixed inset-0 z-50 flex items-end justify-center bg-[rgba(22,24,35,0.45)] md:absolute md:items-end lg:hidden"
+                onClick={() => setHelpOpen(false)}
+              >
+                <div
+                  className="animate-tiktok-sheet flex w-full max-w-[440px] flex-col gap-5 rounded-t-[24px] bg-white px-6 pb-[max(1.5rem,env(safe-area-inset-bottom,0px))] pt-3 text-[#161823] shadow-xl"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="mx-auto h-1 w-9 rounded-full bg-[#DCDCE0]" aria-hidden="true" />
+
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5">
+                      <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#161823] text-white">
+                        <Zap className="h-4 w-4 text-[#FE2C55]" aria-hidden="true" />
+                      </span>
+                      <div>
+                        <h2 className="thai-safe text-base font-bold text-[#161823]">
+                          {t.landing.helpSheetTitle}
+                        </h2>
+                        <p className="thai-safe tabular-nums text-xs text-[#6B6D76]">
+                          {t.ticketBar.weekPrefix} {weekCountdown.weekNumber} · {countdownText}
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setHelpOpen(false)}
+                      aria-label="Close"
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[#F5F5F5] text-[#161823] hover:bg-[#E6E6E8]"
+                    >
+                      <X className="h-4 w-4 stroke-[2]" aria-hidden="true" />
+                    </button>
+                  </div>
+
+                  <div className="rounded-2xl bg-[#F5F5F5] p-4">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="thai-safe text-xs font-medium text-[#6B6D76]">
+                        {t.landing.pulseLabel}
+                      </span>
+                      <span className="tabular-nums text-xs font-medium text-[#6B6D76]">
+                        {stats.week_id || weekCountdown.weekId}
+                      </span>
+                    </div>
+                    <p className="tabular-nums mt-1 text-3xl font-bold tracking-tight text-[#161823]">
+                      {stats.total_buzzes.toLocaleString()}
+                    </p>
+                    <p className="thai-safe text-xs text-[#6B6D76]">
+                      {t.landing.buzzesSentLabel}
+                    </p>
+
+                    <div className="mt-3 grid grid-cols-2 gap-2.5">
+                      <div className="flex items-center gap-2.5 rounded-xl bg-white px-3 py-2.5">
+                        <Video className="h-4 w-4 shrink-0 text-[#FE2C55]" aria-hidden="true" />
+                        <div className="min-w-0">
+                          <p className="tabular-nums text-sm font-bold text-[#161823]">
+                            {stats.total_clips.toLocaleString()}
+                          </p>
+                          <p className="thai-safe truncate text-xs text-[#6B6D76]">
+                            {t.landing.activeClips}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2.5 rounded-xl bg-white px-3 py-2.5">
+                        <Users className="h-4 w-4 shrink-0 text-[#161823]" aria-hidden="true" />
+                        <div className="min-w-0">
+                          <p className="tabular-nums text-sm font-bold text-[#161823]">
+                            {stats.ambassador_count.toLocaleString()}
+                          </p>
+                          <p className="thai-safe truncate text-xs text-[#6B6D76]">
+                            {t.landing.ambassadors}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <ul className="flex flex-col gap-2.5 text-xs text-[#575962]">
+                    <li className="flex items-start gap-2.5">
+                      <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#161823]" aria-hidden="true" />
+                      <span className="thai-safe">{t.landing.rule1}</span>
+                    </li>
+                    <li className="flex items-start gap-2.5">
+                      <Clock className="mt-0.5 h-4 w-4 shrink-0 text-[#161823]" aria-hidden="true" />
+                      <span className="thai-safe">{t.landing.rule2}</span>
+                    </li>
+                    <li className="flex items-start gap-2.5">
+                      <HeartHandshake className="mt-0.5 h-4 w-4 shrink-0 text-[#161823]" aria-hidden="true" />
+                      <span className="thai-safe">{t.landing.rule3}</span>
+                    </li>
+                  </ul>
+                </div>
+              </div>
+            ) : null}
           </div>
-        ) : null}
-      </div>
+        </div>
+      </main>
+
+      {/* Quiet Desktop Footer (>= 1024px) */}
+      <footer className="hidden lg:mx-auto lg:flex lg:w-full lg:max-w-[1160px] lg:items-center lg:justify-between lg:px-10 lg:pb-6 lg:pt-2 lg:text-xs lg:text-[#6B6D76]">
+        <span className="thai-safe">{t.brand.cohortTag}</span>
+        <div className="flex items-center gap-5">
+          <Link href="/privacy" className="hover:text-[#161823] hover:underline">
+            {t.landing.privacy}
+          </Link>
+          <Link href="/terms" className="hover:text-[#161823] hover:underline">
+            {t.landing.terms}
+          </Link>
+        </div>
+      </footer>
     </div>
   );
 }
