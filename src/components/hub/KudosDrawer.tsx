@@ -12,27 +12,38 @@ import { M3eHeading } from "@m3e/react/heading";
 import { M3eIconButton } from "@m3e/react/icon-button";
 import { M3eTextareaAutosize } from "@m3e/react/textarea-autosize";
 import type { M3eTextareaAutosizeElement } from "@m3e/web/textarea-autosize";
-import { Send, X } from "lucide-react";
+import { MessageSquareQuote, Send, X } from "lucide-react";
 import { confirmBuzzAction } from "@/app/actions";
 import { useLocale } from "@/components/i18n/LocaleContext";
-import { QUICK_KUDOS_CHIPS, platformLabel } from "@/lib/buzz";
+import {
+  MIN_WATCH_DURATION_SEC,
+  QUICK_KUDOS_CHIPS,
+  platformLabel,
+} from "@/lib/buzz";
 import { formatUniversityCompact } from "@/lib/universities";
-import type { ClipItem } from "@/types/buzz";
+import type {
+  ClipItem,
+  ConfirmBuzzResult,
+  SupportSource,
+} from "@/types/buzz";
 
-export interface ConfirmBuzzSuccessPayload {
-  clip_id: string;
-  buzz_count: number;
-  weekly_support_count: number;
-  unlocked_tickets: number;
-}
+export type ConfirmBuzzSuccessPayload = ConfirmBuzzResult;
 
 interface KudosDrawerProps {
   clip: ClipItem | null;
+  watchDurationSec?: number;
+  source?: SupportSource;
   onClose: () => void;
   onConfirmed: (clip: ClipItem, result: ConfirmBuzzSuccessPayload) => void;
 }
 
-export function KudosDrawer({ clip, onClose, onConfirmed }: KudosDrawerProps) {
+export function KudosDrawer({
+  clip,
+  watchDurationSec = MIN_WATCH_DURATION_SEC,
+  source = "QUEUE",
+  onClose,
+  onConfirmed,
+}: KudosDrawerProps) {
   const { locale, t } = useLocale();
   const textareaId = useId();
   const titleId = useId();
@@ -97,6 +108,8 @@ export function KudosDrawer({ clip, onClose, onConfirmed }: KudosDrawerProps) {
     const result = await confirmBuzzAction({
       clip_id: clip.clip_id,
       kudos_message: trimmed,
+      watch_duration_sec: Math.max(MIN_WATCH_DURATION_SEC, Math.floor(watchDurationSec)),
+      source,
     });
 
     if (!result.ok || !result.data) {
@@ -183,6 +196,37 @@ export function KudosDrawer({ clip, onClose, onConfirmed }: KudosDrawerProps) {
           </div>
 
           <div className="flex flex-col gap-4 pb-4">
+            {/* Creator's Help Prompt Reminder */}
+            {clip.help_prompt && clip.help_prompt.trim().length > 0 ? (
+              <div className="flex items-start gap-2 rounded-xl border border-[#1A73E8]/25 bg-[#E8F0FE] px-3 py-2.5">
+                <MessageSquareQuote
+                  className="mt-0.5 h-4 w-4 shrink-0 text-[#174EA6] stroke-[1.75]"
+                  aria-hidden="true"
+                />
+                <div className="min-w-0">
+                  <p className="thai-safe text-xs font-semibold text-[#174EA6]">
+                    {t.kudosDrawer.creatorAskLabel}
+                  </p>
+                  <p className="thai-safe text-sm font-medium text-[#1A1A18]">
+                    {clip.help_prompt}
+                  </p>
+                </div>
+              </div>
+            ) : null}
+
+            {/* Source Honey Eligibility Banner */}
+            <div
+              className={`thai-safe rounded-xl border px-3 py-2 text-xs font-medium ${
+                source === "QUEUE"
+                  ? "border-[#FBBC04]/45 bg-[#FEF7E0] text-[#291F00]"
+                  : "border-[rgba(26,26,24,0.1)] bg-[#F1F1EE] text-[#575752]"
+              }`}
+            >
+              {source === "QUEUE"
+                ? `🍯 ${t.kudosDrawer.queueEligibleNote}`
+                : t.kudosDrawer.directoryIneligibleNote}
+            </div>
+
             <div className="flex flex-col gap-2">
               <span className="text-xs font-medium text-[#575752]">
                 {t.kudosDrawer.quickChipsLabel}

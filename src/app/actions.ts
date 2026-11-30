@@ -3,14 +3,28 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { GSA_ID_REGEX, isValidVideoUrl, normalizeGsaId } from "@/lib/buzz";
+import {
+  GSA_ID_REGEX,
+  MAX_HELP_PROMPT_LENGTH,
+  MIN_WATCH_DURATION_SEC,
+  isValidVideoUrl,
+  normalizeGsaId,
+} from "@/lib/buzz";
 import { verifyOfficialGsaServer } from "@/lib/gsa-roster-server";
 import { sanitizeSocialLinks } from "@/lib/social";
 import type {
   ActionResult,
+  ActivateSpotlightResult,
+  AwardHoneyResult,
   ClipItem,
+  ConfirmBuzzResult,
+  DirectoryClipItem,
+  HoneyRewardTier,
   SocialLinkItem,
+  SupportSource,
   UserProfile,
+  WaveClipItem,
+  WaveNumber,
 } from "@/types/buzz";
 
 export async function completeOnboardingAction(input: {
@@ -177,6 +191,8 @@ export async function updateProfileAction(input: {
 export async function submitMissionClipAction(input: {
   video_urls: string[];
   mission_number: 1 | 2 | 3;
+  help_prompt?: string;
+  mission_week?: number;
 }): Promise<ActionResult<ClipItem>> {
   const supabase = await createClient();
   const {
@@ -190,6 +206,7 @@ export async function submitMissionClipAction(input: {
   const cleanUrls = (input.video_urls ?? [])
     .map((u) => u.trim())
     .filter((u) => u.length > 0);
+  const helpPrompt = (input.help_prompt ?? "").trim();
 
   if (cleanUrls.length === 0) {
     return { ok: false, error: "Please provide at least one video URL" };
@@ -203,10 +220,18 @@ export async function submitMissionClipAction(input: {
       error: "Please enter valid video URLs starting with https://",
     };
   }
+  if (helpPrompt.length > MAX_HELP_PROMPT_LENGTH) {
+    return {
+      ok: false,
+      error: `Help prompt must be ${MAX_HELP_PROMPT_LENGTH} characters or fewer`,
+    };
+  }
 
   const { data, error } = await supabase.rpc("submit_clip_multi", {
     p_video_urls: cleanUrls,
     p_mission_number: input.mission_number,
+    p_help_prompt: helpPrompt,
+    p_mission_week: input.mission_week ?? null,
   });
 
   if (error) {
@@ -223,14 +248,9 @@ export async function submitMissionClipAction(input: {
 export async function confirmBuzzAction(input: {
   clip_id: string;
   kudos_message: string;
-}): Promise<
-  ActionResult<{
-    clip_id: string;
-    buzz_count: number;
-    weekly_support_count: number;
-    unlocked_tickets: number;
-  }>
-> {
+  watch_duration_sec?: number;
+  source?: SupportSource;
+}): Promise<ActionResult<ConfirmBuzzResult>> {
   const supabase = await createClient();
   const {
     data: { user },
@@ -239,6 +259,17 @@ export async function confirmBuzzAction(input: {
   if (!user) {
     return { ok: false, error: "Authentication required" };
   }
+
+  const watchDurationSec = Math.floor(input.watch_duration_sec ?? 0);
+  if (watchDurationSec < MIN_WATCH_DURATION_SEC) {
+    return {
+      ok: false,
+      error: `Watch time incomplete: please watch for at least ${MIN_WATCH_DURATION_SEC} seconds`,
+    };
+  }
+
+  const source: SupportSource =
+    input.source === "DIRECTORY" ? "DIRECTORY" : "QUEUE";
 
   const message = (input.kudos_message ?? "").trim();
   if (message.length < 5 || message.length > 280) {
@@ -251,6 +282,8 @@ export async function confirmBuzzAction(input: {
   const { data, error } = await supabase.rpc("confirm_buzz", {
     p_clip_id: input.clip_id,
     p_kudos_message: message,
+    p_watch_duration_sec: watchDurationSec,
+    p_source: source,
   });
 
   if (error) {
@@ -261,16 +294,122 @@ export async function confirmBuzzAction(input: {
   revalidatePath("/hub");
   revalidatePath("/community");
   revalidatePath("/inbox");
+  revalidatePath("/profile");
+
+  const payload = data as Partial<ConfirmBuzzResult>;
+  return {
+    ok: true,
+    data: {
+      clip_id: String(payload.clip_id ?? input.clip_id),
+      buzz_count: Number(payload.buzz_count ?? 0),
+      weekly_support_count: Number(payload.weekly_support_count ?? 0),
+      unlocked_tickets: Number(payload.unlocked_tickets ?? 1),
+      daily_buzz_count: Number(payload.daily_buzz_count ?? 1),
+      daily_buzz_limit: Number(payload.daily_buzz_limit ?? 6),
+      buzz_more_awarded: Number(payload.buzz_more_awarded ?? 10),
+      is_retro_bonus: Boolean(payload.is_retro_bonus),
+      weekly_buzz_more: Number(payload.weekly_buzz_more ?? 0),
+      season_buzz_more: Number(payload.season_buzz_more ?? 0),
+    },
+  };
+}
+
+export async function awardHoneyAction(input: {
+  support_id: string;
+  tier: HoneyRewardTier;
+}): Promise<ActionResult<AwardHoneyResult>> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { ok: false, error: "Authentication required" };
+  }
+
+  const { data, error } = await supabase.rpc("award_honey", {
+    p_support_id: input.support_id,
+    p_tier: input.tier,
+  });
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+
+  revalidatePath("/hub");
+  revalidatePath("/inbox");
+  revalidatePath("/community");
+  revalidatePath("/profile");
+
+  const raw = data as Partial<AwardHoneyResult>;
+  return {
+    ok: true,
+    data: {
+      status: raw.status === "CONVERTED_THANK_YOU" ? "CONVERTED_THANK_YOU" : "AWARDED",
+      support_id: String(raw.support_id ?? input.support_id),
+      clip_id: String(raw.clip_id ?? ""),
+      reward_type: raw.reward_type ?? input.tier,
+      honey_awarded: Number(raw.honey_awarded ?? 0),
+      buzz_more_bonus: Number(raw.buzz_more_bonus ?? 0),
+      best_feedback_remaining: Number(raw.best_feedback_remaining ?? 0),
+      helpful_tip_remaining: Number(raw.helpful_tip_remaining ?? 0),
+    },
+  };
+}
+
+export async function flagFakeSupportAction(input: {
+  support_id: string;
+}): Promise<ActionResult<{ support_id: string; is_flagged_fake: boolean }>> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { ok: false, error: "Authentication required" };
+  }
+
+  const { data, error } = await supabase.rpc("flag_fake_support", {
+    p_support_id: input.support_id,
+  });
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+
+  revalidatePath("/hub");
+  revalidatePath("/inbox");
 
   return {
     ok: true,
-    data: data as {
-      clip_id: string;
-      buzz_count: number;
-      weekly_support_count: number;
-      unlocked_tickets: number;
-    },
+    data: data as { support_id: string; is_flagged_fake: boolean },
   };
+}
+
+export async function activateSpotlightAction(input: {
+  clip_id: string;
+}): Promise<ActionResult<ActivateSpotlightResult>> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { ok: false, error: "Authentication required" };
+  }
+
+  const { data, error } = await supabase.rpc("activate_spotlight", {
+    p_clip_id: input.clip_id,
+  });
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+
+  revalidatePath("/hub");
+  revalidatePath("/profile");
+
+  return { ok: true, data: data as ActivateSpotlightResult };
 }
 
 export async function fetchBuzzQueueAction(input?: {
@@ -285,6 +424,15 @@ export async function fetchBuzzQueueAction(input?: {
     return { ok: false, error: "Authentication required" };
   }
 
+  const waterfallRes = await supabase.rpc("get_waterfall_queue", {
+    p_exclude_ids: input?.exclude_ids ?? [],
+    p_limit: 3,
+  });
+
+  if (!waterfallRes.error) {
+    return { ok: true, data: (waterfallRes.data ?? []) as ClipItem[] };
+  }
+
   const { data, error } = await supabase.rpc("get_buzz_queue", {
     p_exclude_ids: input?.exclude_ids ?? [],
     p_soft_cap: 5,
@@ -296,6 +444,54 @@ export async function fetchBuzzQueueAction(input?: {
   }
 
   return { ok: true, data: (data ?? []) as ClipItem[] };
+}
+
+export async function fetchWaveFeedAction(input?: {
+  wave?: WaveNumber | null;
+  limit?: number;
+}): Promise<ActionResult<WaveClipItem[]>> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { ok: false, error: "Authentication required" };
+  }
+
+  const { data, error } = await supabase.rpc("get_wave_feed", {
+    p_wave: input?.wave ?? null,
+    p_limit: input?.limit ?? 12,
+  });
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+
+  return { ok: true, data: (data ?? []) as WaveClipItem[] };
+}
+
+export async function fetchDirectoryClipsAction(input: {
+  creator_uid: string;
+}): Promise<ActionResult<DirectoryClipItem[]>> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { ok: false, error: "Authentication required" };
+  }
+
+  const { data, error } = await supabase.rpc("get_directory_clips", {
+    p_creator_uid: input.creator_uid,
+  });
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+
+  return { ok: true, data: (data ?? []) as DirectoryClipItem[] };
 }
 
 export async function signOutAction(): Promise<void> {

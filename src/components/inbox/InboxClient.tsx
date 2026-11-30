@@ -1,23 +1,37 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { toast } from "@yusufceng1z/ding-react";
 import { M3eAvatar } from "@m3e/react/avatar";
 import { M3eButton } from "@m3e/react/button";
 import { M3eCard } from "@m3e/react/card";
 import { M3eFilterChip, M3eFilterChipSet } from "@m3e/react/chips";
 import { M3eHeading } from "@m3e/react/heading";
 import type { M3eFilterChipSetElement } from "@m3e/web/chips";
-import { ExternalLink, HeartHandshake, Inbox, Plus, Zap } from "lucide-react";
+import {
+  Award,
+  ExternalLink,
+  Flag,
+  HeartHandshake,
+  Inbox,
+  Lightbulb,
+  Lock,
+  Plus,
+  Zap,
+} from "lucide-react";
+import { awardHoneyAction, flagFakeSupportAction } from "@/app/actions";
 import { useLocale } from "@/components/i18n/LocaleContext";
 import { PlatformIcon } from "@/components/icons/PlatformIcons";
 import { useAppShell } from "@/components/shell/AppShellContext";
 import {
   formatRelativeBangkok,
   getInitials,
+  isSameUniversity,
   platformLabel,
 } from "@/lib/buzz";
-import type { SupportKudosItem } from "@/types/buzz";
+import { formatUniversityCompact } from "@/lib/universities";
+import type { HoneyRewardTier, SupportKudosItem } from "@/types/buzz";
 
 export interface InboxClientProps {
   kudosItems: SupportKudosItem[];
@@ -28,24 +42,75 @@ type MissionFilter = "ALL" | "1" | "2" | "3";
 
 export function InboxClient({ kudosItems, currentWeekId }: InboxClientProps) {
   const { locale, t } = useLocale();
-  const { openSubmitSheet, ticketSummary } = useAppShell();
+  const {
+    profile,
+    myClips,
+    setMyClips,
+    openSubmitSheet,
+    ticketSummary,
+    refreshAppData,
+  } = useAppShell();
+
+  const [items, setItems] = useState<SupportKudosItem[]>(kudosItems);
   const [missionFilter, setMissionFilter] = useState<MissionFilter>("ALL");
+  const [pendingSupportId, setPendingSupportId] = useState<string | null>(null);
+  const [confirmFlagId, setConfirmFlagId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setItems(kudosItems);
+  }, [kudosItems]);
+
+  // Track clip remaining Honey budgets across all clips
+  const clipBudgets = useMemo(() => {
+    const map = new Map<
+      string,
+      { best: number; helpful: number; missionNumber?: 1 | 2 | 3 }
+    >();
+    for (const clip of myClips) {
+      map.set(clip.clip_id, {
+        best: clip.best_feedback_remaining ?? 1,
+        helpful: clip.helpful_tip_remaining ?? 2,
+        missionNumber: clip.mission_number,
+      });
+    }
+    for (const item of items) {
+      if (!map.has(item.clip_id)) {
+        map.set(item.clip_id, {
+          best: item.best_feedback_remaining ?? 1,
+          helpful: item.helpful_tip_remaining ?? 2,
+          missionNumber: item.mission_number,
+        });
+      }
+    }
+    return map;
+  }, [myClips, items]);
+
+  // Guardrail 3: 1-on-1 Weekly Lock set (`${week_id}:${supporter_uid}`)
+  const rewardedPairsByWeek = useMemo(() => {
+    const locked = new Set<string>();
+    for (const item of items) {
+      if ((item.honey_awarded ?? 0) > 0) {
+        locked.add(`${item.week_id}:${item.supporter_uid}`);
+      }
+    }
+    return locked;
+  }, [items]);
 
   const countsByMission = useMemo(() => {
     const counts = { 1: 0, 2: 0, 3: 0 };
-    for (const item of kudosItems) {
+    for (const item of items) {
       if (item.mission_number === 1) counts[1] += 1;
       if (item.mission_number === 2) counts[2] += 1;
       if (item.mission_number === 3) counts[3] += 1;
     }
     return counts;
-  }, [kudosItems]);
+  }, [items]);
 
   const filteredItems = useMemo(() => {
-    if (missionFilter === "ALL") return kudosItems;
+    if (missionFilter === "ALL") return items;
     const target = Number.parseInt(missionFilter, 10);
-    return kudosItems.filter((item) => item.mission_number === target);
-  }, [kudosItems, missionFilter]);
+    return items.filter((item) => item.mission_number === target);
+  }, [items, missionFilter]);
 
   const currentWeekItems = useMemo(
     () => filteredItems.filter((item) => item.week_id === currentWeekId),
@@ -65,76 +130,403 @@ export function InboxClient({ kudosItems, currentWeekId }: InboxClientProps) {
     }
   };
 
-  const renderKudosCard = (item: SupportKudosItem) => (
-    <div
-      key={item.support_id}
-      className="flex flex-col gap-3 rounded-2xl border border-[rgba(26,26,24,0.08)] bg-[#FFFFFF] p-4"
-    >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <M3eAvatar
-            style={
-              {
-                "--m3e-avatar-color": "#FEF7E0",
-                "--m3e-avatar-label-color": "#291F00",
-                "--m3e-avatar-size": "42px",
-              } as React.CSSProperties
+  const handleAwardHoney = async (
+    item: SupportKudosItem,
+    tier: HoneyRewardTier,
+  ) => {
+    if (pendingSupportId) return;
+    setPendingSupportId(item.support_id);
+    const toastId = toast.loading(
+      tier === "BEST_FEEDBACK"
+        ? t.inbox.bestFeedbackBtn
+        : t.inbox.helpfulTipBtn,
+    );
+
+    const res = await awardHoneyAction({
+      support_id: item.support_id,
+      tier,
+    });
+    setPendingSupportId(null);
+
+    if (!res.ok || !res.data) {
+      toast.update(toastId, {
+        type: "error",
+        title: res.error ?? t.inbox.lockedNoQuota,
+        duration: 5500,
+      });
+      return;
+    }
+
+    const result = res.data;
+    if (result.status === "CONVERTED_THANK_YOU") {
+      toast.update(toastId, {
+        type: "info",
+        title: t.inbox.awardConvertedThankYou,
+        duration: 6500,
+      });
+    } else {
+      const bonusSuffix =
+        result.buzz_more_bonus > 0
+          ? ` (+${result.buzz_more_bonus} Buzz More)`
+          : "";
+      toast.update(toastId, {
+        type: "success",
+        title: `${
+          tier === "BEST_FEEDBACK"
+            ? t.inbox.awardSuccessBest
+            : t.inbox.awardSuccessTip
+        }${bonusSuffix}`,
+        duration: 4500,
+      });
+    }
+
+    // Update local inbox rows & clip remaining budgets optimistically
+    setItems((prev) =>
+      prev.map((row) => {
+        if (row.support_id === item.support_id) {
+          return {
+            ...row,
+            reward_type: result.reward_type,
+            honey_awarded: result.honey_awarded,
+            best_feedback_remaining: result.best_feedback_remaining,
+            helpful_tip_remaining: result.helpful_tip_remaining,
+          };
+        }
+        if (row.clip_id === item.clip_id) {
+          return {
+            ...row,
+            best_feedback_remaining: result.best_feedback_remaining,
+            helpful_tip_remaining: result.helpful_tip_remaining,
+          };
+        }
+        return row;
+      }),
+    );
+
+    setMyClips((prev) =>
+      prev.map((c) =>
+        c.clip_id === item.clip_id
+          ? {
+              ...c,
+              best_feedback_remaining: result.best_feedback_remaining,
+              helpful_tip_remaining: result.helpful_tip_remaining,
             }
-          >
-            {getInitials(item.supporter_name)}
-          </M3eAvatar>
-          <div className="min-w-0">
-            <p className="thai-safe truncate text-base font-semibold text-[#1A1A18]">
-              {item.supporter_name}
-            </p>
-            <p className="tabular-nums text-xs text-[#575752]">
-              {item.supporter_gsa_id} ·{" "}
-              {formatRelativeBangkok(item.created_at, locale)}
-            </p>
+          : c,
+      ),
+    );
+
+    refreshAppData();
+  };
+
+  const handleFlagFake = async (item: SupportKudosItem) => {
+    if (pendingSupportId) return;
+    setPendingSupportId(item.support_id);
+    const toastId = toast.loading(t.inbox.flagFakeBtn);
+
+    const res = await flagFakeSupportAction({ support_id: item.support_id });
+    setPendingSupportId(null);
+    setConfirmFlagId(null);
+
+    if (!res.ok) {
+      toast.update(toastId, {
+        type: "error",
+        title: res.error ?? t.inbox.flagFakeBtn,
+        duration: 5000,
+      });
+      return;
+    }
+
+    toast.update(toastId, {
+      type: "warning",
+      title: t.inbox.flagSuccess,
+      duration: 4500,
+    });
+
+    setItems((prev) =>
+      prev.map((row) =>
+        row.support_id === item.support_id
+          ? { ...row, is_flagged_fake: true }
+          : row,
+      ),
+    );
+    refreshAppData();
+  };
+
+  const renderKudosCard = (item: SupportKudosItem) => {
+    const budget = clipBudgets.get(item.clip_id) ?? {
+      best: item.best_feedback_remaining ?? 1,
+      helpful: item.helpful_tip_remaining ?? 2,
+    };
+    const isDirectorySource = item.source === "DIRECTORY";
+    const isRewarded =
+      Boolean(item.reward_type) && item.reward_type !== "NONE";
+    const isFlagged = Boolean(item.is_flagged_fake);
+    const isWeeklyLocked =
+      !isRewarded &&
+      rewardedPairsByWeek.has(`${item.week_id}:${item.supporter_uid}`);
+    const sameUni = isSameUniversity(profile.university, item.supporter_university);
+    const compactSupporterUni = item.supporter_university
+      ? formatUniversityCompact(item.supporter_university, locale) ||
+        item.supporter_university
+      : null;
+    const isPending = pendingSupportId === item.support_id;
+    const isConfirmingFlag = confirmFlagId === item.support_id;
+
+    const canAwardBest =
+      !isDirectorySource &&
+      !isRewarded &&
+      !isFlagged &&
+      !isWeeklyLocked &&
+      budget.best > 0 &&
+      !isPending;
+    const canAwardHelpful =
+      !isDirectorySource &&
+      !isRewarded &&
+      !isFlagged &&
+      !isWeeklyLocked &&
+      budget.helpful > 0 &&
+      !isPending;
+
+    return (
+      <div
+        key={item.support_id}
+        className={`flex flex-col gap-3 rounded-2xl border p-4 ${
+          isFlagged
+            ? "border-[#D93025]/25 bg-[#FCE8E6]/35"
+            : item.reward_type === "BEST_FEEDBACK"
+              ? "border-[#FBBC04] bg-[#FEF7E0]/40"
+              : "border-[rgba(26,26,24,0.08)] bg-[#FFFFFF]"
+        }`}
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <M3eAvatar
+              style={
+                {
+                  "--m3e-avatar-color": "#FEF7E0",
+                  "--m3e-avatar-label-color": "#291F00",
+                  "--m3e-avatar-size": "42px",
+                } as React.CSSProperties
+              }
+            >
+              {getInitials(item.supporter_name)}
+            </M3eAvatar>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <p className="thai-safe truncate text-base font-semibold text-[#1A1A18]">
+                  {item.supporter_name}
+                </p>
+                {compactSupporterUni ? (
+                  <span className="thai-safe rounded-md bg-[#F1F1EE] px-2 py-0.5 text-[11px] font-medium text-[#575752]">
+                    {compactSupporterUni}
+                  </span>
+                ) : null}
+                {sameUni ? (
+                  <span className="thai-safe rounded-md bg-[#FEF7E0] px-2 py-0.5 text-[11px] font-medium text-[#8A5300]">
+                    {t.inbox.sameUniTag}
+                  </span>
+                ) : null}
+              </div>
+              <p className="tabular-nums text-xs text-[#575752]">
+                {item.supporter_gsa_id} ·{" "}
+                {formatRelativeBangkok(item.created_at, locale)}
+                {item.watch_duration_sec ? ` · 👁️ ${item.watch_duration_sec}s` : ""}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span
+              className={`thai-safe rounded-lg px-2 py-1 text-[11px] font-semibold ${
+                isDirectorySource
+                  ? "bg-[#F1F1EE] text-[#575752]"
+                  : "bg-[#FEF7E0] text-[#8A5300]"
+              }`}
+            >
+              {isDirectorySource
+                ? t.inbox.sourceDirectoryBadge
+                : t.inbox.sourceQueueBadge}
+            </span>
+            {item.mission_number ? (
+              <span className="rounded-lg border border-[rgba(26,26,24,0.08)] bg-[#F7F7F5] px-2 py-1 text-xs font-medium text-[#1A1A18]">
+                {t.hub.missionLabel}
+                {item.mission_number}
+              </span>
+            ) : null}
+            {item.platform ? (
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-[rgba(26,26,24,0.08)] bg-[#F7F7F5] px-2 py-1 text-xs font-medium text-[#1A1A18]">
+                <PlatformIcon platform={item.platform} className="h-3.5 w-3.5 shrink-0" />
+                <span>{platformLabel(item.platform)}</span>
+              </span>
+            ) : null}
+            {item.week_id !== currentWeekId ? (
+              <span className="tabular-nums rounded-lg bg-[#F1F1EE] px-2 py-1 text-xs font-medium text-[#575752]">
+                {item.week_id}
+              </span>
+            ) : null}
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {item.mission_number ? (
-            <span className="rounded-lg border border-[rgba(26,26,24,0.08)] bg-[#F7F7F5] px-2 py-1 text-xs font-medium text-[#1A1A18]">
-              {t.hub.missionLabel}
-              {item.mission_number}
-            </span>
-          ) : null}
-          {item.platform ? (
-            <span className="inline-flex items-center gap-2 rounded-lg border border-[rgba(26,26,24,0.08)] bg-[#F7F7F5] px-2 py-1 text-xs font-medium text-[#1A1A18]">
-              <PlatformIcon platform={item.platform} className="h-4 w-4 shrink-0" />
-              <span>{platformLabel(item.platform)}</span>
-            </span>
-          ) : null}
-          {item.week_id !== currentWeekId ? (
-            <span className="tabular-nums rounded-lg bg-[#F1F1EE] px-2 py-1 text-xs font-medium text-[#575752]">
-              {item.week_id}
-            </span>
-          ) : null}
+        {/* Body Large 16px Thai-safe Kudos text */}
+        <p className="thai-safe break-words text-base leading-relaxed text-[#1A1A18]">
+          {item.kudos_message}
+        </p>
+
+        {/* Reward Status / Creator Honey Award Controls + Anti-Collusion Guardrails */}
+        <div className="flex flex-col gap-2 border-t border-[rgba(26,26,24,0.08)] pt-3">
+          {isFlagged ? (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="thai-safe inline-flex items-center gap-1.5 rounded-lg bg-[#FCE8E6] px-2.5 py-1 text-xs font-semibold text-[#8C1D18]">
+                <Flag className="h-3.5 w-3.5 stroke-[1.75]" aria-hidden="true" />
+                {t.inbox.flaggedBadge}
+              </span>
+              {item.video_url ? (
+                <a
+                  href={item.video_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-[#1A73E8] hover:bg-[#E8F0FE]"
+                >
+                  <span>{t.inbox.watchClip}</span>
+                  <ExternalLink className="h-3.5 w-3.5 stroke-[1.5]" aria-hidden="true" />
+                </a>
+              ) : null}
+            </div>
+          ) : isRewarded ? (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span
+                className={`thai-safe inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                  item.reward_type === "BEST_FEEDBACK"
+                    ? "bg-[#FBBC04] text-[#291F00]"
+                    : item.reward_type === "HELPFUL_TIP"
+                      ? "bg-[#E6F4EA] text-[#188038]"
+                      : "bg-[#F1F1EE] text-[#575752]"
+                }`}
+              >
+                {item.reward_type === "BEST_FEEDBACK"
+                  ? t.inbox.bestFeedbackBadge
+                  : item.reward_type === "HELPFUL_TIP"
+                    ? t.inbox.helpfulTipBadge
+                    : t.inbox.thankYouBadge}
+              </span>
+              {item.video_url ? (
+                <a
+                  href={item.video_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-[#1A73E8] hover:bg-[#E8F0FE]"
+                >
+                  <span>{t.inbox.watchClip}</span>
+                  <ExternalLink className="h-3.5 w-3.5 stroke-[1.5]" aria-hidden="true" />
+                </a>
+              ) : null}
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2">
+              {/* Guardrail Lock Explanations */}
+              {isDirectorySource ? (
+                <p className="thai-safe inline-flex items-center gap-1.5 text-xs text-[#575752]">
+                  <Lock className="h-3.5 w-3.5 shrink-0 text-[#7A7A74]" aria-hidden="true" />
+                  <span>{t.inbox.lockedDirectory}</span>
+                </p>
+              ) : isWeeklyLocked ? (
+                <p className="thai-safe inline-flex items-center gap-1.5 text-xs text-[#8A5300]">
+                  <Lock className="h-3.5 w-3.5 shrink-0 text-[#8A5300]" aria-hidden="true" />
+                  <span>{t.inbox.lockedWeeklyLock}</span>
+                </p>
+              ) : null}
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {!isDirectorySource ? (
+                    <>
+                      <button
+                        type="button"
+                        disabled={!canAwardBest}
+                        onClick={() => void handleAwardHoney(item, "BEST_FEEDBACK")}
+                        title={
+                          isWeeklyLocked
+                            ? t.inbox.lockedWeeklyLock
+                            : budget.best <= 0
+                              ? t.inbox.lockedNoQuota
+                              : t.inbox.bestFeedbackBtn
+                        }
+                        className="thai-safe inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#FBBC04] px-3 py-1.5 text-xs font-semibold text-[#291F00] transition-colors hover:bg-[#F2B400] disabled:cursor-not-allowed disabled:bg-[#F1F1EE] disabled:text-[#7A7A74]"
+                      >
+                        <Award className="h-4 w-4 stroke-[1.75]" aria-hidden="true" />
+                        <span>{t.inbox.bestFeedbackBtn}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={!canAwardHelpful}
+                        onClick={() => void handleAwardHoney(item, "HELPFUL_TIP")}
+                        title={
+                          isWeeklyLocked
+                            ? t.inbox.lockedWeeklyLock
+                            : budget.helpful <= 0
+                              ? t.inbox.lockedNoQuota
+                              : t.inbox.helpfulTipBtn
+                        }
+                        className="thai-safe inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#188038]/30 bg-[#E6F4EA] px-3 py-1.5 text-xs font-semibold text-[#188038] transition-colors hover:bg-[#D7EEDC] disabled:cursor-not-allowed disabled:border-[rgba(26,26,24,0.08)] disabled:bg-[#F1F1EE] disabled:text-[#7A7A74]"
+                      >
+                        <Lightbulb className="h-4 w-4 stroke-[1.75]" aria-hidden="true" />
+                        <span>{t.inbox.helpfulTipBtn}</span>
+                      </button>
+                    </>
+                  ) : null}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {isConfirmingFlag ? (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={isPending}
+                        onClick={() => void handleFlagFake(item)}
+                        className="thai-safe inline-flex min-h-[36px] items-center rounded-lg bg-[#D93025] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#B3261E] disabled:opacity-60"
+                      >
+                        {t.inbox.flagFakeConfirm}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmFlagId(null)}
+                        className="thai-safe inline-flex min-h-[36px] items-center rounded-lg border border-[rgba(26,26,24,0.12)] bg-white px-2.5 py-1 text-xs font-medium text-[#575752]"
+                      >
+                        {t.inbox.flagFakeCancel}
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={isPending}
+                      onClick={() => setConfirmFlagId(item.support_id)}
+                      className="thai-safe inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2 text-xs font-medium text-[#7A7A74] transition-colors hover:bg-[#FCE8E6] hover:text-[#D93025]"
+                    >
+                      <Flag className="h-3.5 w-3.5 stroke-[1.5]" aria-hidden="true" />
+                      <span>{t.inbox.flagFakeBtn}</span>
+                    </button>
+                  )}
+
+                  {item.video_url ? (
+                    <a
+                      href={item.video_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-[#1A73E8] hover:bg-[#E8F0FE]"
+                    >
+                      <span>{t.inbox.watchClip}</span>
+                      <ExternalLink className="h-3.5 w-3.5 stroke-[1.5]" aria-hidden="true" />
+                    </a>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </div>
-
-      {/* Body Large 16px Thai-safe Kudos text */}
-      <p className="thai-safe break-words text-base leading-relaxed text-[#1A1A18]">
-        {item.kudos_message}
-      </p>
-
-      {item.video_url ? (
-        <div className="flex items-center justify-end border-t border-[rgba(26,26,24,0.08)] pt-3">
-          <a
-            href={item.video_url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex min-h-[36px] items-center gap-2 rounded-lg px-2 text-xs font-medium text-[#1A73E8] hover:bg-[#E8F0FE]"
-          >
-            <span>{t.inbox.watchClip}</span>
-            <ExternalLink className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
-          </a>
-        </div>
-      ) : null}
-    </div>
-  );
+    );
+  };
 
   return (
     <div className="flex flex-col gap-5 pb-8">
@@ -154,9 +546,30 @@ export function InboxClient({ kudosItems, currentWeekId }: InboxClientProps) {
         </div>
 
         <span className="tabular-nums rounded-xl border border-[rgba(26,26,24,0.1)] bg-[#FFFFFF] px-3 py-2 text-xs font-medium text-[#1A1A18]">
-          {kudosItems.length} {t.inbox.receivedCountSuffix}
+          {items.length} {t.inbox.receivedCountSuffix}
         </span>
       </div>
+
+      {/* Active Weekly Clips Honey Budget Strip */}
+      {myClips.length > 0 ? (
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          {myClips.map((clip) => (
+            <div
+              key={clip.clip_id}
+              className="flex items-center justify-between gap-2 rounded-xl border border-[#FBBC04]/40 bg-[#FEF7E0]/70 px-3 py-2.5 text-xs text-[#291F00]"
+            >
+              <span className="thai-safe font-semibold">
+                {t.hub.missionLabel}
+                {clip.mission_number}
+              </span>
+              <span className="tabular-nums font-medium">
+                👑 {clip.best_feedback_remaining ?? 1}/1 · 💡{" "}
+                {clip.helpful_tip_remaining ?? 2}/2
+              </span>
+            </div>
+          ))}
+        </div>
+      ) : null}
 
       {/* Mission Filter Chips */}
       <div className="overflow-x-auto pb-1">
@@ -171,7 +584,7 @@ export function InboxClient({ kudosItems, currentWeekId }: InboxClientProps) {
             selected={missionFilter === "ALL"}
             variant="outlined"
           >
-            {t.inbox.filterAll} ({kudosItems.length})
+            {t.inbox.filterAll} ({items.length})
           </M3eFilterChip>
           <M3eFilterChip
             value="1"
@@ -197,7 +610,7 @@ export function InboxClient({ kudosItems, currentWeekId }: InboxClientProps) {
         </M3eFilterChipSet>
       </div>
 
-      {kudosItems.length === 0 ? (
+      {items.length === 0 ? (
         <M3eCard
           variant="outlined"
           className="w-full"

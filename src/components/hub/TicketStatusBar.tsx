@@ -4,14 +4,15 @@ import { useEffect, useState } from "react";
 import { M3eButton } from "@m3e/react/button";
 import { M3eCard } from "@m3e/react/card";
 import { M3eLinearProgressIndicator } from "@m3e/react/progress-indicator";
-import { CheckCircle2, Clock, Plus } from "lucide-react";
+import { CheckCircle2, Clock, Plus, Zap } from "lucide-react";
 import { useLocale } from "@/components/i18n/LocaleContext";
 import { useAppShell } from "@/components/shell/AppShellContext";
 import { getBangkokWeekCountdown } from "@/lib/buzz";
 
 export function TicketStatusBar() {
   const { locale, t } = useLocale();
-  const { weeklySupportCount, ticketSummary, openSubmitSheet } = useAppShell();
+  const { weeklySupportCount, wallet, ticketSummary, openSubmitSheet } =
+    useAppShell();
   const [countdown, setCountdown] = useState(() => getBangkokWeekCountdown());
 
   useEffect(() => {
@@ -23,6 +24,7 @@ export function TicketStatusBar() {
 
   const progressValue = Math.min(weeklySupportCount, 6);
   const allSubmitted = ticketSummary.submittedCount >= 3;
+  const isDailyCapped = wallet.daily_buzz_count >= wallet.daily_buzz_limit;
 
   const ctaLabel =
     ticketSummary.remainingUnlockedCount > 0
@@ -48,7 +50,7 @@ export function TicketStatusBar() {
       <div slot="content" className="flex flex-col gap-4">
         {/* Top row: Bangkok week countdown + primary Submit CTA */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex min-h-[36px] items-center gap-2 rounded-lg border border-[rgba(26,26,24,0.08)] bg-[#F7F7F5] px-3 py-1 text-xs font-medium text-[#1A1A18] tabular-nums">
               <Clock className="h-4 w-4 text-[#575752] stroke-[1.5]" aria-hidden="true" />
               <span>
@@ -57,9 +59,32 @@ export function TicketStatusBar() {
               </span>
             </span>
 
-            <span className="tabular-nums text-xs font-medium text-[#575752]">
-              {ticketSummary.submittedCount}/3 {t.ticketBar.submittedLabel} ·{" "}
-              {weeklySupportCount}/6 {t.ticketBar.supportsLabel}
+            {/* Daily Buzz Cap Pill (Max 6/day) */}
+            <span
+              className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border px-3 py-1 text-xs font-semibold tabular-nums ${
+                isDailyCapped
+                  ? "border-[#D93025]/30 bg-[#FCE8E6] text-[#8C1D18]"
+                  : "border-[rgba(26,26,24,0.08)] bg-[#F7F7F5] text-[#1A1A18]"
+              }`}
+            >
+              <Zap
+                className={`h-3.5 w-3.5 stroke-[1.75] ${
+                  isDailyCapped ? "text-[#D93025]" : "text-[#8A5300]"
+                }`}
+                aria-hidden="true"
+              />
+              <span>
+                {t.ticketBar.dailyBuzzLabel}: {wallet.daily_buzz_count}/
+                {wallet.daily_buzz_limit}
+              </span>
+            </span>
+
+            {/* Dual-Currency Honey Wallet Pill */}
+            <span className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#FBBC04]/45 bg-[#FEF7E0] px-3 py-1 text-xs font-semibold text-[#291F00] tabular-nums">
+              <span>🍯 {wallet.weekly_honey_earned}</span>
+              <span className="font-normal text-[#8A5300]">
+                ({wallet.honey_spendable} {t.ticketBar.honeySpendableLabel})
+              </span>
             </span>
           </div>
 
@@ -81,10 +106,21 @@ export function TicketStatusBar() {
           </M3eButton>
         </div>
 
+        {isDailyCapped ? (
+          <div className="thai-safe rounded-xl border border-[#D93025]/25 bg-[#FCE8E6] px-3 py-2 text-xs font-medium text-[#8C1D18]">
+            {t.ticketBar.dailyCapReached}
+          </div>
+        ) : null}
+
         {/* 6-step weekly unlock track */}
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="text-[#575752]">{t.ticketBar.trackLabel}</span>
+            <span className="text-[#575752]">
+              {t.ticketBar.trackLabel} ·{" "}
+              <span className="tabular-nums font-medium text-[#1A1A18]">
+                {weeklySupportCount}/6 {t.ticketBar.supportsLabel}
+              </span>
+            </span>
             <span className="tabular-nums font-medium text-[#1A1A18]">
               {ticketSummary.nextUnlockSupportsNeeded === 0
                 ? t.ticketBar.allUnlocked

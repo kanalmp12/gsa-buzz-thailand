@@ -324,20 +324,24 @@ export function LandingClient({
       {/* Desktop Top Navigation Bar (>= 1024px) */}
       <header className="hidden lg:mx-auto lg:flex lg:w-full lg:max-w-[1160px] lg:items-center lg:justify-between lg:px-10 lg:pb-2 lg:pt-6">
         <div className="flex items-center gap-3">
-          <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#161823] text-white">
-            <Zap className="h-4 w-4 text-[#FE2C55] stroke-[2.2]" aria-hidden="true" />
+          <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#E2E8F0] bg-white p-0.5">
+            <img
+              src="/brand/gsa-buzz-mark.png"
+              alt="GSA Buzz"
+              className="h-full w-full object-contain"
+            />
           </span>
-          <span className="text-lg font-bold tracking-tight text-[#161823]">
+          <span className="text-lg font-bold tracking-tight text-[#0F172A]">
             {t.brand.name}
           </span>
-          <span className="rounded-full bg-[#E6E6E8] px-2.5 py-0.5 text-xs font-medium text-[#575962]">
+          <span className="rounded-full bg-[#FEF7E0] px-2.5 py-0.5 text-xs font-semibold text-[#B45309]">
             {t.brand.batch}
           </span>
         </div>
 
         <div className="flex items-center gap-3">
-          <div className="inline-flex items-center gap-2 rounded-xl border border-[rgba(22,24,35,0.08)] bg-white px-3.5 py-2 text-xs font-medium text-[#575962]">
-            <Clock className="h-4 w-4 text-[#FE2C55] stroke-[1.75]" aria-hidden="true" />
+          <div className="inline-flex items-center gap-2 rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2 text-xs font-medium text-[#475569]">
+            <Clock className="h-4 w-4 text-[#1A73E8] stroke-[1.75]" aria-hidden="true" />
             <span className="thai-safe tabular-nums">
               {t.ticketBar.weekPrefix} {weekCountdown.weekNumber} · {countdownText}
             </span>
@@ -351,13 +355,13 @@ export function LandingClient({
         {/* Left Editorial + Live Pulse Column (Desktop >= 1024px) */}
         <section className="hidden lg:col-span-6 lg:flex lg:flex-col lg:gap-5 xl:col-span-7">
           <div className="flex flex-col gap-3">
-            <p className="thai-safe text-xs font-semibold text-[#FE2C55]">
+            <p className="thai-safe text-xs font-semibold text-[#1A73E8]">
               {t.brand.cohortTag}
             </p>
-            <h2 className="thai-safe max-w-xl text-[38px] font-bold leading-[1.14] tracking-[-0.025em] text-[#161823] xl:text-[44px]">
+            <h2 className="thai-safe max-w-xl text-[38px] font-bold leading-[1.14] tracking-[-0.025em] text-[#0F172A] xl:text-[44px]">
               {t.landing.headline}
             </h2>
-            <p className="thai-safe max-w-lg text-[15px] leading-relaxed text-[#575962]">
+            <p className="thai-safe max-w-lg text-[15px] leading-relaxed text-[#475569]">
               {t.landing.description}
             </p>
           </div>
@@ -365,32 +369,32 @@ export function LandingClient({
           {/* Live Weekly Pulse Card */}
           <div
             aria-label={t.landing.pulseLabel}
-            className="flex flex-col gap-4 rounded-2xl border border-[rgba(22,24,35,0.08)] bg-white p-5 shadow-[0_6px_24px_rgba(22,24,35,0.04)]"
+            className="flex flex-col gap-4 rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-[0_6px_24px_rgba(15,23,42,0.04)]"
           >
             <div className="flex items-center justify-between gap-3">
-              <span className="thai-safe inline-flex items-center gap-2 text-xs font-semibold text-[#161823]">
-                <Zap className="h-4 w-4 text-[#FE2C55] stroke-[2]" aria-hidden="true" />
+              <span className="thai-safe inline-flex items-center gap-2 text-xs font-semibold text-[#0F172A]">
+                <Zap className="h-4 w-4 text-[#FBBC04] fill-[#FBBC04] stroke-[2]" aria-hidden="true" />
                 {t.landing.pulseLabel}
               </span>
-              <span className="tabular-nums rounded-full bg-[#F5F5F5] px-2.5 py-0.5 text-xs font-medium text-[#6B6D76]">
+              <span className="tabular-nums rounded-full bg-[#F1F5F9] px-2.5 py-0.5 text-xs font-medium text-[#475569]">
                 {stats.week_id || weekCountdown.weekId}
               </span>
             </div>
 
             <div className="grid grid-cols-3 gap-3">
-              <div className="flex flex-col gap-0.5 rounded-xl bg-[#F5F5F5] px-3.5 py-3">
-                <span className="tabular-nums text-2xl font-bold tracking-tight text-[#161823]">
+              <div className="flex flex-col gap-0.5 rounded-xl bg-[#F8FAFC] px-3.5 py-3">
+                <span className="tabular-nums text-2xl font-bold tracking-tight text-[#0F172A]">
                   {stats.total_buzzes.toLocaleString()}
                 </span>
-                <span className="thai-safe truncate text-xs text-[#6B6D76]">
+                <span className="thai-safe truncate text-xs text-[#64748B]">
                   Buzz
                 </span>
               </div>
 
-              <div className="flex flex-col gap-0.5 rounded-xl bg-[#F5F5F5] px-3.5 py-3">
+              <div className="flex flex-col gap-0.5 rounded-xl bg-[#F8FAFC] px-3.5 py-3">
                 <div className="flex items-center gap-1.5">
-                  <Video className="h-4 w-4 shrink-0 text-[#FE2C55]" aria-hidden="true" />
-                  <span className="tabular-nums text-2xl font-bold tracking-tight text-[#161823]">
+                  <Video className="h-4 w-4 shrink-0 text-[#1A73E8]" aria-hidden="true" />
+                  <span className="tabular-nums text-2xl font-bold tracking-tight text-[#0F172A]">
                     {stats.total_clips.toLocaleString()}
                   </span>
                 </div>
@@ -517,10 +521,10 @@ export function LandingClient({
               <button
                 type="button"
                 onClick={() => setHelpOpen(true)}
-                className="relative flex h-[52px] w-full items-center justify-center rounded-[12px] bg-[#E6E6E8] px-12 text-[15px] font-semibold text-[#161823] transition-colors hover:bg-[#DCDCE0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FE2C55] active:scale-[0.99] lg:hidden"
+                className="relative flex h-[52px] w-full items-center justify-center rounded-[12px] bg-[#F1F5F9] px-12 text-[15px] font-semibold text-[#0F172A] transition-colors hover:bg-[#E2E8F0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8] active:scale-[0.99] lg:hidden"
               >
                 <Zap
-                  className="absolute left-4 h-5 w-5 text-[#FE2C55] stroke-[1.9]"
+                  className="absolute left-4 h-5 w-5 text-[#FBBC04] fill-[#FBBC04] stroke-[1.9]"
                   aria-hidden="true"
                 />
                 <span className="thai-safe tabular-nums truncate">
@@ -529,10 +533,10 @@ export function LandingClient({
               </button>
 
               {isSigningIn ? (
-                <div className="flex items-center justify-center gap-2 pt-1 text-[13px] font-medium text-[#161823]">
+                <div className="flex items-center justify-center gap-2 pt-1 text-[13px] font-medium text-[#0F172A]">
                   <span className="inline-flex items-center gap-1" aria-hidden="true">
-                    <span className="h-2 w-2 animate-pulse rounded-full bg-[#25F4EE]" />
-                    <span className="h-2 w-2 animate-pulse rounded-full bg-[#FE2C55]" />
+                    <span className="h-2 w-2 animate-pulse rounded-full bg-[#1A73E8]" />
+                    <span className="h-2 w-2 animate-pulse rounded-full bg-[#FBBC04]" />
                   </span>
                   <span className="thai-safe">{t.landing.signingIn}</span>
                 </div>
@@ -541,25 +545,25 @@ export function LandingClient({
 
             {/* Bottom Legal Disclaimer + Pinned Mode-Toggle Footer Strip */}
             <div className="mt-auto flex flex-col pt-6 lg:pt-8">
-              <p className="thai-safe px-8 pb-5 text-center text-[12px] leading-[1.55] text-[#73757E]">
+              <p className="thai-safe px-8 pb-5 text-center text-[12px] leading-[1.55] text-[#64748B]">
                 {t.landing.legalPrefix}{" "}
                 <Link
                   href="/terms"
-                  className="font-medium text-[#2B4C7E] hover:underline"
+                  className="font-medium text-[#1A73E8] hover:underline"
                 >
                   {t.landing.terms}
                 </Link>{" "}
                 {t.landing.legalMid}{" "}
                 <Link
                   href="/privacy"
-                  className="font-medium text-[#2B4C7E] hover:underline"
+                  className="font-medium text-[#1A73E8] hover:underline"
                 >
                   {t.landing.privacy}
                 </Link>{" "}
                 {t.landing.legalSuffix}
               </p>
 
-              <footer className="bg-[#E6E6E8] px-6 py-4.5 pb-[max(1.125rem,env(safe-area-inset-bottom,0px))] text-center text-[15px] text-[#575962] md:bg-[#F2F2F4]">
+              <footer className="bg-[#F1F5F9] px-6 py-4.5 pb-[max(1.125rem,env(safe-area-inset-bottom,0px))] text-center text-[15px] text-[#475569]">
                 <p className="thai-safe">
                   {authMode === "signup"
                     ? t.landing.alreadyHaveAccount
@@ -569,7 +573,7 @@ export function LandingClient({
                     onClick={() =>
                       setAuthMode((prev) => (prev === "signup" ? "login" : "signup"))
                     }
-                    className="font-semibold text-[#FE2C55] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FE2C55]"
+                    className="font-semibold text-[#1A73E8] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8]"
                   >
                     {authMode === "signup" ? t.landing.logInAction : t.landing.signUpAction}
                   </button>
@@ -583,25 +587,29 @@ export function LandingClient({
                 role="dialog"
                 aria-modal="true"
                 aria-label={t.landing.helpSheetTitle}
-                className="fixed inset-0 z-50 flex items-end justify-center bg-[rgba(22,24,35,0.45)] md:absolute md:items-end lg:hidden"
+                className="fixed inset-0 z-50 flex items-end justify-center bg-[rgba(15,23,42,0.45)] md:absolute md:items-end lg:hidden"
                 onClick={() => setHelpOpen(false)}
               >
                 <div
-                  className="animate-tiktok-sheet flex w-full max-w-[440px] flex-col gap-5 rounded-t-[24px] bg-white px-6 pb-[max(1.5rem,env(safe-area-inset-bottom,0px))] pt-3 text-[#161823] shadow-xl"
+                  className="animate-tiktok-sheet flex w-full max-w-[440px] flex-col gap-5 rounded-t-[24px] bg-white px-6 pb-[max(1.5rem,env(safe-area-inset-bottom,0px))] pt-3 text-[#0F172A] shadow-xl"
                   onClick={(e) => e.stopPropagation()}
                 >
-                  <div className="mx-auto h-1 w-9 rounded-full bg-[#DCDCE0]" aria-hidden="true" />
+                  <div className="mx-auto h-1 w-9 rounded-full bg-[#CBD5E1]" aria-hidden="true" />
 
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2.5">
-                      <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#161823] text-white">
-                        <Zap className="h-4 w-4 text-[#FE2C55]" aria-hidden="true" />
+                      <span className="inline-flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl border border-[#E2E8F0] bg-white p-0.5">
+                        <img
+                          src="/brand/gsa-buzz-mark.png"
+                          alt="GSA Buzz"
+                          className="h-full w-full object-contain"
+                        />
                       </span>
                       <div>
-                        <h2 className="thai-safe text-base font-bold text-[#161823]">
+                        <h2 className="thai-safe text-base font-bold text-[#0F172A]">
                           {t.landing.helpSheetTitle}
                         </h2>
-                        <p className="thai-safe tabular-nums text-xs text-[#6B6D76]">
+                        <p className="thai-safe tabular-nums text-xs text-[#64748B]">
                           {t.ticketBar.weekPrefix} {weekCountdown.weekNumber} · {countdownText}
                         </p>
                       </div>

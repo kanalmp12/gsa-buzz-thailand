@@ -1,7 +1,12 @@
 "use client";
 
 import { createContext, useContext } from "react";
-import type { ClipItem, TicketSummary, UserProfile } from "@/types/buzz";
+import type {
+  ClipItem,
+  TicketSummary,
+  UserProfile,
+  WalletSummary,
+} from "@/types/buzz";
 
 export type ToastTone = "default" | "success" | "error" | "warning" | "info";
 
@@ -21,6 +26,8 @@ export interface AppShellContextValue {
   setMyClips: React.Dispatch<React.SetStateAction<ClipItem[]>>;
   weeklySupportCount: number;
   setWeeklySupportCount: React.Dispatch<React.SetStateAction<number>>;
+  wallet: WalletSummary;
+  setWallet: React.Dispatch<React.SetStateAction<WalletSummary>>;
   ticketSummary: TicketSummary;
   unreadKudosCount: number;
   openSubmitSheet: (preferredMission?: 1 | 2 | 3) => void;

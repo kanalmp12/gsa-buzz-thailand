@@ -1,9 +1,15 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { getBangkokWeekId } from "@/lib/buzz";
+import {
+  BACKLOG_WEEKLY_LIMIT,
+  CURRENT_CAMPAIGN_WEEK,
+  DAILY_BUZZ_CAP,
+  getBangkokDateString,
+  getBangkokWeekId,
+} from "@/lib/buzz";
 import { sanitizeSocialLinks } from "@/lib/social";
 import { AppShellLoader } from "@/components/shell/AppShellLoader";
-import type { ClipItem, UserProfile } from "@/types/buzz";
+import type { ClipItem, UserProfile, WalletSummary } from "@/types/buzz";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +28,7 @@ export default async function AuthenticatedAppLayout({
   }
 
   const weekId = getBangkokWeekId();
+  const bangkokDate = getBangkokDateString();
 
   const avatarUrl =
     typeof user.user_metadata?.avatar_url === "string"
@@ -63,34 +70,96 @@ export default async function AuthenticatedAppLayout({
     ),
     avatar_url: rawProfile?.avatar_url ?? avatarUrl,
     total_supports_all_time: rawProfile?.total_supports_all_time ?? 0,
+    daily_buzz_count: rawProfile?.daily_buzz_count ?? 0,
+    last_buzz_date: rawProfile?.last_buzz_date ?? bangkokDate,
+    weekly_buzz_earned: rawProfile?.weekly_buzz_earned ?? 0,
+    weekly_honey_earned: rawProfile?.weekly_honey_earned ?? 0,
+    honey_spendable: rawProfile?.honey_spendable ?? 0,
+    weekly_buzz_more: rawProfile?.weekly_buzz_more ?? 0,
+    season_buzz_more: rawProfile?.season_buzz_more ?? 0,
     created_at: rawProfile?.created_at ?? new Date().toISOString(),
     updated_at: rawProfile?.updated_at ?? new Date().toISOString(),
   };
 
-  const [myClipsRes, weeklySupportRes, kudosCountRes] = await Promise.all([
-    supabase
-      .from("clips")
-      .select("*")
-      .eq("creator_uid", user.id)
-      .eq("week_id", weekId)
-      .order("mission_number", { ascending: true }),
-    supabase
-      .from("supports")
-      .select("support_id", { count: "exact", head: true })
-      .eq("supporter_uid", user.id)
-      .eq("week_id", weekId),
-    supabase
-      .from("supports")
-      .select("support_id", { count: "exact", head: true })
-      .eq("creator_uid", user.id)
-      .eq("week_id", weekId),
-  ]);
+  const [myClipsRes, weeklySupportRes, kudosCountRes, walletRes] =
+    await Promise.all([
+      supabase
+        .from("clips")
+        .select("*")
+        .eq("creator_uid", user.id)
+        .eq("week_id", weekId)
+        .order("mission_number", { ascending: true }),
+      supabase
+        .from("supports")
+        .select("support_id", { count: "exact", head: true })
+        .eq("supporter_uid", user.id)
+        .eq("week_id", weekId),
+      supabase
+        .from("supports")
+        .select("support_id", { count: "exact", head: true })
+        .eq("creator_uid", user.id)
+        .eq("week_id", weekId),
+      supabase.rpc("get_my_wallet"),
+    ]);
+
+  const rawWalletRow = Array.isArray(walletRes.data)
+    ? (walletRes.data[0] as Partial<WalletSummary> | undefined)
+    : (walletRes.data as Partial<WalletSummary> | null);
+
+  const fallbackWeeklyBuzz = weeklySupportRes.count ?? 0;
+  const myClips = (myClipsRes.data ?? []) as ClipItem[];
+  const campaignWeek = Number(
+    rawWalletRow?.current_campaign_week ?? CURRENT_CAMPAIGN_WEEK,
+  );
+  const fallbackBacklogCount = myClips.filter(
+    (c) => typeof c.mission_week === "number" && c.mission_week < campaignWeek,
+  ).length;
+
+  const initialWallet: WalletSummary = {
+    week_id: rawWalletRow?.week_id ?? weekId,
+    bangkok_date: rawWalletRow?.bangkok_date ?? bangkokDate,
+    current_campaign_week: campaignWeek,
+    daily_buzz_count: Number(
+      rawWalletRow?.daily_buzz_count ??
+        (safeProfile.last_buzz_date === bangkokDate
+          ? (safeProfile.daily_buzz_count ?? 0)
+          : 0),
+    ),
+    daily_buzz_limit: Number(rawWalletRow?.daily_buzz_limit ?? DAILY_BUZZ_CAP),
+    weekly_buzz_earned: Number(
+      rawWalletRow?.weekly_buzz_earned ?? fallbackWeeklyBuzz,
+    ),
+    weekly_honey_earned: Number(
+      rawWalletRow?.weekly_honey_earned ?? safeProfile.weekly_honey_earned ?? 0,
+    ),
+    honey_spendable: Number(
+      rawWalletRow?.honey_spendable ?? safeProfile.honey_spendable ?? 0,
+    ),
+    same_uni_honey_this_week: Number(
+      rawWalletRow?.same_uni_honey_this_week ?? 0,
+    ),
+    weekly_buzz_more: Number(
+      rawWalletRow?.weekly_buzz_more ?? safeProfile.weekly_buzz_more ?? 0,
+    ),
+    season_buzz_more: Number(
+      rawWalletRow?.season_buzz_more ?? safeProfile.season_buzz_more ?? 0,
+    ),
+    backlog_submitted_this_week: Number(
+      rawWalletRow?.backlog_submitted_this_week ?? fallbackBacklogCount,
+    ),
+    backlog_limit: Number(rawWalletRow?.backlog_limit ?? BACKLOG_WEEKLY_LIMIT),
+    backlog_unlocked:
+      typeof rawWalletRow?.backlog_unlocked === "boolean"
+        ? rawWalletRow.backlog_unlocked
+        : Number(rawWalletRow?.weekly_buzz_earned ?? fallbackWeeklyBuzz) >= 1,
+  };
 
   return (
     <AppShellLoader
       initialProfile={safeProfile}
-      initialMyClips={(myClipsRes.data ?? []) as ClipItem[]}
-      initialWeeklySupportCount={weeklySupportRes.count ?? 0}
+      initialMyClips={myClips}
+      initialWeeklySupportCount={initialWallet.weekly_buzz_earned}
+      initialWallet={initialWallet}
       initialKudosCount={kudosCountRes.count ?? 0}
       weekId={weekId}
     >

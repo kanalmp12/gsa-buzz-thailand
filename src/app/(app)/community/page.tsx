@@ -1,9 +1,9 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { getBangkokWeekId } from "@/lib/buzz";
+import { getThreeTierLeaderboards } from "@/lib/leaderboards";
 import { sanitizeSocialLinks } from "@/lib/social";
 import { CommunityLoader } from "@/components/community/CommunityLoader";
-import type { DirectoryMember, LeaderboardEntry } from "@/types/buzz";
+import type { DirectoryMember } from "@/types/buzz";
 
 export const dynamic = "force-dynamic";
 
@@ -17,36 +17,14 @@ export default async function CommunityPage() {
     redirect("/");
   }
 
-  const weekId = getBangkokWeekId();
-
-  const [leaderboardRes, directoryRes] = await Promise.all([
-    supabase.rpc("get_weekly_leaderboard_v2"),
+  const [leaderboards, directoryRes] = await Promise.all([
+    getThreeTierLeaderboards(supabase),
     supabase.rpc("get_ambassador_directory_v2"),
   ]);
 
-  const rawLeaderboard = (leaderboardRes.data ?? []) as Array<
-    Record<string, unknown>
-  >;
   const rawDirectory = (directoryRes.data ?? []) as Array<
     Record<string, unknown>
   >;
-
-  const leaderboard: LeaderboardEntry[] = rawLeaderboard.map((row) => {
-    const legacyHandle =
-      typeof row.social_handle === "string" ? row.social_handle : null;
-    return {
-      rank: Number(row.rank ?? 0),
-      uid: String(row.uid ?? ""),
-      gsa_id: String(row.gsa_id ?? ""),
-      nickname: String(row.nickname ?? ""),
-      university: String(row.university ?? ""),
-      social_handle: legacyHandle,
-      social_links: sanitizeSocialLinks(row.social_links, legacyHandle),
-      avatar_url: typeof row.avatar_url === "string" ? row.avatar_url : null,
-      weekly_support_count: Number(row.weekly_support_count ?? 0),
-      is_self: Boolean(row.is_self),
-    };
-  });
 
   const directory: DirectoryMember[] = rawDirectory.map((row) => {
     const legacyHandle =
@@ -65,9 +43,9 @@ export default async function CommunityPage() {
 
   return (
     <CommunityLoader
-      leaderboard={leaderboard}
+      leaderboards={leaderboards}
       directory={directory}
-      weekId={weekId}
+      weekId={leaderboards.weekId}
     />
   );
 }

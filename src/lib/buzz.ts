@@ -5,31 +5,245 @@ import type {
   PlatformType,
   TicketSlotStatus,
   TicketSummary,
+  WaveNumber,
 } from "@/types/buzz";
 
 export const GSA_ID_REGEX = /^GSATHB\d{4}$/;
 export const BANGKOK_TZ = "Asia/Bangkok";
+export const CURRENT_CAMPAIGN_WEEK = 7;
+export const BACKLOG_WEEKLY_LIMIT = 3;
+export const BUZZ_MORE_STANDARD_POINTS = 10;
+export const BUZZ_MORE_RETRO_POINTS = 15;
+export const BUZZ_MORE_BEST_FEEDBACK_BONUS = 20;
+export const BUZZ_MORE_HELPFUL_TIP_BONUS = 10;
 export const SOFT_CAP_BUZZ = 5;
+export const DAILY_BUZZ_CAP = 6;
+export const MIN_WATCH_DURATION_SEC = 25;
+export const SPOTLIGHT_COST_HONEY = 5;
+export const SPOTLIGHT_DURATION_MINUTES = 15;
+export const MAX_HELP_PROMPT_LENGTH = 150;
+
+export function isRetroClip(
+  clip: Pick<ClipItem, "mission_week" | "is_retro" | "is_retro_bonus">,
+  currentCampaignWeek = CURRENT_CAMPAIGN_WEEK,
+): boolean {
+  if (typeof clip.is_retro_bonus === "boolean") return clip.is_retro_bonus;
+  if (typeof clip.mission_week === "number") {
+    return clip.mission_week < currentCampaignWeek;
+  }
+  return Boolean(clip.is_retro);
+}
 
 export const QUICK_KUDOS_CHIPS: Record<Locale, readonly string[]> = {
   th: [
-    "ตัดต่อกระชับ ดูจบเพลินมาก",
-    "ข้อมูลชัด เข้าใจง่ายมากครับ",
-    "ตามไปกดถูกใจกับคอมเมนต์ให้แล้ว",
-    "โทนภาพกับเสียงดีมากเลยครับ",
-    "ไอเดียเล่าเรื่องน่าสนใจมาก",
+    "3 วิแรกเปิดน่าสนใจมาก ดูจบเพลินเลยครับ",
+    "ข้อมูลชัด เข้าใจง่าย จังหวะตัดต่อกำลังดี",
+    "ตามไปกดถูกใจกับคอมเมนต์ให้แล้วนะครับ",
+    "เสียงพูดกับซับไตเติลชัดมาก ดูง่ายสุดๆ",
+    "ไอเดียเล่าเรื่องน่าสนใจ ลองเพิ่ม CTA ท้ายคลิปจะปังขึ้นอีก",
   ],
   en: [
-    "Crisp pacing, watched all the way through",
-    "Clear breakdown and helpful tips",
-    "Left a like and comment on the post",
-    "Clean framing and audio quality",
-    "Great angle for this mission",
+    "Strong first 3 seconds, watched all the way through",
+    "Clear breakdown and crisp pacing throughout",
+    "Dropped a like and comment on the post",
+    "Clean framing, audio, and easy-to-read captions",
+    "Great storytelling angle — strong hook for this mission",
   ],
 };
 
+export const HELP_PROMPT_SUGGESTIONS: Record<Locale, readonly string[]> = {
+  th: [
+    "เช็ก 3 วิแรก น่าหยุดดูพอไหม",
+    "จังหวะตัดต่อเร็วหรือช้าไปไหม",
+    "เสียงพูดกับซับไตเติลอ่านง่ายไหม",
+    "Hook กับ CTA ท้ายคลิปโอเคไหม",
+  ],
+  en: [
+    "Does the first 3 seconds hook you?",
+    "How is the editing pace and flow?",
+    "Are voiceover and captions easy to follow?",
+    "Any tips to make the ending CTA stronger?",
+  ],
+};
+
+export function getClipWave(buzzCount: number): WaveNumber {
+  if (buzzCount >= 30) return 4;
+  if (buzzCount >= 15) return 3;
+  if (buzzCount >= 5) return 2;
+  return 1;
+}
+
+export interface WaveMeta {
+  wave: WaveNumber;
+  label: string;
+  shortLabel: string;
+  rangeLabel: string;
+  nextThreshold: number | null;
+  progressBase: number;
+  badgeBg: string;
+  badgeText: string;
+  borderTint: string;
+}
+
+export function getWaveMeta(wave: WaveNumber, locale: Locale = "th"): WaveMeta {
+  switch (wave) {
+    case 1:
+      return {
+        wave: 1,
+        label: locale === "th" ? "Wave 1 · คลื่นช่วยชีวิต" : "Wave 1 · Rescue Wave",
+        shortLabel: locale === "th" ? "Wave 1 ช่วยชีวิต" : "Wave 1 Rescue",
+        rangeLabel: "0–4 Buzz",
+        nextThreshold: 5,
+        progressBase: 0,
+        badgeBg: "#E8F0FE",
+        badgeText: "#174EA6",
+        borderTint: "rgba(26, 115, 232, 0.22)",
+      };
+    case 2:
+      return {
+        wave: 2,
+        label: locale === "th" ? "Wave 2 · คลื่นติดเครื่อง" : "Wave 2 · Momentum",
+        shortLabel: locale === "th" ? "Wave 2 ติดเครื่อง" : "Wave 2 Momentum",
+        rangeLabel: "5–14 Buzz",
+        nextThreshold: 15,
+        progressBase: 5,
+        badgeBg: "#E6F4EA",
+        badgeText: "#188038",
+        borderTint: "rgba(24, 128, 56, 0.22)",
+      };
+    case 3:
+      return {
+        wave: 3,
+        label: locale === "th" ? "Wave 3 · คลื่นไวรัล" : "Wave 3 · Viral Surge",
+        shortLabel: locale === "th" ? "Wave 3 ไวรัล" : "Wave 3 Viral",
+        rangeLabel: "15–29 Buzz",
+        nextThreshold: 30,
+        progressBase: 15,
+        badgeBg: "#FCE8E6",
+        badgeText: "#B3261E",
+        borderTint: "rgba(217, 48, 37, 0.22)",
+      };
+    case 4:
+      return {
+        wave: 4,
+        label: locale === "th" ? "Wave 4 · Hall of Buzz" : "Wave 4 · Hall of Buzz",
+        shortLabel: "Wave 4 Hall of Buzz",
+        rangeLabel: "30+ Buzz",
+        nextThreshold: null,
+        progressBase: 30,
+        badgeBg: "#FEF7E0",
+        badgeText: "#8A5300",
+        borderTint: "rgba(251, 188, 4, 0.45)",
+      };
+  }
+}
+
+export function isSameUniversity(
+  uniA: string | null | undefined,
+  uniB: string | null | undefined,
+): boolean {
+  const a = (uniA ?? "").trim().toLowerCase();
+  const b = (uniB ?? "").trim().toLowerCase();
+  return a.length > 0 && b.length > 0 && a === b;
+}
+
+/**
+ * Calculates total time the page was in the visible state using the
+ * PerformanceTimeline VisibilityStateEntry API, with fallback to performance.now()
+ * for browsers that do not yet expose `visibility-state` entries.
+ */
+export function getTotalForegroundTimeMs(): number {
+  if (typeof performance === "undefined") return 0;
+
+  const entries = performance.getEntriesByType("visibility-state");
+  if (entries.length === 0) {
+    return performance.now();
+  }
+
+  let totalForegroundTime = 0;
+  for (let i = 0; i < entries.length; i++) {
+    if (entries[i].name === "visible") {
+      const start = entries[i].startTime;
+      const end =
+        i + 1 < entries.length ? entries[i + 1].startTime : performance.now();
+      totalForegroundTime += Math.max(0, end - start);
+    }
+  }
+
+  return totalForegroundTime;
+}
+
+/**
+ * Computes elapsed watch duration since a watch session began (`startedPerfMs`),
+ * querying `visibility-state` entries from PerformanceTimeline to track
+ * visible vs. background (external video tab) time without relying on throttled timers.
+ */
+export function getWatchElapsedStats(startedPerfMs: number): {
+  totalSec: number;
+  foregroundSec: number;
+  awaySec: number;
+} {
+  if (typeof performance === "undefined") {
+    return { totalSec: 0, foregroundSec: 0, awaySec: 0 };
+  }
+
+  const now = performance.now();
+  const totalMs = Math.max(0, now - startedPerfMs);
+  const entries = performance.getEntriesByType("visibility-state");
+
+  if (entries.length === 0) {
+    const totalSec = Math.floor(totalMs / 1000);
+    return { totalSec, foregroundSec: totalSec, awaySec: 0 };
+  }
+
+  let foregroundMs = 0;
+  for (let i = 0; i < entries.length; i++) {
+    const segStart = Math.max(entries[i].startTime, startedPerfMs);
+    const segEnd = i + 1 < entries.length ? entries[i + 1].startTime : now;
+    if (segEnd <= segStart) continue;
+    if (entries[i].name === "visible") {
+      foregroundMs += segEnd - segStart;
+    }
+  }
+
+  const awayMs = Math.max(0, totalMs - foregroundMs);
+  return {
+    totalSec: Math.floor(totalMs / 1000),
+    foregroundSec: Math.floor(foregroundMs / 1000),
+    awaySec: Math.floor(awayMs / 1000),
+  };
+}
+
+export function formatSpotlightRemaining(
+  expiresAt: string | null | undefined,
+): { active: boolean; formatted: string; remainingSec: number } {
+  if (!expiresAt) {
+    return { active: false, formatted: "00:00", remainingSec: 0 };
+  }
+  const diffMs = new Date(expiresAt).getTime() - Date.now();
+  if (diffMs <= 0) {
+    return { active: false, formatted: "00:00", remainingSec: 0 };
+  }
+  const remainingSec = Math.ceil(diffMs / 1000);
+  const mins = Math.floor(remainingSec / 60);
+  const secs = remainingSec % 60;
+  return {
+    active: true,
+    formatted: `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`,
+    remainingSec,
+  };
+}
+
 function getBangkokWallDate(date = new Date()): Date {
   return new Date(date.getTime() + 7 * 60 * 60 * 1000);
+}
+
+export function getBangkokDateString(date = new Date()): string {
+  const bkk = getBangkokWallDate(date);
+  const y = bkk.getUTCFullYear();
+  const m = String(bkk.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(bkk.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
 }
 
 /**
@@ -134,13 +348,17 @@ export function computeTicketSummary(
   weekId: string,
   weeklySupportCount: number,
   submittedClips: ClipItem[],
+  currentCampaignWeek = CURRENT_CAMPAIGN_WEEK,
 ): TicketSummary {
+  const currentWeekClips = submittedClips.filter(
+    (clip) => (clip.mission_week ?? currentCampaignWeek) === currentCampaignWeek,
+  );
   const unlockedCount =
     1 + (weeklySupportCount >= 3 ? 1 : 0) + (weeklySupportCount >= 6 ? 1 : 0);
-  const submittedCount = submittedClips.length;
+  const submittedCount = currentWeekClips.length;
 
   const byMission = new Map<number, ClipItem>();
-  for (const clip of submittedClips) {
+  for (const clip of currentWeekClips) {
     byMission.set(clip.mission_number, clip);
   }
 

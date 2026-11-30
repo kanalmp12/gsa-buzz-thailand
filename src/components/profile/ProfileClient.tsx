@@ -10,7 +10,6 @@ import { M3eHeading } from "@m3e/react/heading";
 import { M3eLinearProgressIndicator } from "@m3e/react/progress-indicator";
 import { M3eDivider } from "@m3e/react/divider";
 import {
-  CheckCircle2,
   ExternalLink,
   GraduationCap,
   Lock,
@@ -20,9 +19,10 @@ import {
 } from "lucide-react";
 import { signOutAction, updateProfileAction } from "@/app/actions";
 import {
-  SOFT_CAP_BUZZ,
   getClipVideoLinks,
+  getClipWave,
   getInitials,
+  getWaveMeta,
   platformLabel,
   type WeekCountdown,
 } from "@/lib/buzz";
@@ -43,6 +43,7 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
   const {
     profile,
     setProfile,
+    wallet,
     ticketSummary,
     weeklySupportCount,
     openSubmitSheet,
@@ -246,29 +247,47 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-3 rounded-xl bg-[#F1F1EE] p-4">
-            <div className="flex flex-col gap-1">
-              <span className="tabular-nums text-xl font-medium text-[#1A1A18]">
-                {profile.total_supports_all_time.toLocaleString()}
+          {/* Dual-Currency Wallet & Stats Grid */}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            <div className="flex flex-col gap-1 rounded-xl border border-[rgba(26,26,24,0.08)] bg-[#F7F7F5] p-3">
+              <span className="tabular-nums text-lg font-semibold text-[#1A1A18]">
+                ⚡ {wallet.daily_buzz_count}/{wallet.daily_buzz_limit}
               </span>
-              <span className="thai-safe text-xs font-normal text-[#575752]">
-                {t.profile.allTimeLabel}
+              <span className="thai-safe text-xs text-[#575752]">
+                {t.profile.dailyBuzzLabel}
               </span>
             </div>
-            <div className="flex flex-col gap-1 border-l border-[rgba(26,26,24,0.08)] pl-3">
-              <span className="tabular-nums text-xl font-medium text-[#1A73E8]">
-                {weeklySupportCount.toLocaleString()}
+            <div className="flex flex-col gap-1 rounded-xl border border-[rgba(26,26,24,0.08)] bg-[#F7F7F5] p-3">
+              <span className="tabular-nums text-lg font-semibold text-[#1A73E8]">
+                ⚡ {weeklySupportCount.toLocaleString()}
               </span>
-              <span className="thai-safe text-xs font-normal text-[#575752]">
+              <span className="thai-safe text-xs text-[#575752]">
                 {t.profile.thisWeekLabel}
               </span>
             </div>
-            <div className="flex flex-col gap-1 border-l border-[rgba(26,26,24,0.08)] pl-3">
-              <span className="tabular-nums text-xl font-medium text-[#1A1A18]">
+            <div className="flex flex-col gap-1 rounded-xl border border-[#FBBC04]/45 bg-[#FEF7E0] p-3">
+              <span className="tabular-nums text-lg font-semibold text-[#291F00]">
+                🍯 {wallet.weekly_honey_earned.toLocaleString()}
+              </span>
+              <span className="thai-safe text-xs text-[#8A5300]">
+                {t.profile.weeklyHoneyLabel}
+              </span>
+            </div>
+            <div className="flex flex-col gap-1 rounded-xl border border-[#FBBC04]/30 bg-[#FEF7E0]/60 p-3">
+              <span className="tabular-nums text-lg font-semibold text-[#291F00]">
+                🔦 {wallet.honey_spendable.toLocaleString()}
+              </span>
+              <span className="thai-safe text-xs text-[#8A5300]">
+                {t.profile.spendableHoneyLabel}
+              </span>
+            </div>
+            <div className="col-span-2 flex flex-col gap-1 rounded-xl border border-[rgba(26,26,24,0.08)] bg-[#F1F1EE] p-3 sm:col-span-1">
+              <span className="tabular-nums text-lg font-semibold text-[#1A1A18]">
                 {ticketSummary.submittedCount}/3
               </span>
-              <span className="thai-safe text-xs font-normal text-[#575752]">
-                {t.profile.missionsLabel}
+              <span className="thai-safe text-xs text-[#575752]">
+                {t.profile.missionsLabel} ({profile.total_supports_all_time.toLocaleString()}{" "}
+                {t.profile.allTimeLabel})
               </span>
             </div>
           </div>
@@ -314,8 +333,14 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
             {ticketSummary.slots.map((slot) => {
               if (slot.state === "used" && slot.clip) {
                 const clip = slot.clip;
-                const boosted = clip.buzz_count >= SOFT_CAP_BUZZ;
+                const wave = getClipWave(clip.buzz_count);
+                const waveMeta = getWaveMeta(wave, locale);
                 const videoLinks = getClipVideoLinks(clip);
+                const progressMax =
+                  waveMeta.nextThreshold ?? Math.max(clip.buzz_count, 30);
+                const progressValue = waveMeta.nextThreshold
+                  ? Math.min(clip.buzz_count, waveMeta.nextThreshold)
+                  : progressMax;
 
                 return (
                   <div
@@ -328,25 +353,35 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
                           {t.hub.missionLabel}
                           {slot.missionNumber}
                         </span>
-                        {boosted ? (
-                          <span className="inline-flex items-center gap-1 rounded-md bg-[#DCFCE7] px-2 py-1 text-xs font-medium text-[#188038]">
-                            <CheckCircle2 className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
-                            <span>{t.hub.boostedBadge}</span>
-                          </span>
-                        ) : null}
+                        <span
+                          className="thai-safe rounded-md px-2 py-1 text-xs font-semibold"
+                          style={{
+                            backgroundColor: waveMeta.badgeBg,
+                            color: waveMeta.badgeText,
+                          }}
+                        >
+                          {waveMeta.shortLabel}
+                        </span>
+                        <span className="tabular-nums rounded-md bg-[#FEF7E0] px-2 py-1 text-xs font-medium text-[#8A5300]">
+                          🍯 👑 {clip.best_feedback_remaining ?? 1}/1 · 💡{" "}
+                          {clip.helpful_tip_remaining ?? 2}/2
+                        </span>
                       </div>
 
                       <div className="tabular-nums flex items-center gap-2 text-xs font-medium text-[#1A1A18]">
                         <Zap
                           className={
-                            boosted
+                            wave >= 2
                               ? "h-4 w-4 text-[#188038] stroke-[1.5]"
                               : "h-4 w-4 text-[#8A5300] stroke-[1.5]"
                           }
                           aria-hidden="true"
                         />
                         <span>
-                          {clip.buzz_count}/{SOFT_CAP_BUZZ} {t.queueCard.buzzUnit}
+                          {waveMeta.nextThreshold
+                            ? `${clip.buzz_count}/${waveMeta.nextThreshold}`
+                            : `${clip.buzz_count}`}{" "}
+                          {t.queueCard.buzzUnit}
                         </span>
                       </div>
                     </div>
@@ -354,10 +389,19 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
                     <M3eLinearProgressIndicator
                       mode="determinate"
                       variant="wavy"
-                      value={Math.min(clip.buzz_count, SOFT_CAP_BUZZ)}
-                      max={SOFT_CAP_BUZZ}
-                      className={boosted ? "buzz-meter-boosted" : "buzz-meter-active"}
+                      value={progressValue}
+                      max={progressMax}
+                      className={wave >= 2 ? "buzz-meter-boosted" : "buzz-meter-active"}
                     />
+
+                    {clip.help_prompt && clip.help_prompt.trim().length > 0 ? (
+                      <p className="thai-safe text-xs text-[#575752]">
+                        {t.queueCard.helpPromptLabel}:{" "}
+                        <span className="font-medium text-[#1A1A18]">
+                          {clip.help_prompt}
+                        </span>
+                      </p>
+                    ) : null}
 
                     <div className="flex flex-wrap gap-2">
                       {videoLinks.map((link) => (

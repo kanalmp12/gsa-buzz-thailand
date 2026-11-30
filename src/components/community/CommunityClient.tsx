@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { toast } from "@yusufceng1z/ding-react";
 import { M3eAvatar } from "@m3e/react/avatar";
 import { M3eCard } from "@m3e/react/card";
 import { M3eFilterChip, M3eFilterChipSet } from "@m3e/react/chips";
@@ -10,19 +11,50 @@ import { M3eSearchBar } from "@m3e/react/search";
 import { M3eTab, M3eTabPanel, M3eTabs } from "@m3e/react/tabs";
 import type { M3eFilterChipSetElement } from "@m3e/web/chips";
 import type { M3eTabsElement } from "@m3e/web/tabs";
-import { Search, Trophy, Users, X, Zap } from "lucide-react";
+import {
+  Award,
+  Building2,
+  ChevronDown,
+  ChevronUp,
+  Crown,
+  Flame,
+  Search,
+  ShieldCheck,
+  Trophy,
+  Users,
+  Video,
+  X,
+} from "lucide-react";
+import { fetchDirectoryClipsAction } from "@/app/actions";
+import { ClipQueueCard } from "@/components/hub/ClipQueueCard";
+import {
+  KudosDrawer,
+  type ConfirmBuzzSuccessPayload,
+} from "@/components/hub/KudosDrawer";
 import { useLocale } from "@/components/i18n/LocaleContext";
 import { SocialLinkIconRow } from "@/components/icons/PlatformIcons";
-import { getBangkokWeekCountdown, getInitials } from "@/lib/buzz";
+import { useAppShell } from "@/components/shell/AppShellContext";
+import {
+  MIN_WATCH_DURATION_SEC,
+  getBangkokWeekCountdown,
+  getInitials,
+} from "@/lib/buzz";
 import {
   formatUniversityCompact,
   formatUniversityDisplay,
   matchesUniversitySearch,
 } from "@/lib/universities";
-import type { DirectoryMember, LeaderboardEntry } from "@/types/buzz";
+import type {
+  ClipItem,
+  DirectoryClipItem,
+  DirectoryMember,
+  HallOfFameEntry,
+  SupportSource,
+  ThreeTierLeaderboards,
+} from "@/types/buzz";
 
 export interface CommunityClientProps {
-  leaderboard: LeaderboardEntry[];
+  leaderboards: ThreeTierLeaderboards;
   directory: DirectoryMember[];
   weekId: string;
 }
@@ -30,52 +62,95 @@ export interface CommunityClientProps {
 function getPodiumTheme(rank: number) {
   if (rank === 1) {
     return {
-      cardClass: "border-[#FBBC04] bg-[#FEF7E0] text-[#291F00]",
-      badgeClass: "bg-[#FBBC04] text-[#291F00]",
+      cardClass: "border-[#FBBC04] bg-[#FEF7E0] text-[#451A03]",
+      badgeClass: "bg-[#FBBC04] text-[#451A03]",
       avatarColor: "#FBBC04",
-      avatarInk: "#291F00",
+      avatarInk: "#451A03",
     };
   }
   if (rank === 2) {
     return {
-      cardClass: "border-[rgba(26,26,24,0.14)] bg-[#FFFFFF] text-[#1A1A18]",
-      badgeClass: "bg-[#F1F1EE] text-[#1A1A18]",
-      avatarColor: "#E6E6E1",
-      avatarInk: "#1A1A18",
+      cardClass: "border-[#CBD5E1] bg-[#FFFFFF] text-[#0F172A]",
+      badgeClass: "bg-[#F1F5F9] text-[#0F172A]",
+      avatarColor: "#E2E8F0",
+      avatarInk: "#0F172A",
     };
   }
   return {
-    cardClass: "border-[rgba(26,26,24,0.1)] bg-[#FFFFFF] text-[#1A1A18]",
-    badgeClass: "bg-[#F1F1EE] text-[#575752]",
-    avatarColor: "#F1F1EE",
-    avatarInk: "#575752",
+    cardClass: "border-[#E2E8F0] bg-[#FFFFFF] text-[#0F172A]",
+    badgeClass: "bg-[#F1F5F9] text-[#475569]",
+    avatarColor: "#F1F5F9",
+    avatarInk: "#475569",
   };
 }
 
 export function CommunityClient({
-  leaderboard,
+  leaderboards,
   directory,
 }: CommunityClientProps) {
   const { locale, t } = useLocale();
-  const [activeTab, setActiveTab] = useState<"leaderboard" | "directory">(
-    "leaderboard",
-  );
+  const {
+    profile,
+    wallet,
+    setWallet,
+    setWeeklySupportCount,
+    showToast,
+    refreshAppData,
+  } = useAppShell();
+
+  const [activeTab, setActiveTab] = useState<
+    "live" | "hall-of-fame" | "season" | "directory"
+  >("live");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedUniversity, setSelectedUniversity] = useState<string>("ALL");
 
-  const countdown = useMemo(() => getBangkokWeekCountdown(), []);
-
-  const topThree = useMemo(
-    () => leaderboard.filter((item) => item.rank <= 3),
-    [leaderboard],
+  // Local Hall of Fame state (supports immediate update after admin backfill)
+  const [hallOfFame, setHallOfFame] = useState<HallOfFameEntry[]>(
+    leaderboards.weeklyHallOfFame,
   );
-  const ranksFourToTen = useMemo(
-    () => leaderboard.filter((item) => item.rank >= 4 && item.rank <= 10),
-    [leaderboard],
+  const [showBackfillForm, setShowBackfillForm] = useState(false);
+  const [backfillWeek, setBackfillWeek] = useState("1");
+  const [backfillBossGsa, setBackfillBossGsa] = useState("");
+  const [backfillBossName, setBackfillBossName] = useState("");
+  const [backfillBossUni, setBackfillBossUni] = useState("");
+  const [backfillBossHoney, setBackfillBossHoney] = useState("20");
+  const [backfillTopUni, setBackfillTopUni] = useState("");
+  const [backfillTopUniPts, setBackfillTopUniPts] = useState("500");
+  const [backfillSecret, setBackfillSecret] = useState("");
+  const [isSavingHof, setIsSavingHof] = useState(false);
+
+  // Directory clips lookup state (source='DIRECTORY' -> non-eligible for Honey)
+  const [expandedMemberUid, setExpandedMemberUid] = useState<string | null>(
+    null,
+  );
+  const [clipsByMember, setClipsByMember] = useState<
+    Record<string, DirectoryClipItem[]>
+  >({});
+  const [loadingClipsUid, setLoadingClipsUid] = useState<string | null>(null);
+  const [selectedDirectoryBuzz, setSelectedDirectoryBuzz] = useState<{
+    clip: ClipItem;
+    watchDurationSec: number;
+    source: SupportSource;
+  } | null>(null);
+
+  const countdown = useMemo(() => getBangkokWeekCountdown(), []);
+  const isDailyCapped = wallet.daily_buzz_count >= wallet.daily_buzz_limit;
+
+  const { topBosses, topUniversities } = leaderboards.liveWeeklyArena;
+  const seasonGrandRanking = leaderboards.seasonGrandRanking;
+  const campaignWeek = leaderboards.currentCampaignWeek;
+
+  const topThreeBosses = useMemo(
+    () => topBosses.filter((item) => item.rank <= 3),
+    [topBosses],
+  );
+  const ranksFourToTenBosses = useMemo(
+    () => topBosses.filter((item) => item.rank >= 4 && item.rank <= 10),
+    [topBosses],
   );
   const selfOutsideTopTen = useMemo(
-    () => leaderboard.find((item) => item.is_self && item.rank > 10) ?? null,
-    [leaderboard],
+    () => topBosses.find((item) => item.is_self && item.rank > 10) ?? null,
+    [topBosses],
   );
 
   const universityCounts = useMemo(() => {
@@ -117,7 +192,10 @@ export function CommunityClient({
 
   const handleTabsChange = (e: Event) => {
     const idx = (e.currentTarget as M3eTabsElement).selectedIndex;
-    setActiveTab(idx === 1 ? "directory" : "leaderboard");
+    if (idx === 1) setActiveTab("hall-of-fame");
+    else if (idx === 2) setActiveTab("season");
+    else if (idx === 3) setActiveTab("directory");
+    else setActiveTab("live");
   };
 
   const handleUniversityFilterChange = (e: Event) => {
@@ -133,6 +211,142 @@ export function CommunityClient({
     if (e.nativeEvent.isComposing || e.keyCode === 229) return;
   };
 
+  const handleBackfillSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (isSavingHof) return;
+
+    setIsSavingHof(true);
+    const toastId = toast.loading(
+      locale === "th" ? "กำลังบันทึกทำเนียบแชมป์..." : "Saving champion record...",
+    );
+
+    try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (backfillSecret.trim()) {
+        headers["x-admin-secret"] = backfillSecret.trim();
+      }
+
+      const res = await fetch("/api/admin/hall-of-fame", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          action: "upsert",
+          week_number: Number(backfillWeek),
+          boss_gsa_id: backfillBossGsa.trim(),
+          boss_nickname: backfillBossName.trim(),
+          boss_university: backfillBossUni.trim(),
+          boss_honey_earned: Number(backfillBossHoney),
+          top_university: backfillTopUni.trim(),
+          top_university_buzz_more: Number(backfillTopUniPts),
+        }),
+      });
+      const json = (await res.json()) as {
+        ok: boolean;
+        data?: HallOfFameEntry;
+        error?: string;
+      };
+
+      if (!res.ok || !json.ok || !json.data) {
+        toast.update(toastId, {
+          type: "error",
+          title: json.error ?? "Failed to save Hall of Fame entry",
+          duration: 5500,
+        });
+        setIsSavingHof(false);
+        return;
+      }
+
+      const saved = json.data;
+      setHallOfFame((prev) =>
+        [...prev.filter((h) => h.week_number !== saved.week_number), saved].sort(
+          (a, b) => a.week_number - b.week_number,
+        ),
+      );
+      toast.update(toastId, {
+        type: "success",
+        title: `Week ${saved.week_number} Hall of Fame saved`,
+        duration: 4000,
+      });
+      setBackfillBossGsa("");
+      setBackfillBossName("");
+      setBackfillBossUni("");
+      setBackfillTopUni("");
+      refreshAppData();
+    } catch {
+      toast.update(toastId, {
+        type: "error",
+        title: "Network error while saving Hall of Fame entry",
+        duration: 5000,
+      });
+    } finally {
+      setIsSavingHof(false);
+    }
+  };
+
+  const handleToggleMemberClips = async (memberUid: string) => {
+    if (expandedMemberUid === memberUid) {
+      setExpandedMemberUid(null);
+      return;
+    }
+
+    setExpandedMemberUid(memberUid);
+    if (clipsByMember[memberUid]) return;
+
+    setLoadingClipsUid(memberUid);
+    const res = await fetchDirectoryClipsAction({ creator_uid: memberUid });
+    setLoadingClipsUid(null);
+
+    if (!res.ok) {
+      showToast(res.error ?? t.hub.loadQueueError, "error");
+      return;
+    }
+
+    setClipsByMember((prev) => ({
+      ...prev,
+      [memberUid]: res.data ?? [],
+    }));
+  };
+
+  const handleDirectoryBuzzConfirmed = (
+    confirmedClip: ClipItem,
+    result: ConfirmBuzzSuccessPayload,
+  ) => {
+    setSelectedDirectoryBuzz(null);
+    setWeeklySupportCount(result.weekly_support_count);
+    setWallet((prev) => ({
+      ...prev,
+      daily_buzz_count: result.daily_buzz_count,
+      daily_buzz_limit: result.daily_buzz_limit,
+      weekly_buzz_earned: result.weekly_support_count,
+      weekly_buzz_more:
+        result.weekly_buzz_more || prev.weekly_buzz_more + result.buzz_more_awarded,
+      season_buzz_more:
+        result.season_buzz_more || prev.season_buzz_more + result.buzz_more_awarded,
+      backlog_unlocked: result.weekly_support_count >= 1,
+    }));
+
+    setClipsByMember((prev) => {
+      const list = prev[confirmedClip.creator_uid];
+      if (!list) return prev;
+      return {
+        ...prev,
+        [confirmedClip.creator_uid]: list.map((c) =>
+          c.clip_id === confirmedClip.clip_id
+            ? { ...c, buzz_count: result.buzz_count, is_supported_by_me: true }
+            : c,
+        ),
+      };
+    });
+
+    const bonusLabel = result.is_retro_bonus
+      ? `+${result.buzz_more_awarded} Buzz More (1.5x Retro!)`
+      : `+${result.buzz_more_awarded} Buzz More`;
+    showToast(`${t.hub.buzzToastDone} · ${bonusLabel}`, "success");
+    refreshAppData();
+  };
+
   return (
     <div className="flex flex-col gap-5 pb-8">
       {/* Page Header */}
@@ -143,287 +357,689 @@ export function CommunityClient({
             size="small"
             emphasized
             level={1}
-            className="thai-safe text-[#1A1A18]"
+            className="thai-safe text-[#0F172A]"
           >
             {t.community.title}
           </M3eHeading>
-          <p className="thai-safe text-sm text-[#575752]">
+          <p className="thai-safe text-sm text-[#475569]">
             {t.community.subtitle}
           </p>
         </div>
 
-        <span className="tabular-nums rounded-xl border border-[rgba(26,26,24,0.1)] bg-[#FFFFFF] px-3 py-2 text-xs font-medium text-[#1A1A18]">
-          {t.ticketBar.weekPrefix} {countdown.weekNumber} · {directory.length}{" "}
-          {t.community.ambassadorsCountSuffix}
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="tabular-nums rounded-xl border border-[#FBBC04]/45 bg-[#FEF7E0] px-3 py-2 text-xs font-semibold text-[#B45309]">
+            Week {campaignWeek} Live · {wallet.weekly_buzz_more} Buzz More
+          </span>
+          <span className="tabular-nums rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] px-3 py-2 text-xs font-medium text-[#0F172A]">
+            {directory.length} {t.community.ambassadorsCountSuffix}
+          </span>
+        </div>
       </div>
 
-      {/* Primary Tabs */}
+      {/* 3-Tier Leaderboard + Ambassador Directory Tabs */}
       <M3eTabs variant="primary" stretch onChange={handleTabsChange}>
-        <M3eTab
-          selected={activeTab === "leaderboard"}
-          htmlFor="panel-leaderboard"
-        >
+        <M3eTab selected={activeTab === "live"} htmlFor="panel-live">
           <Trophy slot="icon" className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
-          {t.community.tabLeaderboard}
+          {locale === "th"
+            ? `Week ${campaignWeek} สด`
+            : `Week ${campaignWeek} Live`}
+        </M3eTab>
+        <M3eTab
+          selected={activeTab === "hall-of-fame"}
+          htmlFor="panel-hall-of-fame"
+        >
+          <Crown slot="icon" className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
+          {locale === "th"
+            ? `แชมป์ W1–W${Math.max(1, campaignWeek - 1)}`
+            : `Hall of Fame`}
+        </M3eTab>
+        <M3eTab selected={activeTab === "season"} htmlFor="panel-season">
+          <Flame slot="icon" className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
+          {locale === "th" ? "รวมซีซัน" : "Season War"}
         </M3eTab>
         <M3eTab selected={activeTab === "directory"} htmlFor="panel-directory">
           <Users slot="icon" className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
           {t.community.tabDirectory}
         </M3eTab>
 
-        {/* Panel 1: Weekly Top Supporters */}
-        <M3eTabPanel slot="panel" id="panel-leaderboard">
-          <div className="flex flex-col gap-4 pt-4">
-            {leaderboard.length === 0 ? (
-              <M3eCard
-                variant="outlined"
-                className="w-full"
-                style={
-                  {
-                    "--m3e-outlined-card-container-color": "#FFFFFF",
-                    "--m3e-outlined-card-outline-color": "rgba(26, 26, 24, 0.08)",
-                  } as React.CSSProperties
-                }
-              >
-                <div
-                  slot="content"
-                  className="flex flex-col items-center justify-center gap-2 py-10 text-center"
-                >
-                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FEF7E0] text-[#8A5300]">
-                    <Trophy
-                      className="h-[18px] w-[18px] stroke-[1.5]"
-                      aria-hidden="true"
-                    />
-                  </div>
-                  <p className="thai-safe text-base font-semibold text-[#1A1A18]">
-                    {t.community.emptyLeaderboardTitle}
-                  </p>
-                  <p className="thai-safe max-w-md text-sm text-[#575752]">
-                    {t.community.emptyLeaderboardDesc}
+        {/* TIER 1: Week 7 Live Arena (Bosses + Live University Arena) */}
+        <M3eTabPanel slot="panel" id="panel-live">
+          <div className="flex flex-col gap-6 pt-4">
+            {/* Section 1A: Top 10 Live Weekly Bosses */}
+            <section className="flex flex-col gap-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="thai-safe text-base font-bold text-[#0F172A]">
+                    👑 Week {campaignWeek} Live Weekly Boss (Top 10)
+                  </h2>
+                  <p className="thai-safe text-xs text-[#475569]">
+                    {t.community.bossInfoBanner}
                   </p>
                 </div>
-              </M3eCard>
-            ) : (
-              <>
-                {/* Top 3 Podium Cards */}
-                <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-                  {topThree.map((entry) => {
-                    const theme = getPodiumTheme(entry.rank);
-                    const compactUni =
-                      formatUniversityCompact(entry.university, locale) ||
-                      entry.university;
+                <span className="tabular-nums rounded-lg bg-[#F1F5F9] px-2.5 py-1 text-xs font-medium text-[#475569]">
+                  {t.ticketBar.endsIn}{" "}
+                  {locale === "th" ? countdown.formattedTh : countdown.formatted}
+                </span>
+              </div>
 
-                    return (
-                      <div
-                        key={entry.uid}
-                        className={`flex flex-col justify-between gap-3 rounded-2xl border p-4 ${theme.cardClass} ${
-                          entry.is_self ? "ring-2 ring-[#1A73E8]" : ""
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span
-                            className={`tabular-nums inline-flex items-center rounded-lg px-3 py-1 text-xs font-semibold ${theme.badgeClass}`}
-                          >
-                            {t.community.rankLabel}
-                            {entry.rank}
-                          </span>
-                          {entry.is_self ? (
-                            <span className="rounded-md bg-[#1A73E8] px-2 py-1 text-xs font-medium text-white">
-                              {t.community.youBadge}
+              {topBosses.length === 0 ? (
+                <M3eCard
+                  variant="outlined"
+                  className="w-full"
+                  style={
+                    {
+                      "--m3e-outlined-card-container-color": "#FFFFFF",
+                      "--m3e-outlined-card-outline-color": "#E2E8F0",
+                    } as React.CSSProperties
+                  }
+                >
+                  <div
+                    slot="content"
+                    className="flex flex-col items-center justify-center gap-2 py-8 text-center"
+                  >
+                    <Trophy className="h-5 w-5 text-[#B45309]" aria-hidden="true" />
+                    <p className="thai-safe text-base font-semibold text-[#0F172A]">
+                      {t.community.emptyLeaderboardTitle}
+                    </p>
+                    <p className="thai-safe max-w-md text-sm text-[#475569]">
+                      {t.community.emptyLeaderboardDesc}
+                    </p>
+                  </div>
+                </M3eCard>
+              ) : (
+                <>
+                  {/* Top 3 Boss Podium */}
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                    {topThreeBosses.map((entry) => {
+                      const theme = getPodiumTheme(entry.rank);
+                      const compactUni =
+                        formatUniversityCompact(entry.university, locale) ||
+                        entry.university;
+
+                      return (
+                        <div
+                          key={entry.uid}
+                          className={`flex flex-col justify-between gap-3 rounded-2xl border p-4 ${theme.cardClass} ${
+                            entry.is_self ? "ring-2 ring-[#1A73E8]" : ""
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span
+                              className={`tabular-nums inline-flex items-center rounded-lg px-3 py-1 text-xs font-semibold ${theme.badgeClass}`}
+                            >
+                              {entry.rank === 1 ? "👑 " : ""}
+                              {t.community.rankLabel}
+                              {entry.rank}
                             </span>
-                          ) : null}
-                        </div>
+                            {entry.is_self ? (
+                              <span className="rounded-md bg-[#1A73E8] px-2 py-1 text-xs font-medium text-white">
+                                {t.community.youBadge}
+                              </span>
+                            ) : null}
+                          </div>
 
-                        <div className="flex min-w-0 items-center gap-3">
-                          <M3eAvatar
-                            style={
-                              {
-                                "--m3e-avatar-color": theme.avatarColor,
-                                "--m3e-avatar-label-color": theme.avatarInk,
-                                "--m3e-avatar-size": "44px",
-                              } as React.CSSProperties
-                            }
-                          >
-                            {entry.avatar_url ? (
-                              <img
-                                src={entry.avatar_url}
-                                alt={entry.nickname}
-                                className="h-full w-full object-cover"
-                              />
-                            ) : (
-                              getInitials(entry.nickname)
-                            )}
-                          </M3eAvatar>
-                          <div className="min-w-0">
-                            <p className="thai-safe truncate text-base font-semibold">
-                              {entry.nickname}
-                            </p>
-                            <p className="tabular-nums truncate text-xs opacity-80">
-                              {entry.gsa_id}
-                              {compactUni ? (
-                                <>
-                                  {" · "}
-                                  <span className="thai-safe">{compactUni}</span>
-                                </>
-                              ) : null}
-                            </p>
+                          <div className="flex min-w-0 items-center gap-3">
+                            <M3eAvatar
+                              style={
+                                {
+                                  "--m3e-avatar-color": theme.avatarColor,
+                                  "--m3e-avatar-label-color": theme.avatarInk,
+                                  "--m3e-avatar-size": "44px",
+                                } as React.CSSProperties
+                              }
+                            >
+                              {entry.avatar_url ? (
+                                <img
+                                  src={entry.avatar_url}
+                                  alt={entry.nickname}
+                                  className="h-full w-full object-cover"
+                                />
+                              ) : (
+                                getInitials(entry.nickname)
+                              )}
+                            </M3eAvatar>
+                            <div className="min-w-0">
+                              <p className="thai-safe truncate text-base font-semibold">
+                                {entry.nickname}
+                              </p>
+                              <p className="tabular-nums truncate text-xs opacity-80">
+                                {entry.gsa_id}
+                                {compactUni ? ` · ${compactUni}` : ""}
+                              </p>
+                            </div>
+                          </div>
+
+                          <SocialLinkIconRow
+                            links={entry.social_links}
+                            legacyHandle={entry.social_handle}
+                          />
+
+                          <div className="flex items-center justify-between border-t border-black/10 pt-3 text-xs">
+                            <span className="tabular-nums font-bold">
+                              🍯 {entry.weekly_honey_earned} {t.community.honeyUnit}
+                            </span>
+                            <span className="tabular-nums font-semibold text-[#1A73E8]">
+                              ⚡ {entry.weekly_buzz_more} Buzz More
+                            </span>
                           </div>
                         </div>
+                      );
+                    })}
+                  </div>
 
-                        <SocialLinkIconRow
-                          links={entry.social_links}
-                          legacyHandle={entry.social_handle}
-                        />
+                  {/* Ranks #4 - #10 */}
+                  {ranksFourToTenBosses.length > 0 ? (
+                    <div className="rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] p-2">
+                      <div className="px-3 py-2 text-xs font-medium text-[#64748B]">
+                        {t.community.ranks4To10}
+                      </div>
+                      <M3eList variant="segmented">
+                        {ranksFourToTenBosses.map((entry) => {
+                          const compactUni =
+                            formatUniversityCompact(entry.university, locale) ||
+                            entry.university;
 
-                        <div className="flex items-center justify-between border-t border-[rgba(26,26,24,0.08)] pt-3">
-                          <span className="inline-flex items-center gap-1 text-xs font-medium opacity-80">
-                            <Zap className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
-                            <span>{t.community.supportsUnit}</span>
-                          </span>
-                          <span className="tabular-nums text-base font-semibold">
-                            {entry.weekly_support_count}
-                          </span>
+                          return (
+                            <M3eListItem
+                              key={entry.uid}
+                              style={
+                                entry.is_self
+                                  ? ({
+                                      "--m3e-segmented-list-item-container-color":
+                                        "#E8F0FE",
+                                    } as React.CSSProperties)
+                                  : ({
+                                      "--m3e-segmented-list-item-container-color":
+                                        "#FFFFFF",
+                                    } as React.CSSProperties)
+                              }
+                            >
+                              <div
+                                slot="leading"
+                                className="flex items-center gap-3"
+                              >
+                                <span className="tabular-nums w-6 text-center text-sm font-semibold text-[#475569]">
+                                  #{entry.rank}
+                                </span>
+                                <M3eAvatar
+                                  style={
+                                    {
+                                      "--m3e-avatar-color": entry.is_self
+                                        ? "#1A73E8"
+                                        : "#F1F5F9",
+                                      "--m3e-avatar-label-color": entry.is_self
+                                        ? "#FFFFFF"
+                                        : "#0F172A",
+                                      "--m3e-avatar-size": "36px",
+                                    } as React.CSSProperties
+                                  }
+                                >
+                                  {entry.avatar_url ? (
+                                    <img
+                                      src={entry.avatar_url}
+                                      alt={entry.nickname}
+                                      className="h-full w-full object-cover"
+                                    />
+                                  ) : (
+                                    getInitials(entry.nickname)
+                                  )}
+                                </M3eAvatar>
+                              </div>
+
+                              <span className="thai-safe font-semibold text-[#0F172A]">
+                                {entry.nickname}
+                                {entry.is_self ? ` (${t.community.youBadge})` : ""}
+                              </span>
+
+                              <span slot="supporting-text" className="tabular-nums">
+                                {entry.gsa_id}
+                                {compactUni ? ` · ${compactUni}` : ""}
+                              </span>
+
+                              <div
+                                slot="trailing"
+                                className="flex flex-wrap items-center justify-end gap-2"
+                              >
+                                <span className="tabular-nums rounded-lg bg-[#FEF7E0] px-2.5 py-1 text-xs font-semibold text-[#B45309]">
+                                  🍯 {entry.weekly_honey_earned}
+                                </span>
+                                <span className="tabular-nums rounded-lg bg-[#E8F0FE] px-2.5 py-1 text-xs font-semibold text-[#1A73E8]">
+                                  ⚡ {entry.weekly_buzz_more}
+                                </span>
+                              </div>
+                            </M3eListItem>
+                          );
+                        })}
+                      </M3eList>
+                    </div>
+                  ) : null}
+
+                  {selfOutsideTopTen ? (
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#1A73E8]/30 bg-[#E8F0FE] p-4 text-[#174EA6]">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span className="tabular-nums rounded-lg bg-white px-3 py-1 text-sm font-semibold">
+                          #{selfOutsideTopTen.rank}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="thai-safe truncate text-sm font-semibold">
+                            {selfOutsideTopTen.nickname} ({t.community.youBadge})
+                          </p>
+                          <p className="tabular-nums text-xs opacity-85">
+                            {selfOutsideTopTen.gsa_id}
+                          </p>
                         </div>
                       </div>
-                    );
-                  })}
-                </div>
-
-                {/* Ranks #4 - #10 Segmented List */}
-                {ranksFourToTen.length > 0 ? (
-                  <div className="rounded-2xl border border-[rgba(26,26,24,0.08)] bg-[#FFFFFF] p-2">
-                    <div className="px-3 py-2 text-xs font-medium text-[#7A7A74]">
-                      {t.community.ranks4To10}
-                    </div>
-                    <M3eList variant="segmented">
-                      {ranksFourToTen.map((entry) => {
-                        const compactUni =
-                          formatUniversityCompact(entry.university, locale) ||
-                          entry.university;
-
-                        return (
-                          <M3eListItem
-                            key={entry.uid}
-                            style={
-                              entry.is_self
-                                ? ({
-                                    "--m3e-segmented-list-item-container-color":
-                                      "#E8F0FE",
-                                  } as React.CSSProperties)
-                                : ({
-                                    "--m3e-segmented-list-item-container-color":
-                                      "#FFFFFF",
-                                  } as React.CSSProperties)
-                            }
-                          >
-                            <div
-                              slot="leading"
-                              className="flex items-center gap-3"
-                            >
-                              <span className="tabular-nums w-6 text-center text-sm font-semibold text-[#575752]">
-                                #{entry.rank}
-                              </span>
-                              <M3eAvatar
-                                style={
-                                  {
-                                    "--m3e-avatar-color": entry.is_self
-                                      ? "#1A73E8"
-                                      : "#F1F1EE",
-                                    "--m3e-avatar-label-color": entry.is_self
-                                      ? "#FFFFFF"
-                                      : "#1A1A18",
-                                    "--m3e-avatar-size": "38px",
-                                  } as React.CSSProperties
-                                }
-                              >
-                                {entry.avatar_url ? (
-                                  <img
-                                    src={entry.avatar_url}
-                                    alt={entry.nickname}
-                                    className="h-full w-full object-cover"
-                                  />
-                                ) : (
-                                  getInitials(entry.nickname)
-                                )}
-                              </M3eAvatar>
-                            </div>
-
-                            <span className="thai-safe font-semibold text-[#1A1A18]">
-                              {entry.nickname}
-                              {entry.is_self ? ` (${t.community.youBadge})` : ""}
-                            </span>
-
-                            <span slot="supporting-text" className="tabular-nums">
-                              {entry.gsa_id}
-                              {compactUni ? (
-                                <>
-                                  {" · "}
-                                  <span className="thai-safe">{compactUni}</span>
-                                </>
-                              ) : null}
-                            </span>
-
-                            <div
-                              slot="trailing"
-                              className="flex flex-wrap items-center justify-end gap-2"
-                            >
-                              <SocialLinkIconRow
-                                links={entry.social_links}
-                                legacyHandle={entry.social_handle}
-                              />
-                              <span className="tabular-nums rounded-lg bg-[#F1F1EE] px-3 py-1 text-xs font-medium text-[#1A1A18]">
-                                {entry.weekly_support_count} {t.community.supportsUnit}
-                              </span>
-                            </div>
-                          </M3eListItem>
-                        );
-                      })}
-                    </M3eList>
-                  </div>
-                ) : null}
-
-                {/* Highlighted User Row if outside Top 10 */}
-                {selfOutsideTopTen ? (
-                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#1A73E8]/30 bg-[#E8F0FE] p-4 text-[#174EA6]">
-                    <div className="flex min-w-0 items-center gap-3">
-                      <span className="tabular-nums rounded-lg bg-[#FFFFFF] px-3 py-1 text-sm font-semibold text-[#174EA6]">
-                        #{selfOutsideTopTen.rank}
-                      </span>
-                      <div className="min-w-0">
-                        <p className="thai-safe truncate text-sm font-semibold">
-                          {selfOutsideTopTen.nickname} ({t.community.youBadge})
-                        </p>
-                        <p className="tabular-nums text-xs opacity-85">
-                          {selfOutsideTopTen.gsa_id} ·{" "}
-                          {formatUniversityCompact(
-                            selfOutsideTopTen.university,
-                            locale,
-                          ) || selfOutsideTopTen.university}
-                        </p>
+                      <div className="flex items-center gap-2 text-xs font-semibold">
+                        <span className="tabular-nums rounded-lg bg-white px-2.5 py-1">
+                          🍯 {selfOutsideTopTen.weekly_honey_earned}
+                        </span>
+                        <span className="tabular-nums rounded-lg bg-white px-2.5 py-1">
+                          ⚡ {selfOutsideTopTen.weekly_buzz_more} Buzz More
+                        </span>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <SocialLinkIconRow
-                        links={selfOutsideTopTen.social_links}
-                        legacyHandle={selfOutsideTopTen.social_handle}
-                      />
-                      <span className="tabular-nums shrink-0 rounded-lg bg-[#FFFFFF] px-3 py-1 text-xs font-semibold text-[#174EA6]">
-                        {selfOutsideTopTen.weekly_support_count}{" "}
-                        {t.community.supportsUnit}
-                      </span>
-                    </div>
-                  </div>
-                ) : null}
-              </>
+                  ) : null}
+                </>
+              )}
+            </section>
+
+            {/* Section 1B: Live Weekly University Arena (Ranked by SUM(weekly_buzz_more)) */}
+            <section className="flex flex-col gap-3">
+              <div>
+                <h2 className="thai-safe text-base font-bold text-[#0F172A]">
+                  🏛️ Week {campaignWeek} Live University Arena (Buzz More)
+                </h2>
+                <p className="thai-safe text-xs text-[#475569]">
+                  {locale === "th"
+                    ? "จัดอันดับจากคะแนน Buzz More ประจำสัปดาห์ (+10 ปกติ / +15 Retro 1.5x / +20 Best Feedback / +10 Helpful Tip)"
+                    : "Ranked by Weekly Buzz More (+10 Standard, +15 Retro 1.5x, +20 Best Feedback, +10 Helpful Tip)."}
+                </p>
+              </div>
+
+              {topUniversities.length === 0 ? (
+                <div className="rounded-2xl border border-[#E2E8F0] bg-white px-4 py-8 text-center">
+                  <p className="thai-safe text-sm font-semibold text-[#0F172A]">
+                    {t.community.emptyUniTitle}
+                  </p>
+                  <p className="thai-safe mt-1 text-xs text-[#475569]">
+                    {t.community.emptyUniDesc}
+                  </p>
+                </div>
+              ) : (
+                <div className="overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white">
+                  <table className="w-full border-collapse text-left text-sm">
+                    <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs font-semibold text-[#475569]">
+                      <tr>
+                        <th className="px-4 py-3">#</th>
+                        <th className="px-4 py-3">
+                          {locale === "th" ? "มหาวิทยาลัย" : "University"}
+                        </th>
+                        <th className="px-4 py-3 text-right">
+                          {locale === "th" ? "ผู้ร่วมดัน" : "Contributors"}
+                        </th>
+                        <th className="px-4 py-3 text-right">🍯 Honey</th>
+                        <th className="px-4 py-3 text-right">⚡ Buzz More</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#E2E8F0]">
+                      {topUniversities.map((uni) => {
+                        const displayName =
+                          formatUniversityDisplay(uni.university, locale) ||
+                          uni.university;
+                        return (
+                          <tr
+                            key={uni.university}
+                            className={
+                              uni.is_my_university ? "bg-[#FEF7E0]/60" : ""
+                            }
+                          >
+                            <td className="tabular-nums px-4 py-3 font-bold text-[#0F172A]">
+                              #{uni.rank}
+                            </td>
+                            <td className="thai-safe px-4 py-3 font-semibold text-[#0F172A]">
+                              {displayName}
+                              {uni.is_my_university ? (
+                                <span className="ml-2 rounded-md bg-[#FBBC04] px-1.5 py-0.5 text-[11px] font-bold text-[#451A03]">
+                                  {t.community.myUniBadge}
+                                </span>
+                              ) : null}
+                            </td>
+                            <td className="tabular-nums px-4 py-3 text-right text-[#475569]">
+                              {uni.contributor_count}
+                            </td>
+                            <td className="tabular-nums px-4 py-3 text-right font-medium text-[#B45309]">
+                              {uni.total_honey}
+                            </td>
+                            <td className="tabular-nums px-4 py-3 text-right font-bold text-[#1A73E8]">
+                              {uni.weekly_buzz_more.toLocaleString()}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          </div>
+        </M3eTabPanel>
+
+        {/* TIER 2: Weekly Hall of Fame (Locked Past Champions W1-W6+) */}
+        <M3eTabPanel slot="panel" id="panel-hall-of-fame">
+          <div className="flex flex-col gap-4 pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="thai-safe text-base font-bold text-[#0F172A]">
+                  🏆 Weekly Hall of Fame (Weeks 1–{Math.max(6, campaignWeek - 1)})
+                </h2>
+                <p className="thai-safe text-xs text-[#475569]">
+                  {locale === "th"
+                    ? "ทำเนียบแชมป์รายสัปดาห์ที่ล็อกผลถาวรทุกวันอาทิตย์ 23:59 น. (UTC+7)"
+                    : "Permanently locked weekly champions snapshotted every Sunday 23:59 UTC+7."}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowBackfillForm((prev) => !prev)}
+                className="thai-safe inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+              >
+                <ShieldCheck className="h-4 w-4 text-[#1A73E8]" aria-hidden="true" />
+                <span>
+                  {showBackfillForm
+                    ? locale === "th"
+                      ? "ซ่อนฟอร์มแอดมิน"
+                      : "Hide Admin Form"
+                    : locale === "th"
+                      ? "บันทึกแชมป์ย้อนหลัง (Admin)"
+                      : "Backfill W1–W6 (Admin)"}
+                </span>
+              </button>
+            </div>
+
+            {showBackfillForm ? (
+              <form
+                onSubmit={(e) => void handleBackfillSubmit(e)}
+                className="grid grid-cols-1 gap-3 rounded-2xl border border-[#1A73E8]/30 bg-[#F8FAFC] p-4 sm:grid-cols-2 lg:grid-cols-3"
+              >
+                <div className="sm:col-span-2 lg:col-span-3">
+                  <p className="thai-safe text-xs font-semibold text-[#1A73E8]">
+                    {locale === "th"
+                      ? "กรอกข้อมูลแชมป์เก่า (W1–W6) เข้าตาราง weekly_hall_of_fame (ต้องมี ADMIN_API_SECRET หรือรหัส GSA ที่อยู่ใน ADMIN_GSA_IDS)"
+                      : "Upsert a past weekly champion into weekly_hall_of_fame (requires ADMIN_API_SECRET or ADMIN_GSA_IDS allowlist)."}
+                  </p>
+                </div>
+
+                <label className="flex flex-col gap-1 text-xs font-medium text-[#475569]">
+                  <span>Week #</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={52}
+                    required
+                    value={backfillWeek}
+                    onChange={(e) => setBackfillWeek(e.target.value)}
+                    className="min-h-[42px] rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A]"
+                  />
+                </label>
+
+                <label className="flex flex-col gap-1 text-xs font-medium text-[#475569]">
+                  <span>Boss Nickname *</span>
+                  <input
+                    type="text"
+                    required
+                    value={backfillBossName}
+                    onChange={(e) => setBackfillBossName(e.target.value)}
+                    placeholder="e.g. อาร์ม"
+                    className="min-h-[42px] rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A]"
+                  />
+                </label>
+
+                <label className="flex flex-col gap-1 text-xs font-medium text-[#475569]">
+                  <span>Boss GSA ID (optional)</span>
+                  <input
+                    type="text"
+                    value={backfillBossGsa}
+                    onChange={(e) => setBackfillBossGsa(e.target.value)}
+                    placeholder="GSATHB2134"
+                    className="min-h-[42px] rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A]"
+                  />
+                </label>
+
+                <label className="flex flex-col gap-1 text-xs font-medium text-[#475569]">
+                  <span>Boss Honey Earned *</span>
+                  <input
+                    type="number"
+                    min={0}
+                    required
+                    value={backfillBossHoney}
+                    onChange={(e) => setBackfillBossHoney(e.target.value)}
+                    className="min-h-[42px] rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A]"
+                  />
+                </label>
+
+                <label className="flex flex-col gap-1 text-xs font-medium text-[#475569]">
+                  <span>Top University *</span>
+                  <input
+                    type="text"
+                    required
+                    value={backfillTopUni}
+                    onChange={(e) => setBackfillTopUni(e.target.value)}
+                    placeholder="Chulalongkorn University"
+                    className="min-h-[42px] rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A]"
+                  />
+                </label>
+
+                <label className="flex flex-col gap-1 text-xs font-medium text-[#475569]">
+                  <span>Top University Buzz More *</span>
+                  <input
+                    type="number"
+                    min={0}
+                    required
+                    value={backfillTopUniPts}
+                    onChange={(e) => setBackfillTopUniPts(e.target.value)}
+                    className="min-h-[42px] rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A]"
+                  />
+                </label>
+
+                <label className="flex flex-col gap-1 text-xs font-medium text-[#475569]">
+                  <span>Boss University (optional)</span>
+                  <input
+                    type="text"
+                    value={backfillBossUni}
+                    onChange={(e) => setBackfillBossUni(e.target.value)}
+                    placeholder="SUT"
+                    className="min-h-[42px] rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A]"
+                  />
+                </label>
+
+                <label className="flex flex-col gap-1 text-xs font-medium text-[#475569]">
+                  <span>Admin Secret (if not allowlisted)</span>
+                  <input
+                    type="password"
+                    value={backfillSecret}
+                    onChange={(e) => setBackfillSecret(e.target.value)}
+                    placeholder="x-admin-secret"
+                    className="min-h-[42px] rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A]"
+                  />
+                </label>
+
+                <div className="flex items-end">
+                  <button
+                    type="submit"
+                    disabled={isSavingHof}
+                    className="min-h-[42px] w-full rounded-xl bg-[#1A73E8] px-4 text-sm font-semibold text-white hover:bg-[#1557B0] disabled:opacity-60"
+                  >
+                    {isSavingHof
+                      ? "Saving..."
+                      : locale === "th"
+                        ? "บันทึกแชมป์สัปดาห์นี้"
+                        : "Save Champion"}
+                  </button>
+                </div>
+              </form>
+            ) : null}
+
+            {hallOfFame.length === 0 ? (
+              <div className="rounded-2xl border border-[#E2E8F0] bg-white px-4 py-10 text-center">
+                <Award className="mx-auto h-6 w-6 text-[#B45309]" aria-hidden="true" />
+                <p className="thai-safe mt-2 text-base font-semibold text-[#0F172A]">
+                  {locale === "th"
+                    ? "ยังไม่มีข้อมูลแชมป์ย้อนหลัง (W1–W6)"
+                    : "No Weekly Hall of Fame records yet"}
+                </p>
+                <p className="thai-safe mx-auto mt-1 max-w-md text-xs text-[#475569]">
+                  {locale === "th"
+                    ? "ใช้ปุ่ม 'บันทึกแชมป์ย้อนหลัง (Admin)' ด้านบน หรือรันสคริปต์ scripts/seed-hall-of-fame.mjs เพื่อเพิ่มรายชื่อแชมป์ W1–W6"
+                    : "Use the Admin backfill form above or run scripts/seed-hall-of-fame.mjs to populate Weeks 1–6 champions."}
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white">
+                <table className="w-full border-collapse text-left text-sm">
+                  <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs font-semibold text-[#475569]">
+                    <tr>
+                      <th className="px-4 py-3">Week</th>
+                      <th className="px-4 py-3">
+                        👑 {locale === "th" ? "Weekly Boss" : "Weekly Boss"}
+                      </th>
+                      <th className="px-4 py-3 text-right">🍯 Honey</th>
+                      <th className="px-4 py-3">
+                        🏛️ {locale === "th" ? "แชมป์มหาวิทยาลัย" : "Top University"}
+                      </th>
+                      <th className="px-4 py-3 text-right">⚡ Buzz More</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E2E8F0]">
+                    {hallOfFame.map((row) => {
+                      const uniDisplay =
+                        formatUniversityDisplay(row.top_university, locale) ||
+                        row.top_university;
+                      return (
+                        <tr key={row.week_number}>
+                          <td className="tabular-nums px-4 py-3 font-bold text-[#B45309]">
+                            Week {row.week_number}
+                          </td>
+                          <td className="px-4 py-3">
+                            <p className="thai-safe font-semibold text-[#0F172A]">
+                              {row.boss_nickname}
+                            </p>
+                            {row.boss_gsa_id || row.boss_university ? (
+                              <p className="tabular-nums text-xs text-[#64748B]">
+                                {[row.boss_gsa_id, row.boss_university]
+                                  .filter(Boolean)
+                                  .join(" · ")}
+                              </p>
+                            ) : null}
+                          </td>
+                          <td className="tabular-nums px-4 py-3 text-right font-bold text-[#B45309]">
+                            {row.boss_honey_earned.toLocaleString()}
+                          </td>
+                          <td className="thai-safe px-4 py-3 font-semibold text-[#0F172A]">
+                            {uniDisplay}
+                          </td>
+                          <td className="tabular-nums px-4 py-3 text-right font-bold text-[#1A73E8]">
+                            {row.top_university_buzz_more.toLocaleString()}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             )}
           </div>
         </M3eTabPanel>
 
-        {/* Panel 2: Ambassador Directory */}
+        {/* TIER 3: Season Grand University Ranking (Cumulative W1 - Present) */}
+        <M3eTabPanel slot="panel" id="panel-season">
+          <div className="flex flex-col gap-4 pt-4">
+            <div className="rounded-xl border border-[#1A73E8]/25 bg-[#E8F0FE] px-4 py-3 text-xs font-medium text-[#174EA6]">
+              🔥{" "}
+              {locale === "th"
+                ? `Season Grand University War (สะสมตั้งแต่ Week 1 ถึง Week ${campaignWeek}) — รวมคะแนน season_buzz_more ของสมาชิกทุกสถาบัน`
+                : `Cumulative Season University War (Week 1 to Week ${campaignWeek}) — aggregated season_buzz_more points across all members.`}
+            </div>
+
+            {seasonGrandRanking.length === 0 ? (
+              <div className="rounded-2xl border border-[#E2E8F0] bg-white px-4 py-10 text-center">
+                <Building2 className="mx-auto h-6 w-6 text-[#1A73E8]" aria-hidden="true" />
+                <p className="thai-safe mt-2 text-base font-semibold text-[#0F172A]">
+                  {t.community.emptyUniTitle}
+                </p>
+                <p className="thai-safe mt-1 text-xs text-[#475569]">
+                  {t.community.emptyUniDesc}
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white">
+                <table className="w-full border-collapse text-left text-sm">
+                  <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs font-semibold text-[#475569]">
+                    <tr>
+                      <th className="px-4 py-3">#</th>
+                      <th className="px-4 py-3">
+                        {locale === "th" ? "มหาวิทยาลัย" : "University"}
+                      </th>
+                      <th className="px-4 py-3 text-right">
+                        {locale === "th" ? "สมาชิก" : "Members"}
+                      </th>
+                      <th className="px-4 py-3 text-right">
+                        {locale === "th" ? "เฉลี่ย/คน" : "Avg / Member"}
+                      </th>
+                      <th className="px-4 py-3 text-right">
+                        ⚡ {locale === "th" ? "คะแนนรวมซีซัน" : "Total Season Pts"}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E2E8F0]">
+                    {seasonGrandRanking.map((row) => {
+                      const displayName =
+                        formatUniversityDisplay(row.university, locale) ||
+                        row.university;
+                      return (
+                        <tr
+                          key={row.university}
+                          className={
+                            row.is_my_university ? "bg-[#FEF7E0]/60" : ""
+                          }
+                        >
+                          <td className="tabular-nums px-4 py-3 font-bold text-[#0F172A]">
+                            {row.rank === 1 ? "👑 #1" : `#${row.rank}`}
+                          </td>
+                          <td className="thai-safe px-4 py-3 font-semibold text-[#0F172A]">
+                            {displayName}
+                            {row.is_my_university ? (
+                              <span className="ml-2 rounded-md bg-[#FBBC04] px-1.5 py-0.5 text-[11px] font-bold text-[#451A03]">
+                                {t.community.myUniBadge}
+                              </span>
+                            ) : null}
+                          </td>
+                          <td className="tabular-nums px-4 py-3 text-right text-[#475569]">
+                            {row.member_count}
+                          </td>
+                          <td className="tabular-nums px-4 py-3 text-right text-[#475569]">
+                            {row.avg_points_per_member.toFixed(1)}
+                          </td>
+                          <td className="tabular-nums px-4 py-3 text-right font-bold text-[#1A73E8]">
+                            {row.total_points.toLocaleString()}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </M3eTabPanel>
+
+        {/* Panel 4: Ambassador Directory (+ Directory Clip Encouragement, Non-Honey) */}
         <M3eTabPanel slot="panel" id="panel-directory">
           <div className="flex flex-col gap-4 pt-4">
-            {/* Semantic Search Landmark */}
+            <div className="thai-safe rounded-xl border border-[#E2E8F0] bg-[#F1F5F9] px-3.5 py-2 text-xs text-[#475569]">
+              {t.community.directoryNotice}
+            </div>
+
             <search className="w-full">
               <M3eSearchBar
                 clearable
@@ -433,7 +1049,7 @@ export function CommunityClient({
               >
                 <Search
                   slot="leading"
-                  className="h-4 w-4 text-[#7A7A74] stroke-[1.5]"
+                  className="h-4 w-4 text-[#64748B] stroke-[1.5]"
                   aria-hidden="true"
                 />
                 <input
@@ -452,13 +1068,12 @@ export function CommunityClient({
                 />
                 <X
                   slot="clear-icon"
-                  className="h-4 w-4 text-[#575752] stroke-[1.5]"
+                  className="h-4 w-4 text-[#475569] stroke-[1.5]"
                   aria-hidden="true"
                 />
               </M3eSearchBar>
             </search>
 
-            {/* Horizontally Scrollable University Filter Chips */}
             <div className="overflow-x-auto pb-1 [scroll-snap-type:x_proximity]">
               <M3eFilterChipSet
                 aria-label={t.community.searchLabel}
@@ -488,8 +1103,7 @@ export function CommunityClient({
               </M3eFilterChipSet>
             </div>
 
-            {/* Directory Results Count & Reset */}
-            <div className="flex items-center justify-between text-xs text-[#575752]">
+            <div className="flex items-center justify-between text-xs text-[#475569]">
               <span className="tabular-nums">
                 {t.community.showingPrefix} {filteredDirectory.length}{" "}
                 {t.community.showingMid} {directory.length}{" "}
@@ -516,7 +1130,7 @@ export function CommunityClient({
                 style={
                   {
                     "--m3e-outlined-card-container-color": "#FFFFFF",
-                    "--m3e-outlined-card-outline-color": "rgba(26, 26, 24, 0.08)",
+                    "--m3e-outlined-card-outline-color": "#E2E8F0",
                   } as React.CSSProperties
                 }
               >
@@ -525,13 +1139,13 @@ export function CommunityClient({
                   className="flex flex-col items-center justify-center gap-2 py-8 text-center"
                 >
                   <Search
-                    className="h-[18px] w-[18px] text-[#7A7A74] stroke-[1.5]"
+                    className="h-[18px] w-[18px] text-[#64748B] stroke-[1.5]"
                     aria-hidden="true"
                   />
-                  <p className="thai-safe text-base font-semibold text-[#1A1A18]">
+                  <p className="thai-safe text-base font-semibold text-[#0F172A]">
                     {t.community.emptyDirectoryTitle}
                   </p>
-                  <p className="thai-safe text-sm text-[#575752]">
+                  <p className="thai-safe text-sm text-[#475569]">
                     {t.community.emptyDirectoryDesc}
                   </p>
                 </div>
@@ -548,61 +1162,130 @@ export function CommunityClient({
                   const fullUni =
                     formatUniversityDisplay(member.university, locale) ||
                     member.university;
+                  const isExpanded = expandedMemberUid === member.uid;
+                  const isSelfMember = member.uid === profile.uid;
+                  const memberClips = clipsByMember[member.uid] ?? [];
+                  const isLoadingClips = loadingClipsUid === member.uid;
 
                   return (
                     <div
                       key={member.uid}
-                      className="flex flex-col justify-between gap-3 rounded-2xl border border-[rgba(26,26,24,0.08)] bg-[#FFFFFF] p-4 sm:flex-row sm:items-center"
+                      className="flex flex-col gap-3 rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] p-4"
                     >
-                      <div className="flex min-w-0 items-center gap-3">
-                        <M3eAvatar
-                          style={
-                            {
-                              "--m3e-avatar-color": "#E8F0FE",
-                              "--m3e-avatar-label-color": "#174EA6",
-                              "--m3e-avatar-size": "44px",
-                            } as React.CSSProperties
-                          }
-                        >
-                          {member.avatar_url ? (
-                            <img
-                              src={member.avatar_url}
-                              alt={member.nickname}
-                              className="h-full w-full object-cover"
-                            />
-                          ) : (
-                            getInitials(member.nickname)
-                          )}
-                        </M3eAvatar>
+                      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <M3eAvatar
+                            style={
+                              {
+                                "--m3e-avatar-color": "#E8F0FE",
+                                "--m3e-avatar-label-color": "#1A73E8",
+                                "--m3e-avatar-size": "44px",
+                              } as React.CSSProperties
+                            }
+                          >
+                            {member.avatar_url ? (
+                              <img
+                                src={member.avatar_url}
+                                alt={member.nickname}
+                                className="h-full w-full object-cover"
+                              />
+                            ) : (
+                              getInitials(member.nickname)
+                            )}
+                          </M3eAvatar>
 
-                        <div className="min-w-0">
-                          <p className="thai-safe truncate text-base font-semibold text-[#1A1A18]">
-                            {member.nickname}
-                          </p>
-                          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#575752]">
-                            <span className="tabular-nums font-medium">
-                              {member.gsa_id}
-                            </span>
-                            {fullUni ? (
-                              <span className="thai-safe rounded-md bg-[#F1F1EE] px-2 py-1 font-medium text-[#1A1A18]">
-                                {fullUni}
+                          <div className="min-w-0">
+                            <p className="thai-safe truncate text-base font-semibold text-[#0F172A]">
+                              {member.nickname}
+                            </p>
+                            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#475569]">
+                              <span className="tabular-nums font-medium">
+                                {member.gsa_id}
                               </span>
-                            ) : null}
-                            <span className="tabular-nums text-[#7A7A74]">
-                              {member.total_supports_all_time}{" "}
-                              {t.community.allTimeSupportsSuffix}
-                            </span>
+                              {fullUni ? (
+                                <span className="thai-safe rounded-md bg-[#F1F5F9] px-2 py-1 font-medium text-[#0F172A]">
+                                  {fullUni}
+                                </span>
+                              ) : null}
+                              <span className="tabular-nums text-[#64748B]">
+                                {member.total_supports_all_time}{" "}
+                                {t.community.allTimeSupportsSuffix}
+                              </span>
+                            </div>
                           </div>
+                        </div>
+
+                        <div className="flex shrink-0 flex-wrap items-center gap-2">
+                          <SocialLinkIconRow
+                            links={member.social_links}
+                            legacyHandle={member.social_handle}
+                            showHandleOnSingle
+                          />
+                          {!isSelfMember ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleToggleMemberClips(member.uid)
+                              }
+                              className="thai-safe inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-2.5 py-1 text-xs font-medium text-[#0F172A] transition-colors hover:bg-[#F1F5F9]"
+                            >
+                              <Video
+                                className="h-3.5 w-3.5 text-[#1A73E8] stroke-[1.5]"
+                                aria-hidden="true"
+                              />
+                              <span>
+                                {isExpanded
+                                  ? t.community.hideClipsBtn
+                                  : t.community.viewClipsBtn}
+                              </span>
+                              {isExpanded ? (
+                                <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                              ) : (
+                                <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                              )}
+                            </button>
+                          ) : null}
                         </div>
                       </div>
 
-                      <div className="shrink-0">
-                        <SocialLinkIconRow
-                          links={member.social_links}
-                          legacyHandle={member.social_handle}
-                          showHandleOnSingle
-                        />
-                      </div>
+                      {isExpanded ? (
+                        <div className="flex flex-col gap-3 border-t border-[#E2E8F0] pt-3">
+                          {isLoadingClips ? (
+                            <p className="thai-safe text-xs text-[#475569]">
+                              {t.community.loadingClips}
+                            </p>
+                          ) : memberClips.length === 0 ? (
+                            <p className="thai-safe text-xs text-[#475569]">
+                              {t.community.noActiveClips}
+                            </p>
+                          ) : (
+                            memberClips.map((clip) => (
+                              <ClipQueueCard
+                                key={`dir-${clip.clip_id}`}
+                                clip={clip}
+                                source="DIRECTORY"
+                                currentCampaignWeek={campaignWeek}
+                                myUniversity={profile.university}
+                                dailyCapReached={isDailyCapped}
+                                alreadySupported={clip.is_supported_by_me}
+                                onConfirmClick={(c, watchSec, src) =>
+                                  setSelectedDirectoryBuzz({
+                                    clip: c,
+                                    watchDurationSec: watchSec,
+                                    source: src,
+                                  })
+                                }
+                                onWatchRequiredHint={() =>
+                                  showToast(t.hub.watchRequiredHint, "warning")
+                                }
+                                onDailyCapHint={() =>
+                                  showToast(t.hub.dailyCapHint, "warning")
+                                }
+                              />
+                            ))
+                          )}
+                        </div>
+                      ) : null}
                     </div>
                   );
                 })}
@@ -611,6 +1294,16 @@ export function CommunityClient({
           </div>
         </M3eTabPanel>
       </M3eTabs>
+
+      <KudosDrawer
+        clip={selectedDirectoryBuzz?.clip ?? null}
+        watchDurationSec={
+          selectedDirectoryBuzz?.watchDurationSec ?? MIN_WATCH_DURATION_SEC
+        }
+        source={selectedDirectoryBuzz?.source ?? "DIRECTORY"}
+        onClose={() => setSelectedDirectoryBuzz(null)}
+        onConfirmed={handleDirectoryBuzzConfirmed}
+      />
     </div>
   );
 }

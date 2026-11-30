@@ -9,6 +9,18 @@ export type SocialPlatform =
   | "linkedin"
   | "other";
 
+export type SupportSource = "QUEUE" | "DIRECTORY";
+
+export type HoneyRewardType =
+  | "NONE"
+  | "BEST_FEEDBACK"
+  | "HELPFUL_TIP"
+  | "THANK_YOU";
+
+export type HoneyRewardTier = "BEST_FEEDBACK" | "HELPFUL_TIP";
+
+export type WaveNumber = 1 | 2 | 3 | 4;
+
 export interface SocialLinkItem {
   platform: SocialPlatform;
   handle: string;
@@ -31,8 +43,32 @@ export interface UserProfile {
   social_links: SocialLinkItem[];
   avatar_url: string | null;
   total_supports_all_time: number;
+  daily_buzz_count?: number;
+  last_buzz_date?: string | null;
+  weekly_buzz_earned?: number;
+  weekly_honey_earned?: number;
+  honey_spendable?: number;
+  weekly_buzz_more?: number;
+  season_buzz_more?: number;
   created_at: string;
   updated_at: string;
+}
+
+export interface WalletSummary {
+  week_id: string;
+  bangkok_date: string;
+  current_campaign_week: number;
+  daily_buzz_count: number;
+  daily_buzz_limit: number;
+  weekly_buzz_earned: number;
+  weekly_honey_earned: number;
+  honey_spendable: number;
+  same_uni_honey_this_week: number;
+  weekly_buzz_more: number;
+  season_buzz_more: number;
+  backlog_submitted_this_week: number;
+  backlog_limit: number;
+  backlog_unlocked: boolean;
 }
 
 export interface ClipItem {
@@ -42,13 +78,36 @@ export interface ClipItem {
   creator_gsa_id: string;
   creator_university: string;
   week_id: string;
+  mission_week?: number;
+  submitted_week?: number;
+  is_retro?: boolean;
+  is_retro_bonus?: boolean;
   mission_number: 1 | 2 | 3;
   platform: PlatformType;
   video_url: string;
   normalized_url: string;
   video_links: ClipVideoLink[];
   buzz_count: number;
+  help_prompt?: string;
+  best_feedback_remaining?: number;
+  helpful_tip_remaining?: number;
+  spotlight_expires_at?: string | null;
   created_at: string;
+}
+
+export interface WaveClipItem extends ClipItem {
+  wave_number: WaveNumber;
+  is_supported_by_me: boolean;
+  is_own_clip: boolean;
+}
+
+export interface SpotlightClipItem extends ClipItem {
+  is_supported_by_me: boolean;
+  is_own_clip: boolean;
+}
+
+export interface DirectoryClipItem extends ClipItem {
+  is_supported_by_me: boolean;
 }
 
 export interface SupportKudosItem {
@@ -57,13 +116,27 @@ export interface SupportKudosItem {
   supporter_uid: string;
   supporter_name: string;
   supporter_gsa_id: string;
+  supporter_university?: string | null;
   creator_uid: string;
   week_id: string;
   kudos_message: string;
+  source?: SupportSource;
+  watch_duration_sec?: number;
+  reward_type?: HoneyRewardType;
+  honey_awarded?: number;
+  buzz_more_base?: number;
+  buzz_more_bonus?: number;
+  is_retro_support?: boolean;
+  is_flagged_fake?: boolean;
+  rewarded_at?: string | null;
   created_at: string;
   mission_number?: 1 | 2 | 3;
+  mission_week?: number;
   platform?: PlatformType;
   video_url?: string;
+  help_prompt?: string;
+  best_feedback_remaining?: number;
+  helpful_tip_remaining?: number;
 }
 
 export interface LeaderboardEntry {
@@ -75,8 +148,52 @@ export interface LeaderboardEntry {
   social_handle: string | null;
   social_links: SocialLinkItem[];
   avatar_url: string | null;
+  weekly_honey_earned: number;
+  weekly_buzz_more: number;
   weekly_support_count: number;
   is_self: boolean;
+}
+
+export interface UniversityRankingEntry {
+  rank: number;
+  university: string;
+  weekly_buzz_more: number;
+  total_honey: number;
+  contributor_count: number;
+  is_my_university: boolean;
+}
+
+export interface HallOfFameEntry {
+  week_number: number;
+  boss_user_id: string | null;
+  boss_nickname: string;
+  boss_gsa_id: string;
+  boss_university: string;
+  boss_avatar_url: string | null;
+  boss_honey_earned: number;
+  top_university: string;
+  top_university_buzz_more: number;
+  finalized_at: string;
+}
+
+export interface SeasonGrandRankingEntry {
+  rank: number;
+  university: string;
+  total_points: number;
+  member_count: number;
+  avg_points_per_member: number;
+  is_my_university: boolean;
+}
+
+export interface ThreeTierLeaderboards {
+  currentCampaignWeek: number;
+  weekId: string;
+  liveWeeklyArena: {
+    topBosses: LeaderboardEntry[];
+    topUniversities: UniversityRankingEntry[];
+  };
+  weeklyHallOfFame: HallOfFameEntry[];
+  seasonGrandRanking: SeasonGrandRankingEntry[];
 }
 
 export interface DirectoryMember {
@@ -114,6 +231,36 @@ export interface TicketSummary {
   remainingUnlockedCount: number;
   nextUnlockSupportsNeeded: number;
   slots: [TicketSlotStatus, TicketSlotStatus, TicketSlotStatus];
+}
+
+export interface ConfirmBuzzResult {
+  clip_id: string;
+  buzz_count: number;
+  weekly_support_count: number;
+  unlocked_tickets: number;
+  daily_buzz_count: number;
+  daily_buzz_limit: number;
+  buzz_more_awarded: number;
+  is_retro_bonus: boolean;
+  weekly_buzz_more: number;
+  season_buzz_more: number;
+}
+
+export interface AwardHoneyResult {
+  status: "AWARDED" | "CONVERTED_THANK_YOU";
+  support_id: string;
+  clip_id: string;
+  reward_type: HoneyRewardType;
+  honey_awarded: number;
+  buzz_more_bonus: number;
+  best_feedback_remaining: number;
+  helpful_tip_remaining: number;
+}
+
+export interface ActivateSpotlightResult {
+  clip_id: string;
+  spotlight_expires_at: string;
+  honey_spendable: number;
 }
 
 export interface ActionResult<T = void> {

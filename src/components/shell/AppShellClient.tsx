@@ -10,7 +10,7 @@ import { M3eNavItem } from "@m3e/react/nav-bar";
 import { Inbox, Plus, Trophy, User, Zap } from "lucide-react";
 import { computeTicketSummary } from "@/lib/buzz";
 import { formatUniversityCompact } from "@/lib/universities";
-import type { ClipItem, UserProfile } from "@/types/buzz";
+import type { ClipItem, UserProfile, WalletSummary } from "@/types/buzz";
 import { useLocale, LocaleSwitcher } from "@/components/i18n/LocaleContext";
 import {
   AppShellContext,
@@ -25,6 +25,7 @@ export interface AppShellProps {
   initialProfile: UserProfile;
   initialMyClips: ClipItem[];
   initialWeeklySupportCount: number;
+  initialWallet: WalletSummary;
   initialKudosCount: number;
   weekId: string;
   children: ReactNode;
@@ -32,8 +33,12 @@ export interface AppShellProps {
 
 function BuzzLogoMark() {
   return (
-    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#FBBC04] text-[#291F00]">
-      <Zap className="h-4 w-4 fill-[#291F00] text-[#291F00] stroke-[1.5]" aria-hidden="true" />
+    <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#E2E8F0] bg-white p-0.5">
+      <img
+        src="/brand/gsa-buzz-mark.png"
+        alt="GSA Buzz"
+        className="h-full w-full object-contain"
+      />
     </span>
   );
 }
@@ -42,6 +47,7 @@ function AppShellInner({
   initialProfile,
   initialMyClips,
   initialWeeklySupportCount,
+  initialWallet,
   initialKudosCount,
   weekId,
   children,
@@ -56,6 +62,7 @@ function AppShellInner({
   const [weeklySupportCount, setWeeklySupportCount] = useState<number>(
     initialWeeklySupportCount,
   );
+  const [wallet, setWallet] = useState<WalletSummary>(initialWallet);
   const [unreadKudosCount, setUnreadKudosCount] = useState<number>(initialKudosCount);
 
   const [submitSheetOpen, setSubmitSheetOpen] = useState(false);
@@ -76,12 +83,22 @@ function AppShellInner({
   }, [initialWeeklySupportCount]);
 
   useEffect(() => {
+    setWallet(initialWallet);
+  }, [initialWallet]);
+
+  useEffect(() => {
     setUnreadKudosCount(initialKudosCount);
   }, [initialKudosCount]);
 
   const ticketSummary = useMemo(
-    () => computeTicketSummary(weekId, weeklySupportCount, myClips),
-    [weekId, weeklySupportCount, myClips],
+    () =>
+      computeTicketSummary(
+        weekId,
+        weeklySupportCount,
+        myClips,
+        wallet.current_campaign_week,
+      ),
+    [weekId, weeklySupportCount, myClips, wallet.current_campaign_week],
   );
 
   const openSubmitSheet = useCallback((mission?: 1 | 2 | 3) => {
@@ -106,6 +123,8 @@ function AppShellInner({
       setMyClips,
       weeklySupportCount,
       setWeeklySupportCount,
+      wallet,
+      setWallet,
       ticketSummary,
       unreadKudosCount,
       openSubmitSheet,
@@ -116,6 +135,7 @@ function AppShellInner({
       profile,
       myClips,
       weeklySupportCount,
+      wallet,
       ticketSummary,
       unreadKudosCount,
       openSubmitSheet,
@@ -234,8 +254,27 @@ function AppShellInner({
             </M3eNavItem>
           </M3eNavRail>
 
-          {/* Desktop Footer: Locale Switcher + Ambassador Card */}
+          {/* Desktop Footer: Dual-Currency Wallet + Locale Switcher + Ambassador Card */}
           <div className="flex flex-col gap-3 border-t border-[rgba(26,26,24,0.08)] p-4">
+            <div className="grid grid-cols-2 gap-2">
+              <div className="flex flex-col rounded-xl border border-[rgba(26,26,24,0.08)] bg-[#F7F7F5] px-3 py-2">
+                <span className="text-[11px] font-medium text-[#575752]">
+                  ⚡ {t.ticketBar.dailyBuzzLabel}
+                </span>
+                <span className="tabular-nums text-sm font-semibold text-[#1A1A18]">
+                  {wallet.daily_buzz_count}/{wallet.daily_buzz_limit}
+                </span>
+              </div>
+              <div className="flex flex-col rounded-xl border border-[#FBBC04]/40 bg-[#FEF7E0] px-3 py-2">
+                <span className="text-[11px] font-medium text-[#8A5300]">
+                  🍯 Honey
+                </span>
+                <span className="tabular-nums text-sm font-semibold text-[#291F00]">
+                  {wallet.honey_spendable}
+                </span>
+              </div>
+            </div>
+
             <div className="flex items-center justify-between">
               <LocaleSwitcher />
               <span className="tabular-nums text-xs font-medium text-[#7A7A74]">
@@ -285,16 +324,19 @@ function AppShellInner({
             <span slot="title" className="text-base font-semibold tracking-tight text-[#1A1A18]">
               {t.brand.name}
             </span>
-            <div slot="trailing" className="flex items-center gap-2 pr-2">
+            <div slot="trailing" className="flex items-center gap-1.5 pr-2">
+              <span
+                className="tabular-nums inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-[#FBBC04]/40 bg-[#FEF7E0] px-2 py-1 text-xs font-semibold text-[#291F00]"
+                aria-label={`Honey ${wallet.honey_spendable}`}
+              >
+                🍯 {wallet.honey_spendable}
+              </span>
               <LocaleSwitcher compact />
               <Link
                 href="/profile"
-                className="tabular-nums inline-flex min-h-[32px] max-w-[148px] items-center gap-1 rounded-lg border border-[rgba(26,26,24,0.08)] bg-[#F1F1EE] px-2 py-1 text-xs font-medium text-[#1A1A18]"
+                className="tabular-nums inline-flex min-h-[32px] max-w-[124px] items-center gap-1 rounded-lg border border-[rgba(26,26,24,0.08)] bg-[#F1F1EE] px-2 py-1 text-xs font-medium text-[#1A1A18]"
               >
                 <span className="truncate">{profile.gsa_id ?? t.nav.setupRequired}</span>
-                {compactUni ? (
-                  <span className="truncate text-[#575752]">· {compactUni}</span>
-                ) : null}
               </Link>
             </div>
           </M3eAppBar>
