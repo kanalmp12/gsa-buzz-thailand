@@ -1,0 +1,449 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  BUZZ_MORE_RETRO_POINTS,
+  BUZZ_MORE_STANDARD_POINTS,
+  CURRENT_CAMPAIGN_WEEK,
+  getBangkokDateString,
+  getBangkokWeekId,
+} from "@/lib/buzz";
+import { sanitizeSocialLinks } from "@/lib/social";
+import type {
+  ClipItem,
+  LeaderboardEntry,
+  SeasonGrandRankingEntry,
+  UniversityRankingEntry,
+} from "@/types/buzz";
+
+export const CLIP_SUBMIT_POINTS = 15;
+export const HONEY_POINT_VALUE = 10;
+export const FAKE_BUZZ_PENALTY_POINTS = 30;
+export const BOUNTY_MAX_BUZZ_COUNT = 2;
+
+export interface DailyKingInfo {
+  uid: string;
+  nickname: string;
+  gsa_id: string;
+  university: string;
+  avatar_url: string | null;
+  daily_count: number;
+  all_time_count: number;
+  latest_clip: ClipItem | null;
+}
+
+export interface UnifiedScoringSnapshot {
+  currentCampaignWeek: number;
+  weekId: string;
+  bangkokDate: string;
+  topBosses: LeaderboardEntry[];
+  topUniversities: UniversityRankingEntry[];
+  seasonGrandRanking: SeasonGrandRankingEntry[];
+  topUniversityName: string | null;
+  dailyKing: DailyKingInfo | null;
+  userPointsByUid: Record<string, number>;
+  userSupportCountByUid: Record<string, number>;
+  userDailyCountByUid: Record<string, number>;
+  userHoneyByUid: Record<string, number>;
+  totalSupportsAllTime: number;
+}
+
+function getBangkokDateFromIso(iso: string | null | undefined): string {
+  if (!iso) return "";
+  try {
+    const dt = new Date(iso);
+    if (Number.isNaN(dt.getTime())) return "";
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Bangkok",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(dt);
+    const y = parts.find((p) => p.type === "year")?.value ?? "";
+    const m = parts.find((p) => p.type === "month")?.value ?? "";
+    const d = parts.find((p) => p.type === "day")?.value ?? "";
+    return y && m && d ? `${y}-${m}-${d}` : "";
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Single source of truth for dynamic DB aggregation across `users`, `clips`,
+ * and `supports`. Works cleanly with basic `SELECT *` even before migrations
+ * 004/005/006 run, so every active user & university immediately has accurate
+ * unified scores across Profile, Hub, and the 3-step Podium.
+ */
+export async function computeUnifiedScoringSnapshot(
+  supabase: SupabaseClient,
+  currentUserId?: string | null,
+): Promise<UnifiedScoringSnapshot> {
+  const weekId = getBangkokWeekId();
+  const bangkokDate = getBangkokDateString();
+  const currentCampaignWeek = CURRENT_CAMPAIGN_WEEK;
+
+  let usersRows: Array<Record<string, unknown>> = [];
+  let clipsRows: Array<Record<string, unknown>> = [];
+  let supportsRows: Array<Record<string, unknown>> = [];
+
+  try {
+    const [usersRes, clipsRes, supportsRes] = await Promise.all([
+      supabase.from("users").select("*").limit(600),
+      supabase
+        .from("clips")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(1000),
+      supabase
+        .from("supports")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(2000),
+    ]);
+
+    usersRows = (
+      usersRes.error ? [] : (usersRes.data ?? [])
+    ) as Array<Record<string, unknown>>;
+    clipsRows = (
+      clipsRes.error ? [] : (clipsRes.data ?? [])
+    ) as Array<Record<string, unknown>>;
+    supportsRows = (
+      supportsRes.error ? [] : (supportsRes.data ?? [])
+    ) as Array<Record<string, unknown>>;
+  } catch {
+    // Safe defaults — never throw 500
+  }
+
+  // Index users by uid
+  interface UserAgg {
+    uid: string;
+    gsa_id: string;
+    nickname: string;
+    university: string;
+    social_handle: string | null;
+    social_links: unknown;
+    avatar_url: string | null;
+    totalPoints: number;
+    clipCount: number;
+    supportCount: number;
+    dailySupportCount: number;
+    honeyEarned: number;
+  }
+
+  const usersMap = new Map<string, UserAgg>();
+  let myUniversity = "";
+
+  for (const row of usersRows) {
+    const uid = String(row.uid ?? "");
+    if (!uid) continue;
+    const uni = String(row.university ?? "").trim();
+    if (currentUserId && uid === currentUserId && uni) {
+      myUniversity = uni;
+    }
+    usersMap.set(uid, {
+      uid,
+      gsa_id: String(row.gsa_id ?? ""),
+      nickname: String(row.nickname ?? row.email ?? "Ambassador"),
+      university: uni,
+      social_handle:
+        typeof row.social_handle === "string" ? row.social_handle : null,
+      social_links: row.social_links,
+      avatar_url: typeof row.avatar_url === "string" ? row.avatar_url : null,
+      totalPoints: 0,
+      clipCount: 0,
+      supportCount: 0,
+      dailySupportCount: 0,
+      honeyEarned: Number(row.weekly_honey_earned ?? 0),
+    });
+  }
+
+  // Track clip metadata for retro / bounty lookup + latest clip per creator
+  const clipById = new Map<string, ClipItem>();
+  const latestClipByUid = new Map<string, ClipItem>();
+
+  for (const row of clipsRows) {
+    const clipId = String(row.clip_id ?? "");
+    const creatorUid = String(row.creator_uid ?? "");
+    if (!clipId || !creatorUid) continue;
+
+    const rawWeekId = String(row.week_id ?? weekId);
+    const parsedBacklogWeek = rawWeekId.startsWith("BACKLOG-W")
+      ? Number.parseInt(rawWeekId.replace("BACKLOG-W", ""), 10)
+      : NaN;
+    const missionWeek = Number.isFinite(Number(row.mission_week))
+      ? Number(row.mission_week)
+      : Number.isFinite(parsedBacklogWeek)
+        ? parsedBacklogWeek
+        : currentCampaignWeek;
+
+    const normalizedClip: ClipItem = {
+      ...(row as unknown as ClipItem),
+      clip_id: clipId,
+      creator_uid: creatorUid,
+      creator_name: String(row.creator_name ?? "Ambassador"),
+      creator_gsa_id: String(row.creator_gsa_id ?? ""),
+      creator_university: String(row.creator_university ?? ""),
+      week_id: rawWeekId,
+      mission_number: (Number(row.mission_number ?? 1) as 1 | 2 | 3) || 1,
+      mission_week: missionWeek,
+      buzz_count: Number(row.buzz_count ?? 0),
+      help_prompt: typeof row.help_prompt === "string" ? row.help_prompt : "",
+    };
+
+    clipById.set(clipId, normalizedClip);
+    if (!latestClipByUid.has(creatorUid)) {
+      latestClipByUid.set(creatorUid, normalizedClip);
+    }
+
+    // Ensure creator exists in usersMap (even if user row wasn't returned)
+    let u = usersMap.get(creatorUid);
+    if (!u) {
+      u = {
+        uid: creatorUid,
+        gsa_id: normalizedClip.creator_gsa_id,
+        nickname: normalizedClip.creator_name,
+        university: normalizedClip.creator_university.trim(),
+        social_handle: null,
+        social_links: [],
+        avatar_url: null,
+        totalPoints: 0,
+        clipCount: 0,
+        supportCount: 0,
+        dailySupportCount: 0,
+        honeyEarned: 0,
+      };
+      usersMap.set(creatorUid, u);
+    } else if (!u.university && normalizedClip.creator_university) {
+      u.university = normalizedClip.creator_university.trim();
+    }
+
+    // Submitting a mission clip = +15 pts
+    u.clipCount += 1;
+    u.totalPoints += CLIP_SUBMIT_POINTS;
+  }
+
+  // Aggregate supports (buzz_logs):
+  // Standard = +10 pts, Retro (W1-W6) = +15 pts, 2x Bounty (0-2 buzzes) = 2x,
+  // Honey awarded = +10 pts per Honey, Fake flagged = -30 pts penalty.
+  // Track per-clip support order chronologically (oldest first) so early rescuers get 2x Bounty.
+  const supportsChrono = [...supportsRows].reverse();
+  const clipSupportOrderCount = new Map<string, number>();
+
+  for (const row of supportsChrono) {
+    const supporterUid = String(row.supporter_uid ?? "");
+    const clipId = String(row.clip_id ?? "");
+    if (!supporterUid) continue;
+
+    let u = usersMap.get(supporterUid);
+    if (!u) {
+      u = {
+        uid: supporterUid,
+        gsa_id: String(row.supporter_gsa_id ?? ""),
+        nickname: String(row.supporter_name ?? "Ambassador"),
+        university: String(row.supporter_university ?? "").trim(),
+        social_handle: null,
+        social_links: [],
+        avatar_url: null,
+        totalPoints: 0,
+        clipCount: 0,
+        supportCount: 0,
+        dailySupportCount: 0,
+        honeyEarned: 0,
+      };
+      usersMap.set(supporterUid, u);
+    }
+
+    const isFake = Boolean(row.is_flagged_fake);
+    if (isFake) {
+      // 3x Penalty (-30 pts) for fake / missing real-app comments
+      u.totalPoints = Math.max(0, u.totalPoints - FAKE_BUZZ_PENALTY_POINTS);
+      continue;
+    }
+
+    const clip = clipById.get(clipId);
+    const isRetro = clip
+      ? (clip.mission_week ?? currentCampaignWeek) < currentCampaignWeek
+      : false;
+    const basePts = isRetro ? BUZZ_MORE_RETRO_POINTS : BUZZ_MORE_STANDARD_POINTS;
+
+    const priorCountOnClip = clipSupportOrderCount.get(clipId) ?? 0;
+    clipSupportOrderCount.set(clipId, priorCountOnClip + 1);
+    const isBountyRescue = priorCountOnClip <= BOUNTY_MAX_BUZZ_COUNT;
+    const earnedPts = isBountyRescue ? basePts * 2 : basePts;
+
+    const honeyAwarded = Number(row.honey_awarded ?? 0);
+
+    u.supportCount += 1;
+    u.totalPoints += earnedPts + honeyAwarded * HONEY_POINT_VALUE;
+    if (honeyAwarded > 0) {
+      u.honeyEarned = Math.max(u.honeyEarned, honeyAwarded);
+    }
+
+    const createdDateBkk = getBangkokDateFromIso(
+      typeof row.created_at === "string" ? row.created_at : null,
+    );
+    if (createdDateBkk === bangkokDate) {
+      u.dailySupportCount += 1;
+    }
+  }
+
+  // Also credit existing DB weekly_honey_earned if supports table didn't have honey_awarded column
+  for (const u of usersMap.values()) {
+    if (u.honeyEarned > 0 && u.totalPoints < u.honeyEarned * HONEY_POINT_VALUE) {
+      u.totalPoints += u.honeyEarned * HONEY_POINT_VALUE;
+    }
+  }
+
+  // Build per-user lookup maps
+  const userPointsByUid: Record<string, number> = {};
+  const userSupportCountByUid: Record<string, number> = {};
+  const userDailyCountByUid: Record<string, number> = {};
+  const userHoneyByUid: Record<string, number> = {};
+
+  for (const u of usersMap.values()) {
+    userPointsByUid[u.uid] = u.totalPoints;
+    userSupportCountByUid[u.uid] = u.supportCount;
+    userDailyCountByUid[u.uid] = u.dailySupportCount;
+    userHoneyByUid[u.uid] = u.honeyEarned;
+  }
+
+  // Build Top Bosses (individual leaderboard)
+  const sortedUsers = Array.from(usersMap.values())
+    .filter((u) => u.totalPoints > 0 || u.supportCount > 0 || u.clipCount > 0)
+    .sort(
+      (a, b) =>
+        b.totalPoints - a.totalPoints ||
+        b.supportCount - a.supportCount ||
+        b.honeyEarned - a.honeyEarned,
+    );
+
+  const topBosses: LeaderboardEntry[] = sortedUsers.slice(0, 30).map((u, idx) => ({
+    rank: idx + 1,
+    uid: u.uid,
+    gsa_id: u.gsa_id,
+    nickname: u.nickname,
+    university: u.university,
+    social_handle: u.social_handle,
+    social_links: sanitizeSocialLinks(u.social_links, u.social_handle),
+    avatar_url: u.avatar_url,
+    weekly_honey_earned: u.honeyEarned,
+    weekly_buzz_more: u.totalPoints,
+    weekly_support_count: u.supportCount,
+    is_self: Boolean(currentUserId && u.uid === currentUserId),
+  }));
+
+  // Build Unified University Rankings (aggregating ALL real actions)
+  const uniMap = new Map<
+    string,
+    {
+      university: string;
+      totalPoints: number;
+      totalHoney: number;
+      contributors: number;
+      members: number;
+    }
+  >();
+
+  for (const u of usersMap.values()) {
+    const uni = u.university.trim();
+    if (!uni) continue;
+    const key = uni.toLowerCase();
+    const prev = uniMap.get(key) ?? {
+      university: uni,
+      totalPoints: 0,
+      totalHoney: 0,
+      contributors: 0,
+      members: 0,
+    };
+    prev.totalPoints += u.totalPoints;
+    prev.totalHoney += u.honeyEarned;
+    prev.members += 1;
+    if (u.totalPoints > 0 || u.clipCount > 0 || u.supportCount > 0) {
+      prev.contributors += 1;
+    }
+    uniMap.set(key, prev);
+  }
+
+  const sortedUnis = Array.from(uniMap.values())
+    .filter((u) => u.totalPoints > 0 || u.contributors > 0)
+    .sort(
+      (a, b) =>
+        b.totalPoints - a.totalPoints ||
+        b.contributors - a.contributors ||
+        a.university.localeCompare(b.university),
+    );
+
+  const topUniversities: UniversityRankingEntry[] = sortedUnis.map((u, idx) => ({
+    rank: idx + 1,
+    university: u.university,
+    weekly_buzz_more: u.totalPoints,
+    total_honey: u.totalHoney,
+    contributor_count: Math.max(1, u.contributors),
+    is_my_university: Boolean(
+      myUniversity &&
+        u.university.trim().toLowerCase() === myUniversity.trim().toLowerCase(),
+    ),
+  }));
+
+  const seasonGrandRanking: SeasonGrandRankingEntry[] = sortedUnis.map(
+    (u, idx) => ({
+      rank: idx + 1,
+      university: u.university,
+      total_points: u.totalPoints,
+      member_count: Math.max(1, u.members),
+      avg_points_per_member: Math.round(
+        u.totalPoints / Math.max(1, u.members),
+      ),
+      is_my_university: Boolean(
+        myUniversity &&
+          u.university.trim().toLowerCase() === myUniversity.trim().toLowerCase(),
+      ),
+    }),
+  );
+
+  const topUniversityName = topUniversities[0]?.university ?? null;
+
+  // Determine "King of the Day" (highest dailySupportCount today UTC+7, falling back to top supporter with a clip)
+  const kingCandidates = Array.from(usersMap.values())
+    .filter((u) => u.dailySupportCount > 0 || u.supportCount > 0)
+    .sort(
+      (a, b) =>
+        b.dailySupportCount - a.dailySupportCount ||
+        b.supportCount - a.supportCount ||
+        b.totalPoints - a.totalPoints,
+    );
+
+  const kingUser =
+    kingCandidates.find((u) => u.dailySupportCount > 0 && latestClipByUid.has(u.uid)) ??
+    kingCandidates.find((u) => u.dailySupportCount > 0) ??
+    kingCandidates.find((u) => latestClipByUid.has(u.uid)) ??
+    kingCandidates[0] ??
+    null;
+
+  const dailyKing: DailyKingInfo | null = kingUser
+    ? {
+        uid: kingUser.uid,
+        nickname: kingUser.nickname,
+        gsa_id: kingUser.gsa_id,
+        university: kingUser.university,
+        avatar_url: kingUser.avatar_url,
+        daily_count: kingUser.dailySupportCount,
+        all_time_count: kingUser.supportCount,
+        latest_clip: latestClipByUid.get(kingUser.uid) ?? null,
+      }
+    : null;
+
+  return {
+    currentCampaignWeek,
+    weekId,
+    bangkokDate,
+    topBosses,
+    topUniversities,
+    seasonGrandRanking,
+    topUniversityName,
+    dailyKing,
+    userPointsByUid,
+    userSupportCountByUid,
+    userDailyCountByUid,
+    userHoneyByUid,
+    totalSupportsAllTime: supportsRows.length,
+  };
+}

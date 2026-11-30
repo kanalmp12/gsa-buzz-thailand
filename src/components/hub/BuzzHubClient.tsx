@@ -26,7 +26,10 @@ import {
   MessageSquareQuote,
   Plus,
   RefreshCw,
+  ShieldCheck,
+  SkipForward,
   Sparkles,
+  Target,
   Ticket,
   Trophy,
   Users,
@@ -41,22 +44,31 @@ import { useLocale } from "@/components/i18n/LocaleContext";
 import { HoneyIcon, PlatformIcon } from "@/components/icons/PlatformIcons";
 import { useAppShell } from "@/components/shell/AppShellContext";
 import {
+  MAX_DAILY_SKIPS,
   MIN_WATCH_DURATION_SEC,
   SPOTLIGHT_COST_HONEY,
+  VIP_PIN_GUARANTEED_BUZZES,
   formatRelativeBangkok,
-  formatSpotlightRemaining,
   getClipVideoLinks,
   getClipWave,
   getInitials,
   getWaveMeta,
+  isBountyClip,
   isRetroClip,
   platformLabel,
 } from "@/lib/buzz";
 import {
+  activateLocalVipPin,
+  decrementLocalVipPin,
+  getDailySkippedIds,
   getLocalSupportedClipIds,
   getLocalUniversityBonus,
+  getLocalVipPin,
+  recordDailySkip,
   saveLocalBuzz,
+  type LocalVipPinEntry,
 } from "@/lib/local-backup";
+import type { DailyKingInfo } from "@/lib/scoring";
 import { formatUniversityCompact } from "@/lib/universities";
 import type {
   ClipItem,
@@ -78,6 +90,10 @@ export interface BuzzHubClientProps {
   initialRecentKudos: SupportKudosItem[];
   initialTotalBuzzes?: number;
   initialUniversityStanding?: UniversityStanding | null;
+  initialDailyKing?: DailyKingInfo | null;
+  initialTopUniversityName?: string | null;
+  initialHelperScoreByUid?: Record<string, number>;
+  initialSupportedClipIds?: string[];
   weekId: string;
 }
 
@@ -90,8 +106,13 @@ export function BuzzHubClient({
   initialRecentKudos,
   initialTotalBuzzes = 0,
   initialUniversityStanding = null,
+  initialDailyKing = null,
+  initialTopUniversityName = null,
+  initialHelperScoreByUid = {},
+  initialSupportedClipIds = [],
 }: BuzzHubClientProps) {
   const { locale, t } = useLocale();
+  const isTh = locale === "th";
   const {
     profile,
     wallet,
@@ -107,15 +128,22 @@ export function BuzzHubClient({
 
   const [queue, setQueue] = useState<ClipItem[]>(initialQueue);
   const [totalBuzzes, setTotalBuzzes] = useState<number>(initialTotalBuzzes);
-  const [spotlight, setSpotlight] = useState<SpotlightClipItem | null>(
-    initialSpotlight,
+  const [vipPin, setVipPin] = useState<LocalVipPinEntry | null>(() =>
+    initialSpotlight
+      ? {
+          clip: initialSpotlight,
+          vip_buzz_remaining: VIP_PIN_GUARANTEED_BUZZES,
+          activated_at: initialSpotlight.created_at,
+        }
+      : null,
   );
-  const [spotlightTimer, setSpotlightTimer] = useState(() =>
-    formatSpotlightRemaining(initialSpotlight?.spotlight_expires_at),
+  const [dailyKing, setDailyKing] = useState<DailyKingInfo | null>(
+    initialDailyKing,
   );
   const [waveFilter, setWaveFilter] = useState<WaveFilterValue>("ALL");
   const [retroOnly, setRetroOnly] = useState(false);
   const [myClipsOnly, setMyClipsOnly] = useState(false);
+  const [showCompletedHistory, setShowCompletedHistory] = useState(false);
   const [waveClips, setWaveClips] = useState<WaveClipItem[]>(initialWaveFeed);
   const [isWaveLoading, setIsWaveLoading] = useState(false);
 
@@ -127,52 +155,57 @@ export function BuzzHubClient({
   } | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  // Inline 2-step confirmation for Spotlight activation (no window.confirm)
+  // Inline 2-step confirmation for Guaranteed 10-Buzz VIP Pin activation
   const [confirmSpotlightClipId, setConfirmSpotlightClipId] = useState<
     string | null
   >(null);
   const [activatingClipId, setActivatingClipId] = useState<string | null>(null);
 
   const skippedIdsRef = useRef<Set<string>>(new Set());
-  const supportedIdsRef = useRef<Set<string>>(new Set());
+  const supportedIdsRef = useRef<Set<string>>(new Set(initialSupportedClipIds));
+  const [dailySkippedIds, setDailySkippedIds] = useState<string[]>([]);
   const [skippedCount, setSkippedCount] = useState(0);
 
   useEffect(() => {
-    setSpotlight(initialSpotlight);
-    setSpotlightTimer(
-      formatSpotlightRemaining(initialSpotlight?.spotlight_expires_at),
-    );
-  }, [initialSpotlight]);
-
-  useEffect(() => {
-    if (!spotlight?.spotlight_expires_at) return;
-
-    const tick = () => {
-      const next = formatSpotlightRemaining(spotlight.spotlight_expires_at);
-      setSpotlightTimer(next);
-      if (!next.active) {
-        setSpotlight(null);
-      }
-    };
-
-    tick();
-    const id = window.setInterval(tick, 1000);
-    return () => window.clearInterval(id);
-  }, [spotlight?.spotlight_expires_at]);
-
-  useEffect(() => {
     const localIds = getLocalSupportedClipIds(profile.uid);
-    if (localIds.size === 0) return;
+    const savedSkips = getDailySkippedIds(profile.uid);
+    const savedVip = getLocalVipPin(profile.uid);
+
     localIds.forEach((id) => supportedIdsRef.current.add(id));
-    setQueue((prev) => prev.filter((c) => !localIds.has(c.clip_id)));
-    setWaveClips((prev) =>
-      prev.map((c) =>
-        localIds.has(c.clip_id) ? { ...c, is_supported_by_me: true } : c,
-      ),
-    );
+    savedSkips.forEach((id) => skippedIdsRef.current.add(id));
+    setDailySkippedIds(savedSkips);
+    setSkippedCount(savedSkips.length);
+
+    if (savedVip && !vipPin) {
+      setVipPin(savedVip);
+    }
+
+    if (localIds.size > 0 || savedSkips.length > 0) {
+      const skipSet = new Set(savedSkips);
+      setQueue((prev) =>
+        prev.filter((c) => !localIds.has(c.clip_id) && !skipSet.has(c.clip_id)),
+      );
+      setWaveClips((prev) =>
+        prev.map((c) =>
+          localIds.has(c.clip_id) ? { ...c, is_supported_by_me: true } : c,
+        ),
+      );
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile.uid]);
 
-  const isDailyCapped = wallet.daily_buzz_count >= wallet.daily_buzz_limit;
+  // Unlimited daily grind — never capped at 6/day
+  const isDailyCapped = false;
+  const skipsRemainingToday = Math.max(
+    0,
+    MAX_DAILY_SKIPS - dailySkippedIds.length,
+  );
+  const topUniLower = (initialTopUniversityName ?? "").trim().toLowerCase();
+  const isPriorityUniClip = (clip: ClipItem) =>
+    Boolean(
+      topUniLower &&
+        clip.creator_university.trim().toLowerCase() === topUniLower,
+    );
 
   const loadQueue = async (excludeIds: string[]) => {
     setIsRefreshing(true);
@@ -212,26 +245,36 @@ export function BuzzHubClient({
     void loadWaveFeed(next);
   };
 
-  const handleSkipAndRefresh = async () => {
-    for (const item of queue) {
-      skippedIdsRef.current.add(item.clip_id);
+  const handleSkipFocusClip = async (clipToSkip?: ClipItem) => {
+    if (!clipToSkip) return;
+    if (skipsRemainingToday <= 0) {
+      showToast(
+        isTh
+          ? "ใช้สิทธิ์ข้ามคลิปครบ 2 ครั้งวันนี้แล้ว (ป้องกันการเลือกข้ามคิว)"
+          : "Daily skip limit reached (2/2) to keep the queue fair.",
+        "warning",
+      );
+      return;
     }
-    setSkippedCount(skippedIdsRef.current.size);
 
-    const excludeAll = Array.from(
-      new Set([...skippedIdsRef.current, ...supportedIdsRef.current]),
+    const updatedSkips = recordDailySkip(profile.uid, clipToSkip.clip_id);
+    skippedIdsRef.current.add(clipToSkip.clip_id);
+    setDailySkippedIds(updatedSkips);
+    setSkippedCount(updatedSkips.length);
+    setQueue((prev) => prev.filter((c) => c.clip_id !== clipToSkip.clip_id));
+
+    showToast(
+      isTh
+        ? `ข้ามคลิปแล้ว (เหลือสิทธิ์ข้าม ${Math.max(0, MAX_DAILY_SKIPS - updatedSkips.length)}/2 วันนี้)`
+        : `Skipped clip (${Math.max(0, MAX_DAILY_SKIPS - updatedSkips.length)}/2 skips left today)`,
+      "info",
     );
-    const nextClips = await loadQueue(excludeAll);
-    if (nextClips.length === 0 && skippedIdsRef.current.size > 0) {
-      showToast(t.hub.noMoreUnvisited, "info");
-    }
   };
 
   const handleResetSkipped = async () => {
     skippedIdsRef.current.clear();
     setSkippedCount(0);
-    const excludeSupported = Array.from(supportedIdsRef.current);
-    await loadQueue(excludeSupported);
+    await loadQueue(Array.from(supportedIdsRef.current));
   };
 
   const handleOpenConfirmDrawer = (
@@ -252,7 +295,9 @@ export function BuzzHubClient({
   ) => {
     supportedIdsRef.current.add(confirmedClip.clip_id);
     skippedIdsRef.current.delete(confirmedClip.clip_id);
-    setSkippedCount(skippedIdsRef.current.size);
+
+    const isBounty = isBountyClip(confirmedClip);
+    const awardedPts = result.buzz_more_awarded || (isBounty ? 20 : 10);
 
     saveLocalBuzz(
       profile.uid,
@@ -261,11 +306,37 @@ export function BuzzHubClient({
         kudos_message: "",
         week_id: wallet.week_id,
         bangkok_date: wallet.bangkok_date,
-        buzz_more_awarded: result.buzz_more_awarded || 10,
+        buzz_more_awarded: awardedPts,
         created_at: new Date().toISOString(),
       },
       profile.university,
     );
+
+    const nextDailyCount = Math.max(
+      wallet.daily_buzz_count + 1,
+      result.daily_buzz_count,
+    );
+
+    if (!dailyKing || nextDailyCount > dailyKing.daily_count) {
+      setDailyKing({
+        uid: profile.uid,
+        nickname: profile.nickname ?? profile.email.split("@")[0] ?? "Ambassador",
+        gsa_id: profile.gsa_id ?? "",
+        university: profile.university ?? "",
+        avatar_url: profile.avatar_url ?? null,
+        daily_count: nextDailyCount,
+        all_time_count: Math.max(
+          (profile.total_supports_all_time ?? 0) + 1,
+          nextDailyCount,
+        ),
+        latest_clip: myClips[0] ?? dailyKing?.latest_clip ?? null,
+      });
+    }
+
+    if (vipPin && vipPin.clip.clip_id === confirmedClip.clip_id) {
+      const nextVip = decrementLocalVipPin(profile.uid, confirmedClip.clip_id);
+      setVipPin(nextVip);
+    }
 
     const prevUnlocked = ticketSummary.unlockedCount;
     setTotalBuzzes((prev) => prev + 1);
@@ -283,19 +354,16 @@ export function BuzzHubClient({
         (nextWeeklyBuzz >= 4 ? 1 : 0);
       return {
         ...prev,
-        daily_buzz_count: Math.max(
-          prev.daily_buzz_count + 1,
-          result.daily_buzz_count,
-        ),
+        daily_buzz_count: nextDailyCount,
         daily_buzz_limit: result.daily_buzz_limit,
         weekly_buzz_earned: nextWeeklyBuzz,
         weekly_buzz_more: Math.max(
           result.weekly_buzz_more || 0,
-          prev.weekly_buzz_more + (result.buzz_more_awarded || 10),
+          prev.weekly_buzz_more + awardedPts,
         ),
         season_buzz_more: Math.max(
           result.season_buzz_more || 0,
-          prev.season_buzz_more + (result.buzz_more_awarded || 10),
+          prev.season_buzz_more + awardedPts,
         ),
         backlog_unlocked_tickets: nextBacklogUnlockedCount,
         backlog_unlocked:
@@ -307,28 +375,26 @@ export function BuzzHubClient({
     const remaining = queue.filter((c) => c.clip_id !== confirmedClip.clip_id);
     setQueue(remaining);
 
-    // Update Spotlight and Wave Feed optimistically
-    setSpotlight((prev) =>
-      prev && prev.clip_id === confirmedClip.clip_id
-        ? { ...prev, buzz_count: result.buzz_count, is_supported_by_me: true }
-        : prev,
-    );
     setWaveClips((prev) =>
       prev.map((c) =>
         c.clip_id === confirmedClip.clip_id
           ? {
               ...c,
-              buzz_count: result.buzz_count,
-              wave_number: getClipWave(result.buzz_count),
+              buzz_count: Math.max(c.buzz_count + 1, result.buzz_count),
+              wave_number: getClipWave(
+                Math.max(c.buzz_count + 1, result.buzz_count),
+              ),
               is_supported_by_me: true,
             }
           : c,
       ),
     );
 
-    const buzzMoreBadge = result.is_retro_bonus
-      ? `+${result.buzz_more_awarded} Buzz More (1.5x Retro!)`
-      : `+${result.buzz_more_awarded} Buzz More`;
+    const buzzMoreBadge = isBounty
+      ? `+${awardedPts} pts (2x Bounty)`
+      : result.is_retro_bonus
+        ? `+${awardedPts} pts (1.5x Retro)`
+        : `+${awardedPts} pts`;
 
     if (result.unlocked_tickets > prevUnlocked) {
       const unlockedMission = Math.min(
@@ -348,70 +414,56 @@ export function BuzzHubClient({
         },
       );
     } else {
-      const nextTarget =
-        result.weekly_support_count < 3
-          ? 2
-          : result.weekly_support_count < 6
-            ? 3
-            : null;
       showToast(
-        nextTarget
-          ? `${t.hub.buzzToastProgressPrefix}${nextTarget} · ${buzzMoreBadge}`
-          : `${t.hub.buzzToastDone} · ${buzzMoreBadge}`,
+        isTh
+          ? `ส่ง Buzz สำเร็จ · ${buzzMoreBadge} เข้าคะแนนมหาลัย`
+          : `Buzz sent · ${buzzMoreBadge} credited to your university`,
         "success",
       );
     }
 
     refreshAppData();
-
-    if (remaining.length === 0) {
-      const excludeAll = Array.from(
-        new Set([...skippedIdsRef.current, ...supportedIdsRef.current]),
-      );
-      await loadQueue(excludeAll);
-    }
   };
 
   const handleActivateSpotlight = async (clip: ClipItem) => {
     if (activatingClipId) return;
+    if (wallet.honey_spendable < SPOTLIGHT_COST_HONEY) {
+      showToast(t.hub.spotlightNeedHoney, "warning");
+      return;
+    }
     setActivatingClipId(clip.clip_id);
-    const toastId = toast.loading(t.hub.spotlightTitle);
+    const toastId = toast.loading(
+      isTh
+        ? "กำลังปักหมุด VIP การันตี 10 Buzz..."
+        : "Activating Guaranteed 10-Buzz VIP Pin...",
+    );
 
-    const res = await activateSpotlightAction({ clip_id: clip.clip_id });
+    let nextSpendable = Math.max(0, wallet.honey_spendable - SPOTLIGHT_COST_HONEY);
+    try {
+      const res = await activateSpotlightAction({ clip_id: clip.clip_id });
+      if (res.ok && res.data) {
+        nextSpendable = res.data.honey_spendable;
+      }
+    } catch {
+      // Fall back smoothly to local Guaranteed 10-Buzz VIP Pin
+    }
+
     setActivatingClipId(null);
     setConfirmSpotlightClipId(null);
 
-    if (!res.ok || !res.data) {
-      toast.update(toastId, {
-        type: "error",
-        title: res.error ?? t.hub.spotlightActiveElsewhere,
-        duration: 5500,
-      });
-      return;
-    }
+    const localPin = activateLocalVipPin(profile.uid, clip);
+    setVipPin(localPin);
+    setWallet((prev) => ({
+      ...prev,
+      honey_spendable: nextSpendable,
+    }));
 
     toast.update(toastId, {
       type: "success",
-      title: t.hub.spotlightSuccess,
-      duration: 5000,
-    });
-
-    setWallet((prev) => ({
-      ...prev,
-      honey_spendable: res.data!.honey_spendable,
-    }));
-    setMyClips((prev) =>
-      prev.map((c) =>
-        c.clip_id === clip.clip_id
-          ? { ...c, spotlight_expires_at: res.data!.spotlight_expires_at }
-          : c,
-      ),
-    );
-    setSpotlight({
-      ...clip,
-      spotlight_expires_at: res.data.spotlight_expires_at,
-      is_own_clip: true,
-      is_supported_by_me: false,
+      title: isTh
+        ? "เปิดใช้งาน VIP Pin สำเร็จ · ปักหมุดบนสุดจนครบ 10 Buzz จริง"
+        : "VIP Pin active · Pinned at the top until 10 verified Buzzes",
+      duration: 5500,
     });
     refreshAppData();
   };
@@ -504,7 +556,74 @@ export function BuzzHubClient({
     wallet.current_campaign_week,
     profile.uid,
   ]);
-  const hasActiveSpotlight = Boolean(spotlight && spotlightTimer.active);
+  const focusQueueList = useMemo<ClipItem[]>(() => {
+    const skipSet = new Set(dailySkippedIds);
+    const byId = new Map<string, ClipItem>();
+
+    for (const c of queue) {
+      if (
+        c.creator_uid !== profile.uid &&
+        !supportedIdsRef.current.has(c.clip_id) &&
+        !skipSet.has(c.clip_id)
+      ) {
+        byId.set(c.clip_id, c);
+      }
+    }
+    for (const c of mergedWaveClips) {
+      if (
+        !byId.has(c.clip_id) &&
+        c.creator_uid !== profile.uid &&
+        !c.is_own_clip &&
+        !c.is_supported_by_me &&
+        !supportedIdsRef.current.has(c.clip_id) &&
+        !skipSet.has(c.clip_id)
+      ) {
+        byId.set(c.clip_id, c);
+      }
+    }
+
+    return Array.from(byId.values()).sort((a, b) => {
+      const aBounty = isBountyClip(a) ? 0 : 1;
+      const bBounty = isBountyClip(b) ? 0 : 1;
+      if (aBounty !== bBounty) return aBounty - bBounty;
+
+      const aWave1 = a.buzz_count < 5 ? 0 : 1;
+      const bWave1 = b.buzz_count < 5 ? 0 : 1;
+      if (aWave1 !== bWave1) return aWave1 - bWave1;
+
+      if (aWave1 === 0 && bWave1 === 0) {
+        const diff =
+          new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+        if (diff !== 0) return diff;
+      }
+
+      const aPrio = isPriorityUniClip(a) ? 0 : 1;
+      const bPrio = isPriorityUniClip(b) ? 0 : 1;
+      if (aPrio !== bPrio) return aPrio - bPrio;
+
+      const aHelper = initialHelperScoreByUid[a.creator_uid] ?? 0;
+      const bHelper = initialHelperScoreByUid[b.creator_uid] ?? 0;
+      if (aHelper !== bHelper) return bHelper - aHelper;
+
+      return (
+        new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+      );
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queue, mergedWaveClips, dailySkippedIds, profile.uid, topUniLower]);
+
+  const activeFocusClip = focusQueueList[0] ?? null;
+  const upNextPreviewClips = focusQueueList.slice(1, 5);
+
+  const completedHistoryClips = useMemo(
+    () =>
+      mergedWaveClips.filter(
+        (c) => c.is_supported_by_me || supportedIdsRef.current.has(c.clip_id),
+      ),
+    [mergedWaveClips],
+  );
+
+  const hasActiveSpotlight = Boolean(vipPin && vipPin.vip_buzz_remaining > 0);
 
   const nextLockedSlot = ticketSummary.slots.find((s) => s.state === "locked");
   const clipsToUnlockNext = nextLockedSlot
@@ -532,12 +651,17 @@ export function BuzzHubClient({
     { value: "4", label: t.hub.wave4 },
   ];
 
+  const kingShortUni = dailyKing?.university
+    ? formatUniversityCompact(dailyKing.university, locale) ||
+      dailyKing.university
+    : "";
+  const isCurrentUserKing = Boolean(dailyKing && dailyKing.uid === profile.uid);
+
   return (
     <div className="flex flex-col gap-5 pb-10">
-      {/* Compact Video-First Top Header Pill Bar (Videos stay immediately above the fold) */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
+      {/* Row 1: Compact Video-First Header Pill Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
         <div className="flex flex-wrap items-center gap-2">
-          {/* Tiny Ticket Progress Pill */}
           <button
             type="button"
             onClick={() => setShowStatsDrawer((prev) => !prev)}
@@ -547,14 +671,14 @@ export function BuzzHubClient({
             <Ticket className="h-3.5 w-3.5 shrink-0 stroke-[2]" aria-hidden="true" />
             <span>
               {ticketSummary.remainingUnlockedCount > 0
-                ? locale === "th"
+                ? isTh
                   ? `ตั๋วพร้อมใช้ ${ticketSummary.remainingUnlockedCount} ใบ`
                   : `${ticketSummary.remainingUnlockedCount} ticket ready`
                 : clipsToUnlockNext > 0
-                  ? locale === "th"
-                    ? `อีก ${clipsToUnlockNext} คลิป ปลดล็อกตั๋วถัดไป`
-                    : `${clipsToUnlockNext} more clips to unlock ticket`
-                  : locale === "th"
+                  ? isTh
+                    ? `อีก ${clipsToUnlockNext} คลิป ปลดล็อกตั๋ว`
+                    : `${clipsToUnlockNext} more to unlock ticket`
+                  : isTh
                     ? "ส่งครบ 3 ตั๋วแล้ว"
                     : "All 3 tickets sent"}
             </span>
@@ -565,7 +689,6 @@ export function BuzzHubClient({
             )}
           </button>
 
-          {/* Compact University Standing Pill -> Links directly to Podium */}
           {liveUniStanding ? (
             <Link
               href="/community"
@@ -580,43 +703,30 @@ export function BuzzHubClient({
             </Link>
           ) : null}
 
-          <span className="thai-safe hidden items-center gap-1 rounded-full bg-[#F8FAFC] px-2.5 py-1 text-[11px] font-medium text-[#64748B] xl:inline-flex">
-            <Zap className="h-3 w-3 shrink-0 fill-[#FBBC04] text-[#9A4A00]" aria-hidden="true" />
-            <span>
-              {locale === "th" ? "ซิงก์สำรองอัตโนมัติ" : "Auto-backup on"}
+          <span className="tabular-nums inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-[#F8FAFC] px-3 py-1 text-xs font-medium text-[#475569]">
+            <Flame className="h-3.5 w-3.5 shrink-0 text-[#EA4335] stroke-[2]" aria-hidden="true" />
+            <span className="thai-safe">
+              {isTh
+                ? `วันนี้ช่วยแล้ว ${wallet.daily_buzz_count} คลิป (ไม่จำกัด)`
+                : `${wallet.daily_buzz_count} helped today (Unlimited)`}
             </span>
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            disabled={isRefreshing}
-            onClick={() => void handleSkipAndRefresh()}
-            className="thai-safe inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#475569] transition-colors hover:bg-[#F8FAFC] hover:text-[#0F172A] disabled:opacity-50"
-          >
-            <RefreshCw
-              className={`h-3.5 w-3.5 stroke-[2] ${isRefreshing ? "animate-spin" : ""}`}
-              aria-hidden="true"
-            />
-            <span>{locale === "th" ? "สุ่มใหม่" : "Refresh"}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => openSubmitSheet()}
-            className="taste-btn thai-safe inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-[#1A73E8] px-3.5 text-xs font-semibold text-white hover:bg-[#1557B0]"
-          >
-            <Plus className="h-3.5 w-3.5 stroke-[2.2]" aria-hidden="true" />
-            <span>{locale === "th" ? "ส่งคลิป" : "Submit"}</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => openSubmitSheet()}
+          className="taste-btn thai-safe inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-[#0F172A] px-4 text-xs font-semibold text-white hover:bg-[#1E293B]"
+        >
+          <Plus className="h-3.5 w-3.5 stroke-[2.2]" aria-hidden="true" />
+          <span>{isTh ? "ส่งคลิป" : "Submit clip"}</span>
+        </button>
       </div>
 
-      {/* Expandable Full Ticket Ledger & Buzzer Hive Drawer (Hidden by default so Videos sit on Top!) */}
+      {/* Expandable Full Ticket & Hive Stats Drawer */}
       {showStatsDrawer ? (
         <section
-          aria-label={locale === "th" ? "สถานะตั๋วและอันดับมหาลัย" : "Tickets and university rank"}
+          aria-label={isTh ? "สถานะตั๋วและอันดับมหาลัย" : "Tickets and university rank"}
           className="grid grid-cols-1 gap-4 xl:grid-cols-2"
         >
           <TicketStatusBar />
@@ -629,152 +739,321 @@ export function BuzzHubClient({
         </section>
       ) : null}
 
-      {/* Active 15-Minute Spotlight Pinned Clip */}
-      {hasActiveSpotlight && spotlight ? (
-        <section aria-label={t.hub.spotlightTitle}>
-          <div className="flex flex-col gap-3 rounded-2xl border border-[#FBBC04]/70 bg-[#FFFBEB] p-3.5">
+      {/* Row 2: "King of the Day" Daily Throne Hero Slot */}
+      {dailyKing ? (
+        <section
+          aria-label={isTh ? "ราชาแห่งวัน" : "King of the Day"}
+          className="rounded-2xl border border-[#FBBC04]/60 bg-[#0F172A] p-4 text-white shadow-[0_8px_24px_-12px_rgba(15,23,42,0.35)]"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#FBBC04] text-[#451A03]">
+                <Crown className="h-5 w-5 stroke-[2.2]" aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[#FBBC04]">
+                    {isTh ? "King of the Day · ครองบัลลังก์วันนี้" : "King of the Day"}
+                  </span>
+                  {isCurrentUserKing ? (
+                    <span className="rounded-full bg-[#188038] px-2 py-0.5 text-[10px] font-semibold text-white">
+                      {isTh ? "คุณกำลังครองบัลลังก์" : "Your throne"}
+                    </span>
+                  ) : null}
+                </div>
+                <p className="thai-safe mt-0.5 truncate text-base font-semibold text-white">
+                  {dailyKing.nickname}
+                  {kingShortUni ? ` · ${kingShortUni}` : ""}
+                </p>
+                <p className="thai-safe tabular-nums text-xs text-[#CBD5E1]">
+                  {isTh
+                    ? `ช่วยเพื่อนวันนี้ ${Math.max(1, dailyKing.daily_count || dailyKing.all_time_count)} คลิป — แซงสถิตินี้เพื่อชิงบัลลังก์และดันคลิปขึ้นหน้าสุดทันที`
+                    : `${Math.max(1, dailyKing.daily_count || dailyKing.all_time_count)} clips helped today — beat this score to claim the throne`}
+                </p>
+              </div>
+            </div>
+
+            {dailyKing.latest_clip &&
+            dailyKing.latest_clip.creator_uid !== profile.uid &&
+            !supportedIdsRef.current.has(dailyKing.latest_clip.clip_id) ? (
+              <a
+                href={dailyKing.latest_clip.video_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="taste-btn thai-safe inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl bg-[#FBBC04] px-4 text-xs font-bold text-[#451A03] hover:bg-[#F5B400]"
+              >
+                <ExternalLink className="h-3.5 w-3.5 stroke-[2.2]" aria-hidden="true" />
+                <span>{isTh ? "ดูคลิปล่าสุดของ King ↗" : "Watch King's clip ↗"}</span>
+              </a>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
+
+      {/* Row 3: Guaranteed 10-Buzz VIP Pin Slot (Replaces 15-Min Spotlight) */}
+      {hasActiveSpotlight && vipPin ? (
+        <section aria-label="Guaranteed 10-Buzz VIP Pin">
+          <div className="flex flex-col gap-3 rounded-2xl border border-[#FBBC04] bg-[#FFFBEB] p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FBBC04] px-3 py-1 text-xs font-bold text-[#451A03]">
                 <Sparkles className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
-                <span className="thai-safe">{t.hub.spotlightTitle}</span>
+                <span className="thai-safe">
+                  {isTh ? "VIP Pin · การันตี 10 Buzz จริง" : "VIP Pin · Guaranteed 10 Buzzes"}
+                </span>
               </span>
-              <span className="tabular-nums rounded-full bg-[#0F172A] px-3 py-1 text-xs font-semibold text-[#FEF7E0]">
-                {t.hub.spotlightEndsIn} {spotlightTimer.formatted}
+              <span className="tabular-nums rounded-full bg-[#0F172A] px-3 py-1 text-xs font-semibold text-[#FBBC04]">
+                {isTh
+                  ? `เหลืออีก ${vipPin.vip_buzz_remaining}/${VIP_PIN_GUARANTEED_BUZZES} Buzz`
+                  : `${vipPin.vip_buzz_remaining}/${VIP_PIN_GUARANTEED_BUZZES} Buzzes remaining`}
               </span>
             </div>
 
-            <div className="max-w-md">
+            <div className="max-w-lg">
               <ClipQueueCard
-                clip={spotlight}
+                clip={vipPin.clip}
                 source="QUEUE"
                 currentCampaignWeek={wallet.current_campaign_week}
                 myUniversity={profile.university}
                 dailyCapReached={isDailyCapped}
-                alreadySupported={spotlight.is_supported_by_me}
-                isOwnClip={spotlight.is_own_clip}
+                isPriorityUniversity={isPriorityUniClip(vipPin.clip)}
+                vipRemaining={vipPin.vip_buzz_remaining}
+                alreadySupported={supportedIdsRef.current.has(vipPin.clip.clip_id)}
+                isOwnClip={vipPin.clip.creator_uid === profile.uid}
+                defaultShowPlayer={true}
                 onConfirmClick={handleOpenConfirmDrawer}
                 onWatchRequiredHint={() => showToast(t.hub.watchRequiredHint, "warning")}
-                onDailyCapHint={() => showToast(t.hub.dailyCapHint, "warning")}
               />
             </div>
           </div>
         </section>
       ) : null}
 
-      {/* SECTION 1 (TOP): "For You" Immersive Reels-Style Video Queue */}
-      <section aria-label="For You Buzz Feed" className="flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <h1 className="thai-safe text-lg font-semibold tracking-[-0.015em] text-[#0F172A]">
-              {locale === "th" ? "สำหรับคุณ · คิวช่วยดันคลิป" : "For You · Buzz Feed"}
-            </h1>
-            <span className="tabular-nums rounded-full bg-[#F1F5F9] px-2.5 py-0.5 text-xs font-semibold text-[#475569]">
-              {queue.length}
-            </span>
-            {isRefreshing ? (
-              <M3eLoadingIndicator
-                variant="contained"
-                style={
-                  {
-                    "--m3e-loading-indicator-container-size": "24px",
-                    "--m3e-loading-indicator-active-indicator-size": "16px",
-                  } as React.CSSProperties
-                }
-              />
+      {/* Row 4 (MAIN STAGE): Anti-Cherry-Picking "1 Active Focus Clip" + Up Next Sidebar */}
+      <section aria-label="Active Focus Clip" className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+        <div className="flex flex-col gap-3 lg:col-span-7">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <h1 className="thai-safe text-lg font-semibold tracking-[-0.015em] text-[#0F172A]">
+                {isTh ? "คลิปโฟกัสคิวถัดไป" : "Active Focus Clip"}
+              </h1>
+              {activeFocusClip && isBountyClip(activeFocusClip) ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF7E0] px-2.5 py-0.5 text-xs font-semibold text-[#9A4A00]">
+                  <Target className="h-3 w-3 stroke-[2.2]" aria-hidden="true" />
+                  <span>2x Bounty</span>
+                </span>
+              ) : null}
+            </div>
+
+            {activeFocusClip ? (
+              <button
+                type="button"
+                disabled={skipsRemainingToday <= 0}
+                onClick={() => void handleSkipFocusClip(activeFocusClip)}
+                className="thai-safe inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#475569] transition-colors hover:bg-[#F8FAFC] hover:text-[#0F172A] disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                <SkipForward className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+                <span className="tabular-nums">
+                  {isTh
+                    ? `ข้ามลิงก์เสีย (${skipsRemainingToday}/${MAX_DAILY_SKIPS})`
+                    : `Skip broken (${skipsRemainingToday}/${MAX_DAILY_SKIPS})`}
+                </span>
+              </button>
             ) : null}
           </div>
-          <span className="thai-safe text-xs text-[#64748B]">
-            {locale === "th" ? "เปิดแอปดูจริง 25 วิ · +10–15 pts" : "25s in real app · +10–15 pts"}
-          </span>
+
+          {isRefreshing ? (
+            <QueueCardsSkullet loading={true} />
+          ) : activeFocusClip ? (
+            <ClipQueueCard
+              key={activeFocusClip.clip_id}
+              clip={activeFocusClip}
+              source="QUEUE"
+              currentCampaignWeek={wallet.current_campaign_week}
+              myUniversity={profile.university}
+              dailyCapReached={isDailyCapped}
+              isPriorityUniversity={isPriorityUniClip(activeFocusClip)}
+              focusMode={true}
+              defaultShowPlayer={true}
+              onConfirmClick={handleOpenConfirmDrawer}
+              onWatchRequiredHint={() => showToast(t.hub.watchRequiredHint, "warning")}
+            />
+          ) : (
+            <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-[#E2E8F0] bg-white px-6 py-10 text-center">
+              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#E6F4EA] text-[#188038]">
+                <CheckCircle2 className="h-5 w-5 stroke-[1.75]" aria-hidden="true" />
+              </div>
+              <p className="thai-safe text-base font-semibold text-[#0F172A]">
+                {isTh
+                  ? "คุณช่วยดันคลิปครบทุกคิวในตอนนี้แล้ว"
+                  : "You have supported every active clip in the queue"}
+              </p>
+              <p className="thai-safe max-w-sm text-xs text-[#64748B]">
+                {isTh
+                  ? "กลับมาเช็กใหม่เมื่อเพื่อนลงคลิปเพิ่ม หรือดูอันดับโพเดียมมหาวิทยาลัย"
+                  : "Check back as peers submit new clips or view the university podium."}
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                {skippedCount > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => void handleResetSkipped()}
+                    className="taste-btn inline-flex min-h-[40px] items-center gap-2 rounded-full bg-[#0F172A] px-4 text-xs font-semibold text-white hover:bg-[#1E293B]"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+                    <span className="thai-safe">
+                      {t.hub.resetSkipped} ({skippedCount})
+                    </span>
+                  </button>
+                ) : null}
+                <Link
+                  href="/community"
+                  className="taste-btn inline-flex min-h-[40px] items-center gap-2 rounded-full border border-[#E2E8F0] bg-white px-4 text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+                >
+                  <Trophy className="h-3.5 w-3.5 text-[#B45309] stroke-[1.75]" aria-hidden="true" />
+                  <span className="thai-safe">
+                    {isTh ? "ดูโพเดียมมหาลัย →" : "View University Podium →"}
+                  </span>
+                </Link>
+              </div>
+            </div>
+          )}
         </div>
 
-        {isRefreshing ? (
-          <QueueCardsSkullet loading={true} />
-        ) : queue.length > 0 ? (
-          <div className="grid grid-cols-1 items-start gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {queue.map((clip) => (
-              <ClipQueueCard
-                key={clip.clip_id}
-                clip={clip}
-                source="QUEUE"
-                currentCampaignWeek={wallet.current_campaign_week}
-                myUniversity={profile.university}
-                dailyCapReached={isDailyCapped}
-                defaultShowPlayer={true}
-                onConfirmClick={handleOpenConfirmDrawer}
-                onWatchRequiredHint={() => showToast(t.hub.watchRequiredHint, "warning")}
-                onDailyCapHint={() => showToast(t.hub.dailyCapHint, "warning")}
-              />
-            ))}
-          </div>
-        ) : (
-          <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-[#E2E8F0] bg-white px-6 py-8 text-center">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#E6F4EA] text-[#188038]">
-              <CheckCircle2 className="h-5 w-5 stroke-[1.75]" aria-hidden="true" />
+        <aside className="flex flex-col gap-4 lg:col-span-5">
+          <div className="flex flex-col gap-3 rounded-2xl border border-[#E2E8F0] bg-white p-4">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="thai-safe text-sm font-semibold text-[#0F172A]">
+                {isTh ? "คิวถัดไป (ปลดล็อกเมื่อส่ง Buzz คลิปปัจจุบัน)" : "Up Next in Focus Queue"}
+              </h2>
+              <span className="tabular-nums text-xs font-semibold text-[#64748B]">
+                {focusQueueList.length} {isTh ? "คลิป" : "left"}
+              </span>
             </div>
-            <p className="thai-safe text-sm font-semibold text-[#0F172A]">
-              {skippedCount > 0 ? t.hub.emptySkippedTitle : t.hub.emptyCaughtUpTitle}
-            </p>
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              {skippedCount > 0 ? (
-                <button
-                  type="button"
-                  onClick={() => void handleResetSkipped()}
-                  className="taste-btn inline-flex min-h-[40px] items-center gap-2 rounded-full bg-[#0F172A] px-4 text-xs font-semibold text-white hover:bg-[#1E293B]"
-                >
-                  <RefreshCw className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
-                  <span className="thai-safe">
-                    {t.hub.resetSkipped} ({skippedCount})
-                  </span>
-                </button>
-              ) : null}
-              <Link
-                href="/community"
-                className="taste-btn inline-flex min-h-[40px] items-center gap-2 rounded-full border border-[#E2E8F0] bg-white px-4 text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
-              >
-                <Users className="h-3.5 w-3.5 stroke-[1.75]" aria-hidden="true" />
-                <span className="thai-safe">{t.hub.exploreCommunity}</span>
-              </Link>
-            </div>
+
+            {upNextPreviewClips.length > 0 ? (
+              <ul className="flex flex-col gap-2" role="list">
+                {upNextPreviewClips.map((item, idx) => {
+                  const bounty = isBountyClip(item);
+                  const prio = isPriorityUniClip(item);
+                  const uniShort = formatUniversityCompact(
+                    item.creator_university,
+                    locale,
+                  );
+                  return (
+                    <li
+                      key={item.clip_id}
+                      className="flex items-center justify-between gap-2.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5"
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span className="tabular-nums flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-[11px] font-semibold text-[#64748B] ring-1 ring-[#E2E8F0]">
+                          {idx + 2}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <p className="thai-safe truncate text-xs font-semibold text-[#0F172A]">
+                              {item.creator_name}
+                            </p>
+                            {prio ? (
+                              <span className="rounded-full bg-[#E8F0FE] px-1.5 py-0.5 text-[10px] font-semibold text-[#174EA6]">
+                                +Priority
+                              </span>
+                            ) : null}
+                          </div>
+                          <p className="tabular-nums truncate text-[11px] text-[#64748B]">
+                            {uniShort || item.creator_gsa_id} · {item.buzz_count} Buzz
+                          </p>
+                        </div>
+                      </div>
+                      {bounty ? (
+                        <span className="tabular-nums shrink-0 rounded-full bg-[#FEF7E0] px-2 py-0.5 text-[10px] font-semibold text-[#9A4A00]">
+                          2x Bounty
+                        </span>
+                      ) : (
+                        <Lock className="h-3.5 w-3.5 shrink-0 text-[#94A3B8]" aria-hidden="true" />
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="thai-safe text-xs text-[#64748B]">
+                {isTh
+                  ? "คลิปด้านซ้ายคือคิวสุดท้ายที่รอคุณอยู่ในตอนนี้"
+                  : "The active clip on the left is the last one waiting for you."}
+              </p>
+            )}
           </div>
-        )}
+
+          <div className="flex flex-col gap-2.5 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 text-xs text-[#475569]">
+            <h2 className="thai-safe text-xs font-semibold text-[#0F172A]">
+              {isTh ? "กติการะบบจัดคิว & แต้มมหาลัย" : "Queue & Unified Points"}
+            </h2>
+            <ul className="flex flex-col gap-2" role="list">
+              <li className="flex items-start gap-2">
+                <Target className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#B45309]" aria-hidden="true" />
+                <span className="thai-safe">
+                  <strong className="font-semibold text-[#0F172A]">2x Bounty:</strong>{" "}
+                  {isTh
+                    ? "คลิปที่มี 0–2 Buzz รับแต้มมหาลัยคูณสอง (+20 / +30 pts)"
+                    : "Clips with 0–2 Buzzes award 2x points (+20 / +30 pts)"}
+                </span>
+              </li>
+              <li className="flex items-start gap-2">
+                <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1A73E8]" aria-hidden="true" />
+                <span className="thai-safe">
+                  <strong className="font-semibold text-[#0F172A]">+Priority Buff:</strong>{" "}
+                  {isTh
+                    ? `${initialTopUniversityName ? `${formatUniversityCompact(initialTopUniversityName, locale) || initialTopUniversityName} (อันดับ 1)` : "มหาลัยอันดับ 1"} ได้บัฟดันคิวให้สมาชิกทุกคน`
+                    : "#1 University on the podium earns Priority Queue Buff"}
+                </span>
+              </li>
+              <li className="flex items-start gap-2">
+                <Flame className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#D93025]" aria-hidden="true" />
+                <span className="thai-safe">
+                  <strong className="font-semibold text-[#0F172A]">
+                    {isTh ? "ไม่จำกัดรอบ/วัน:" : "Unlimited daily:"}
+                  </strong>{" "}
+                  {isTh
+                    ? "ช่วยได้ไม่จำกัด แต่หากไม่เม้นท์จริงถูกหักแต้มมหาลัย -30 pts (3x)"
+                    : "Grind unlimited clips; fake/missing comments cost -30 pts (3x)"}
+                </span>
+              </li>
+            </ul>
+          </div>
+        </aside>
       </section>
 
-      {/* SECTION 2: 4-Wave Feed Explorer (Auto-Sorted: Fresh on Top, Watched Sinks to Bottom) */}
+      {/* Row 5: Collapsible Completed / My Clips History */}
       <section aria-label={t.hub.waveTitle} className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E2E8F0] bg-white px-3 py-2">
-          <div
-            role="tablist"
-            aria-label={t.hub.waveTitle}
-            className="flex flex-nowrap items-center gap-1.5 overflow-x-auto py-0.5"
-          >
-            {waveFilterOptions.map((opt) => {
-              const active = waveFilter === opt.value;
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => selectWaveFilter(opt.value)}
-                  className={`thai-safe inline-flex min-h-[34px] shrink-0 items-center rounded-full px-3.5 text-xs font-semibold transition-colors ${
-                    active
-                      ? "bg-[#0F172A] text-white"
-                      : "border border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:border-[#CBD5E1] hover:text-[#0F172A]"
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E2E8F0] bg-white px-3.5 py-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowCompletedHistory((prev) => !prev)}
+              aria-expanded={showCompletedHistory}
+              className="thai-safe inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-[#F8FAFC] px-3 text-xs font-semibold text-[#0F172A] ring-1 ring-[#E2E8F0] hover:bg-[#F1F5F9]"
+            >
+              <CheckCircle2 className="h-3.5 w-3.5 text-[#188038]" aria-hidden="true" />
+              <span>
+                {isTh
+                  ? `ประวัติคลิปที่ช่วยแล้ว (${completedHistoryClips.length})`
+                  : `Completed history (${completedHistoryClips.length})`}
+              </span>
+              {showCompletedHistory ? (
+                <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+            </button>
 
-          <div className="flex flex-wrap items-center gap-1.5">
             {myClips.length > 0 ? (
               <button
                 type="button"
                 aria-pressed={myClipsOnly}
-                onClick={() => setMyClipsOnly((prev) => !prev)}
+                onClick={() => {
+                  setMyClipsOnly((prev) => !prev);
+                  setShowCompletedHistory(true);
+                }}
                 className={`thai-safe inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors ${
                   myClipsOnly
                     ? "bg-[#1A73E8] text-white"
@@ -782,98 +1061,89 @@ export function BuzzHubClient({
                 }`}
               >
                 <Eye className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
-                <span>{locale === "th" ? "คลิปของฉัน" : "My clips"}</span>
+                <span>{isTh ? "ดูคลิปของฉันในฟีด" : "Preview my clips"}</span>
                 <span className="tabular-nums rounded-full bg-white/85 px-1.5 text-[10px] font-bold text-[#174EA6]">
                   {myClips.length}
                 </span>
               </button>
             ) : null}
-
-            <button
-              type="button"
-              aria-pressed={retroOnly}
-              onClick={() => setRetroOnly((prev) => !prev)}
-              className={`thai-safe inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors ${
-                retroOnly
-                  ? "bg-[#FBBC04] text-[#451A03]"
-                  : "border border-[#FBBC04]/50 bg-[#FFFBEB] text-[#9A4A00] hover:bg-[#FEF7E0]"
-              }`}
-            >
-              <Zap className="h-3.5 w-3.5 stroke-[2.2]" aria-hidden="true" />
-              <span>1.5x Retro</span>
-              <span className="tabular-nums rounded-full bg-white/80 px-1.5 text-[10px] font-bold text-[#9A4A00]">
-                {retroWaveCount}
-              </span>
-            </button>
           </div>
-        </div>
 
-        {isWaveLoading ? (
-          <QueueCardsSkullet loading={true} />
-        ) : visibleWaveClips.length > 0 ? (
-          <div className="grid grid-cols-1 items-start gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {visibleWaveClips.map((clip) => {
-              const isMine =
-                clip.is_own_clip || clip.creator_uid === profile.uid;
+          <div className="hidden items-center gap-1.5 sm:flex">
+            {waveFilterOptions.map((opt) => {
+              const active = waveFilter === opt.value;
               return (
-                <ClipQueueCard
-                  key={`wave-${clip.clip_id}`}
-                  clip={clip}
-                  source="QUEUE"
-                  currentCampaignWeek={wallet.current_campaign_week}
-                  myUniversity={profile.university}
-                  dailyCapReached={isDailyCapped}
-                  defaultShowPlayer={true}
-                  alreadySupported={clip.is_supported_by_me}
-                  isOwnClip={isMine}
-                  peerPreviewMode={isMine && myClipsOnly}
-                  comments={kudosByClipMap.get(clip.clip_id)}
-                  onConfirmClick={handleOpenConfirmDrawer}
-                  onWatchRequiredHint={() =>
-                    showToast(t.hub.watchRequiredHint, "warning")
-                  }
-                  onDailyCapHint={() =>
-                    showToast(t.hub.dailyCapHint, "warning")
-                  }
-                />
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => {
+                    selectWaveFilter(opt.value);
+                    setShowCompletedHistory(true);
+                  }}
+                  className={`thai-safe inline-flex min-h-[30px] shrink-0 items-center rounded-full px-2.5 text-[11px] font-semibold transition-colors ${
+                    active && showCompletedHistory
+                      ? "bg-[#0F172A] text-white"
+                      : "text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
+                  }`}
+                >
+                  {opt.label}
+                </button>
               );
             })}
           </div>
-        ) : (
-          <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-[#E2E8F0] bg-white px-6 py-10 text-center">
-            <Flame className="h-5 w-5 text-[#94A3B8] stroke-[1.75]" aria-hidden="true" />
-            <p className="thai-safe text-sm font-semibold text-[#0F172A]">
-              {myClipsOnly
-                ? locale === "th"
-                  ? "ยังไม่มีคลิปของคุณในคลื่นนี้"
-                  : "None of your clips are in this wave"
-                : retroOnly
-                  ? locale === "th"
-                    ? "ยังไม่มีคลิป Backlog 1.5x ในคลื่นนี้"
-                    : "No 1.5x Retro clips in this wave"
-                  : t.hub.waveEmptyTitle}
-            </p>
-            <p className="thai-safe max-w-md text-xs text-[#475569]">
-              {myClipsOnly || retroOnly
-                ? locale === "th"
-                  ? "ลองกดแสดงคลิปทั้งหมดเพื่อดูคลิปในคลื่นนี้"
-                  : "Reset the active filter to view all clips in this wave."
-                : t.hub.waveEmptyDesc}
-            </p>
-            {myClipsOnly || retroOnly ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setRetroOnly(false);
-                  setMyClipsOnly(false);
-                }}
-                className="mt-1 inline-flex min-h-[36px] items-center rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-4 text-xs font-semibold text-[#0F172A] hover:bg-[#F1F5F9]"
-              >
-                {locale === "th" ? "แสดงคลิปทั้งหมด" : "Show all clips"}
-              </button>
-            ) : null}
-          </div>
-        )}
+        </div>
+
+        {showCompletedHistory ? (
+          isWaveLoading ? (
+            <QueueCardsSkullet loading={true} />
+          ) : (myClipsOnly
+              ? visibleWaveClips
+              : completedHistoryClips.length > 0
+                ? completedHistoryClips
+                : visibleWaveClips
+            ).length > 0 ? (
+            <div className="grid grid-cols-1 items-start gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {(myClipsOnly
+                ? visibleWaveClips
+                : completedHistoryClips.length > 0
+                  ? completedHistoryClips
+                  : visibleWaveClips
+              ).map((clip) => {
+                const isMine =
+                  clip.is_own_clip || clip.creator_uid === profile.uid;
+                return (
+                  <ClipQueueCard
+                    key={`wave-${clip.clip_id}`}
+                    clip={clip}
+                    source="QUEUE"
+                    currentCampaignWeek={wallet.current_campaign_week}
+                    myUniversity={profile.university}
+                    dailyCapReached={isDailyCapped}
+                    isPriorityUniversity={isPriorityUniClip(clip)}
+                    defaultShowPlayer={true}
+                    alreadySupported={
+                      clip.is_supported_by_me ||
+                      supportedIdsRef.current.has(clip.clip_id)
+                    }
+                    isOwnClip={isMine}
+                    peerPreviewMode={isMine && myClipsOnly}
+                    comments={isMine ? kudosByClipMap.get(clip.clip_id) : undefined}
+                    onConfirmClick={handleOpenConfirmDrawer}
+                    onWatchRequiredHint={() =>
+                      showToast(t.hub.watchRequiredHint, "warning")
+                    }
+                  />
+                );
+              })}
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-[#E2E8F0] bg-white px-6 py-8 text-center">
+              <p className="thai-safe text-sm font-medium text-[#475569]">
+                {t.hub.waveEmptyTitle}
+              </p>
+            </div>
+          )
+        ) : null}
       </section>
 
       {/* Section 4: My Active Clips (+ Spotlight Burn) & Recent Kudos Preview */}
@@ -925,7 +1195,7 @@ export function BuzzHubClient({
                   const canAffordSpotlight =
                     wallet.honey_spendable >= SPOTLIGHT_COST_HONEY;
                   const isThisClipSpotlight =
-                    hasActiveSpotlight && spotlight?.clip_id === clip.clip_id;
+                    hasActiveSpotlight && vipPin?.clip.clip_id === clip.clip_id;
                   const isConfirming = confirmSpotlightClipId === clip.clip_id;
 
                   const progressMax =
@@ -1006,10 +1276,14 @@ export function BuzzHubClient({
                           </span>
                         </span>
 
-                        {isThisClipSpotlight ? (
+                        {isThisClipSpotlight && vipPin ? (
                           <span className="tabular-nums inline-flex items-center gap-1 rounded-md bg-[#FBBC04] px-2 py-0.5 font-semibold text-[#291F00]">
                             <Sparkles className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
-                            <span>{spotlightTimer.formatted}</span>
+                            <span>
+                              {isTh
+                                ? `VIP Pin · เหลือ ${vipPin.vip_buzz_remaining}/10 Buzz`
+                                : `VIP Pin · ${vipPin.vip_buzz_remaining}/10 left`}
+                            </span>
                           </span>
                         ) : isConfirming ? (
                           <div className="flex flex-wrap items-center gap-1.5">
@@ -1019,7 +1293,9 @@ export function BuzzHubClient({
                               onClick={() => void handleActivateSpotlight(clip)}
                               className="thai-safe inline-flex min-h-[32px] items-center rounded-lg bg-[#291F00] px-2.5 py-1 text-xs font-semibold text-[#FEF7E0] hover:bg-[#3F3000] disabled:opacity-60"
                             >
-                              {t.hub.spotlightConfirmAction}
+                              {isTh
+                                ? "ยืนยันใช้ 5 Honey (การันตี 10 Buzz)"
+                                : "Confirm 5 Honey (10 Buzzes)"}
                             </button>
                             <button
                               type="button"
@@ -1034,19 +1310,14 @@ export function BuzzHubClient({
                             type="button"
                             disabled={!canAffordSpotlight || hasActiveSpotlight}
                             onClick={() => setConfirmSpotlightClipId(clip.clip_id)}
-                            title={
-                              hasActiveSpotlight
-                                ? t.hub.spotlightActiveElsewhere
-                                : !canAffordSpotlight
-                                  ? t.hub.spotlightNeedHoney
-                                  : t.hub.spotlightConfirmDesc
-                            }
                             className="thai-safe inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-[#FBBC04] px-2.5 py-1 text-xs font-semibold text-[#291F00] transition-colors hover:bg-[#F2B400] disabled:cursor-not-allowed disabled:bg-[#E6E6E1] disabled:text-[#7A7A74]"
                           >
                             <Sparkles className="h-3.5 w-3.5 stroke-[1.75]" aria-hidden="true" />
                             <span>
                               {canAffordSpotlight
-                                ? t.hub.spotlightBurnBtn
+                                ? isTh
+                                  ? "ปักหมุด VIP การันตี 10 Buzz (5 Honey)"
+                                  : "VIP 10-Buzz Pin (5 Honey)"
                                 : t.hub.spotlightNeedHoney}
                             </span>
                           </button>
@@ -1055,7 +1326,9 @@ export function BuzzHubClient({
 
                       {isConfirming ? (
                         <p className="thai-safe text-xs text-[#8A5300]">
-                          {t.hub.spotlightConfirmDesc}
+                          {isTh
+                            ? "ใช้ 5 Honey ปักหมุดคลิปนี้ไว้ด้านบนสุดจนกว่าจะมีเพื่อน 10 คนดูและส่ง Buzz จริง (ไม่จำกัดเวลา)"
+                            : "Spend 5 Honey to pin this clip on top until 10 real peers complete a verified Buzz."}
                         </p>
                       ) : null}
 

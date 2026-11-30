@@ -478,7 +478,7 @@ function AppShellInner({
           {sidebarCollapsed ? (
             <div className="flex flex-col items-center gap-2 border-t border-[#E2E8F0] px-2 py-3">
               <div
-                title={`${wallet.daily_buzz_count}/${wallet.daily_buzz_limit} Buzz Today`}
+                title={`${wallet.daily_buzz_count} Buzz Today (Unlimited)`}
                 className="tabular-nums flex h-9 w-11 items-center justify-center gap-1 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-[11px] font-bold text-[#0F172A]"
               >
                 <BuzzBoltIcon className="h-3 w-3" />
@@ -502,7 +502,7 @@ function AppShellInner({
                     <span>{t.ticketBar.dailyBuzzLabel}</span>
                   </span>
                   <span className="tabular-nums text-sm font-bold text-[#0F172A]">
-                    {wallet.daily_buzz_count}/{wallet.daily_buzz_limit}
+                    {wallet.daily_buzz_count}
                   </span>
                 </div>
                 <div className="flex flex-col rounded-xl border border-[#FBBC04]/45 bg-[#FEF7E0] px-3 py-2">

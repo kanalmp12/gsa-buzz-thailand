@@ -685,9 +685,21 @@ export function CommunityClient({
                 </h2>
                 <p className="thai-safe text-xs text-[#64748B]">
                   {locale === "th"
-                    ? "ทุกแต้มจากการช่วยเพื่อน แจก Honey และเสนอแนะระบบ ไหลรวมเข้าคะแนนมหาวิทยาลัยโดยตรง"
-                    : "All points from Buzzing, awarding Honey, and feedback funnel directly into your university total."}
+                    ? "ทุกแต้มจากการช่วยเพื่อน (+10/+20 Bounty) ส่งคลิป (+15) และแจก Honey (+10/Honey) ไหลรวมเข้าคะแนนมหาวิทยาลัยโดยตรง"
+                    : "All points from Buzzing (+10/+20 Bounty), submitting clips (+15), and Honey (+10/Honey) funnel directly into your university total."}
                 </p>
+              </div>
+
+              {/* #1 University Priority Buff Banner */}
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#1A73E8]/25 bg-[#F0F7FF] px-3.5 py-2.5 text-xs text-[#174EA6]">
+                <span className="thai-safe inline-flex items-center gap-2 font-semibold">
+                  <ShieldCheck className="h-4 w-4 shrink-0 stroke-[2]" aria-hidden="true" />
+                  <span>
+                    {locale === "th"
+                      ? `บัฟพิเศษมหาลัยอันดับ 1 (+Priority): สมาชิกทุกคนของ${topUniversities[0] ? ` ${formatUniversityCompact(topUniversities[0].university, locale) || topUniversities[0].university}` : "มหาลัยอันดับ 1"} จะได้สิทธิ์ดันคลิปขึ้นคิวหน้าสุด (ต่อจากคลื่น 2x Bounty)`
+                      : `#1 University Priority Buff (+Priority): All members of ${topUniversities[0] ? formatUniversityCompact(topUniversities[0].university, locale) || topUniversities[0].university : "the #1 university"} get boosted Focus Queue priority.`}
+                  </span>
+                </span>
               </div>
 
               {topUniversities.length === 0 ? (

@@ -17,11 +17,17 @@ import {
 import { confirmBuzzAction } from "@/app/actions";
 import { useLocale } from "@/components/i18n/LocaleContext";
 import { HoneyIcon, PlatformIcon } from "@/components/icons/PlatformIcons";
+import { useAppShell } from "@/components/shell/AppShellContext";
 import {
+  BUZZ_MORE_RETRO_POINTS,
+  BUZZ_MORE_STANDARD_POINTS,
   MIN_WATCH_DURATION_SEC,
   QUICK_KUDOS_CHIPS,
+  isBountyClip,
+  isRetroClip,
   platformLabel,
 } from "@/lib/buzz";
+import { readLocalBackup, saveLocalSocialHandle } from "@/lib/local-backup";
 import { formatUniversityCompact } from "@/lib/universities";
 import type {
   ClipItem,
@@ -49,8 +55,10 @@ export function KudosDrawer({
   onConfirmed,
 }: KudosDrawerProps) {
   const { locale, t } = useLocale();
+  const { profile, wallet } = useAppShell();
   const isTh = locale === "th";
   const [message, setMessage] = useState("");
+  const [handleInput, setHandleInput] = useState("");
   const [verifiedRealApp, setVerifiedRealApp] = useState(true);
   const [errorText, setErrorText] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -58,6 +66,7 @@ export function KudosDrawer({
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const titleId = useId();
   const textareaId = useId();
+  const handleId = useId();
 
   useEffect(() => {
     if (clip) {
@@ -65,8 +74,13 @@ export function KudosDrawer({
       setVerifiedRealApp(true);
       setErrorText(null);
       setSubmitting(false);
+      const localHandle = readLocalBackup(profile.uid).socialHandle;
+      const firstLinkHandle = profile.social_links?.[0]?.handle ?? "";
+      const resolved =
+        (profile.social_handle ?? localHandle ?? firstLinkHandle ?? "").trim();
+      setHandleInput(resolved);
     }
-  }, [clip]);
+  }, [clip, profile.uid, profile.social_handle, profile.social_links]);
 
   const handleQuickChip = (chip: string) => {
     setMessage((prev) => {
@@ -137,11 +151,26 @@ export function KudosDrawer({
       return;
     }
 
+    // Attach optional @username handle so creator can easily verify real-app comment
+    const rawHandle = handleInput.trim();
+    const formattedHandle = rawHandle
+      ? rawHandle.startsWith("@")
+        ? rawHandle
+        : `@${rawHandle}`
+      : "";
+    if (formattedHandle) {
+      saveLocalSocialHandle(profile.uid, formattedHandle);
+    }
+    const finalMessage =
+      formattedHandle && !trimmed.includes(formattedHandle)
+        ? `[${formattedHandle}] ${trimmed}`.slice(0, 280)
+        : trimmed;
+
     if (isSimulation) {
       toast.success(
         isTh
-          ? `จำลองส่งคอมเมนต์สำเร็จ: "${trimmed.slice(0, 60)}"`
-          : `Simulated peer comment: "${trimmed.slice(0, 60)}"`,
+          ? `จำลองส่งคอมเมนต์สำเร็จ: "${finalMessage.slice(0, 60)}"`
+          : `Simulated peer comment: "${finalMessage.slice(0, 60)}"`,
         { duration: 5500 },
       );
       onClose();
@@ -152,11 +181,18 @@ export function KudosDrawer({
     setErrorText(null);
     const toastId = toast.loading(t.kudosDrawer.sending);
 
+    const isRetro = isRetroClip(clip, wallet.current_campaign_week);
+    const isBounty = isBountyClip(clip);
+    const basePts = isRetro
+      ? BUZZ_MORE_RETRO_POINTS
+      : BUZZ_MORE_STANDARD_POINTS;
+    const expectedPts = isBounty ? basePts * 2 : basePts;
+
     let result: { ok: boolean; data?: ConfirmBuzzResult; error?: string };
     try {
       result = await confirmBuzzAction({
         clip_id: clip.clip_id,
-        kudos_message: trimmed,
+        kudos_message: finalMessage,
         watch_duration_sec: Math.max(
           MIN_WATCH_DURATION_SEC,
           Math.floor(watchDurationSec),
@@ -185,14 +221,14 @@ export function KudosDrawer({
         onConfirmed(clip, {
           clip_id: clip.clip_id,
           buzz_count: (clip.buzz_count ?? 0) + 1,
-          weekly_support_count: 1,
+          weekly_support_count: wallet.weekly_buzz_earned + 1,
           unlocked_tickets: 1,
-          daily_buzz_count: 1,
-          daily_buzz_limit: 6,
-          buzz_more_awarded: 10,
-          is_retro_bonus: false,
-          weekly_buzz_more: 10,
-          season_buzz_more: 10,
+          daily_buzz_count: wallet.daily_buzz_count + 1,
+          daily_buzz_limit: wallet.daily_buzz_limit,
+          buzz_more_awarded: expectedPts,
+          is_retro_bonus: isRetro,
+          weekly_buzz_more: wallet.weekly_buzz_more + expectedPts,
+          season_buzz_more: wallet.season_buzz_more + expectedPts,
         });
         return;
       }
@@ -209,12 +245,26 @@ export function KudosDrawer({
 
     toast.dismiss(toastId);
     setSubmitting(false);
-    onConfirmed(clip, result.data);
+    onConfirmed(clip, {
+      ...result.data,
+      buzz_more_awarded: Math.max(
+        result.data.buzz_more_awarded || 0,
+        expectedPts,
+      ),
+    });
   }, [
     clip,
     submitting,
     verifiedRealApp,
     message,
+    handleInput,
+    profile.uid,
+    wallet.current_campaign_week,
+    wallet.weekly_buzz_earned,
+    wallet.daily_buzz_count,
+    wallet.daily_buzz_limit,
+    wallet.weekly_buzz_more,
+    wallet.season_buzz_more,
     isSimulation,
     isTh,
     watchDurationSec,
@@ -414,6 +464,27 @@ export function KudosDrawer({
               noValidate
               className="flex flex-col gap-3"
             >
+              {/* Supporter Social Handle (@username) for Easy Real-App Verification */}
+              <div className="flex flex-col gap-1">
+                <label
+                  htmlFor={handleId}
+                  className="thai-safe text-xs font-semibold text-[#0F172A]"
+                >
+                  {isTh
+                    ? `ชื่อบัญชีของคุณในแอป ${activePlatformName} (ไม่บังคับ — ช่วยให้เจ้าของคลิปเช็กคอมเมนต์ได้ง่าย)`
+                    : `Your ${activePlatformName} handle (optional — helps creator verify your comment)`}
+                </label>
+                <input
+                  id={handleId}
+                  type="text"
+                  value={handleInput}
+                  onChange={(e) => setHandleInput(e.target.value)}
+                  placeholder="@username"
+                  maxLength={48}
+                  className="w-full rounded-xl border border-[#CBD5E1] bg-white px-3.5 py-2 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#1A73E8] focus:outline-none focus:ring-2 focus:ring-[#1A73E8]/20"
+                />
+              </div>
+
               <div className="flex flex-col gap-1.5">
                 <label
                   htmlFor={textareaId}

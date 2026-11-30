@@ -12,6 +12,8 @@ import {
   MessageSquareQuote,
   Pause,
   Play,
+  ShieldCheck,
+  Target,
   Tv,
   X,
   Zap,
@@ -28,6 +30,7 @@ import {
   getClipWave,
   getInitials,
   getWaveMeta,
+  isBountyClip,
   isRetroClip,
   isSameUniversity,
   platformLabel,
@@ -47,6 +50,9 @@ interface ClipQueueCardProps {
   alreadySupported?: boolean;
   isOwnClip?: boolean;
   peerPreviewMode?: boolean;
+  isPriorityUniversity?: boolean;
+  vipRemaining?: number | null;
+  focusMode?: boolean;
   comments?: SupportKudosItem[];
   defaultShowPlayer?: boolean;
   onConfirmClick: (
@@ -73,6 +79,9 @@ export function ClipQueueCard({
   alreadySupported = false,
   isOwnClip = false,
   peerPreviewMode = false,
+  isPriorityUniversity = false,
+  vipRemaining = null,
+  focusMode = false,
   comments,
   defaultShowPlayer = true,
   onConfirmClick,
@@ -145,12 +154,10 @@ export function ClipQueueCard({
 
     const handleVisibilityChange = () => {
       if (document.hidden) {
-        // User left GSA Buzz -> start counting away time
         if (hiddenSinceRef.current === null) {
           hiddenSinceRef.current = Date.now();
         }
       } else {
-        // User returned to GSA Buzz -> commit elapsed away time & PAUSE immediately
         if (hiddenSinceRef.current !== null) {
           accumulatedAwayMsRef.current += Math.max(
             0,
@@ -162,14 +169,12 @@ export function ClipQueueCard({
       syncUI();
     };
 
-    // If tab is already hidden when armed
     if (document.hidden && hiddenSinceRef.current === null) {
       hiddenSinceRef.current = Date.now();
     }
     syncUI();
 
     const intervalId = window.setInterval(() => {
-      // Only advance while away (`document.hidden === true`)
       if (document.hidden) {
         syncUI();
       }
@@ -199,9 +204,15 @@ export function ClipQueueCard({
 
   const clipMissionWeek = clip.mission_week ?? currentCampaignWeek;
   const isRetroBonus = isRetroClip(clip, currentCampaignWeek);
-  const buzzMorePoints = isRetroBonus
+  const isBounty = isBountyClip(clip);
+  const baseBuzzPoints = isRetroBonus
     ? BUZZ_MORE_RETRO_POINTS
     : BUZZ_MORE_STANDARD_POINTS;
+  const buzzMorePoints = isBounty ? baseBuzzPoints * 2 : baseBuzzPoints;
+
+  // Unlimited daily grind — ignore legacy dailyCapReached
+  const effectiveCapReached = false && dailyCapReached;
+  void onDailyCapHint;
 
   const isWatchUnlocked = hasStartedWatch && secondsLeft === 0;
   const isPausedEarly =
@@ -257,10 +268,6 @@ export function ClipQueueCard({
       return;
     }
     if (isOwnClip || alreadySupported) return;
-    if (dailyCapReached) {
-      onDailyCapHint?.();
-      return;
-    }
     if (!isWatchUnlocked) {
       onWatchRequiredHint?.();
       return;
@@ -281,20 +288,22 @@ export function ClipQueueCard({
       className={`group flex flex-col overflow-hidden rounded-2xl border bg-white shadow-[0_2px_12px_-4px_rgba(15,23,42,0.08)] transition-[border-color,box-shadow] duration-200 ${
         alreadySupported && !simulatingPeerView
           ? "border-[#E2E8F0] opacity-75"
-          : isRetroBonus
-            ? "border-[#F5B400]/70 hover:shadow-[0_8px_24px_-10px_rgba(245,180,0,0.3)]"
-            : "border-[#E2E8F0] hover:border-[#CBD5E1] hover:shadow-[0_8px_24px_-10px_rgba(15,23,42,0.12)]"
+          : vipRemaining !== null
+            ? "border-[#FBBC04] shadow-[0_8px_28px_-12px_rgba(251,188,4,0.35)]"
+            : isBounty || isRetroBonus
+              ? "border-[#F5B400]/75 hover:shadow-[0_8px_24px_-10px_rgba(245,180,0,0.28)]"
+              : "border-[#E2E8F0] hover:border-[#CBD5E1] hover:shadow-[0_8px_24px_-10px_rgba(15,23,42,0.12)]"
       }`}
     >
-      {/* 1. Top Compact Creator + Reward Strip */}
-      <div className="flex items-center justify-between gap-2 px-3.5 py-2.5">
+      {/* 1. Top Compact Creator + Bounty/Priority/VIP Badges */}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
         <div className="flex min-w-0 items-center gap-2.5">
           <M3eAvatar
             style={
               {
                 "--m3e-avatar-color": "#E8F0FE",
                 "--m3e-avatar-label-color": "#174EA6",
-                "--m3e-avatar-size": "34px",
+                "--m3e-avatar-size": "36px",
                 "--m3e-avatar-font-size": "12px",
               } as React.CSSProperties
             }
@@ -302,10 +311,16 @@ export function ClipQueueCard({
             {getInitials(clip.creator_name)}
           </M3eAvatar>
           <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <p className="thai-safe truncate text-sm font-semibold text-[#0F172A]">
                 {clip.creator_name}
               </p>
+              {isPriorityUniversity ? (
+                <span className="thai-safe inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#E8F0FE] px-2 py-0.5 text-[10px] font-semibold text-[#174EA6]">
+                  <ShieldCheck className="h-2.5 w-2.5 stroke-[2.2]" aria-hidden="true" />
+                  <span>+Priority</span>
+                </span>
+              ) : null}
               {crossUni ? (
                 <span className="thai-safe inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#E6F4EA] px-1.5 py-0.5 text-[10px] font-semibold text-[#137333]">
                   <Globe2 className="h-2.5 w-2.5 stroke-[2]" aria-hidden="true" />
@@ -319,17 +334,32 @@ export function ClipQueueCard({
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
-          <span
-            className={`tabular-nums inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
-              isRetroBonus
-                ? "bg-[#FEF7E0] text-[#9A4A00] ring-1 ring-[#FBBC04]/50"
-                : "bg-[#F0F7FF] text-[#174EA6]"
-            }`}
-          >
-            <Zap className="h-3 w-3 shrink-0 stroke-[2]" aria-hidden="true" />
-            <span>+{buzzMorePoints}</span>
-          </span>
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+          {vipRemaining !== null && vipRemaining > 0 ? (
+            <span className="tabular-nums inline-flex items-center gap-1 rounded-full bg-[#0F172A] px-2.5 py-1 text-[11px] font-semibold text-[#FBBC04]">
+              <span>
+                {isTh ? `VIP เหลือ ${vipRemaining}/10` : `VIP ${vipRemaining}/10 left`}
+              </span>
+            </span>
+          ) : null}
+
+          {isBounty ? (
+            <span className="tabular-nums inline-flex items-center gap-1 rounded-full bg-[#FEF7E0] px-2.5 py-1 text-[11px] font-semibold text-[#9A4A00] ring-1 ring-[#FBBC04]/60">
+              <Target className="h-3 w-3 shrink-0 stroke-[2.2]" aria-hidden="true" />
+              <span>2x Bounty · +{buzzMorePoints} pts</span>
+            </span>
+          ) : (
+            <span
+              className={`tabular-nums inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                isRetroBonus
+                  ? "bg-[#FEF7E0] text-[#9A4A00] ring-1 ring-[#FBBC04]/50"
+                  : "bg-[#F0F7FF] text-[#174EA6]"
+              }`}
+            >
+              <Zap className="h-3 w-3 shrink-0 stroke-[2]" aria-hidden="true" />
+              <span>+{buzzMorePoints} pts</span>
+            </span>
+          )}
 
           {isOwnClip ? (
             <button
@@ -368,7 +398,13 @@ export function ClipQueueCard({
                 <span>{isTh ? "พับจอ" : "Collapse"}</span>
               </button>
             </div>
-            <div className="relative aspect-[9/13] max-h-[390px] w-full bg-black">
+            <div
+              className={`relative w-full bg-black ${
+                focusMode
+                  ? "aspect-[9/13] max-h-[460px]"
+                  : "aspect-[9/13] max-h-[360px]"
+              }`}
+            >
               <iframe
                 src={embedMeta.embedUrl}
                 title={`Mission #${clip.mission_number} video preview`}
@@ -634,9 +670,9 @@ export function ClipQueueCard({
               <button
                 type="button"
                 onClick={handleConfirmButtonClick}
-                aria-disabled={!isWatchUnlocked || dailyCapReached}
+                aria-disabled={!isWatchUnlocked || effectiveCapReached}
                 className={`taste-btn thai-safe inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition-colors ${
-                  dailyCapReached
+                  effectiveCapReached
                     ? "border border-[#E2E8F0] bg-[#F1F5F9] text-[#64748B]"
                     : isWatchUnlocked || (isOwnClip && simulatingPeerView)
                       ? "bg-[#188038] text-white shadow-[0_2px_8px_rgba(24,128,56,0.28)] hover:bg-[#137333]"
@@ -645,10 +681,10 @@ export function ClipQueueCard({
                         : "border border-[#E2E8F0] bg-[#F1F5F9] text-[#64748B]"
                 }`}
               >
-                {dailyCapReached ? (
+                {effectiveCapReached ? (
                   <>
                     <Clock className="h-3.5 w-3.5 shrink-0 stroke-[1.75]" aria-hidden="true" />
-                    <span>6/6 Cap</span>
+                    <span>Cap</span>
                   </>
                 ) : isPausedEarly ? (
                   <>

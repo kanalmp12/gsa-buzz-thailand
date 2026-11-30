@@ -2,7 +2,9 @@
 
 import {
   CURRENT_CAMPAIGN_WEEK,
+  VIP_PIN_GUARANTEED_BUZZES,
   computeBacklogTicketSummary,
+  getBangkokDateString,
 } from "@/lib/buzz";
 import type {
   ClipItem,
@@ -36,6 +38,12 @@ export interface LocalHoneyAwardEntry {
   created_at: string;
 }
 
+export interface LocalVipPinEntry {
+  clip: ClipItem;
+  vip_buzz_remaining: number;
+  activated_at: string;
+}
+
 export interface UserLocalBackup {
   clips: ClipItem[];
   supports: LocalBuzzEntry[];
@@ -43,6 +51,10 @@ export interface UserLocalBackup {
   flaggedSupports: string[];
   feedbackItems: SystemFeedbackItem[];
   universityBonusPoints: Record<string, number>;
+  universityPenaltyPoints: Record<string, number>;
+  dailySkips: { date: string; clipIds: string[] };
+  vipPin: LocalVipPinEntry | null;
+  socialHandle: string | null;
   updated_at: string;
 }
 
@@ -56,12 +68,23 @@ function emptyBackup(): UserLocalBackup {
     flaggedSupports: [],
     feedbackItems: [],
     universityBonusPoints: {},
+    universityPenaltyPoints: {},
+    dailySkips: { date: getBangkokDateString(), clipIds: [] },
+    vipPin: null,
+    socialHandle: null,
     updated_at: "",
   };
 }
 
 function normalizeEntry(raw: Partial<UserLocalBackup> | undefined): UserLocalBackup {
   if (!raw || typeof raw !== "object") return emptyBackup();
+  const today = getBangkokDateString();
+  const rawSkips = raw.dailySkips;
+  const dailySkips =
+    rawSkips && rawSkips.date === today && Array.isArray(rawSkips.clipIds)
+      ? rawSkips
+      : { date: today, clipIds: [] };
+
   return {
     clips: Array.isArray(raw.clips) ? raw.clips : [],
     supports: Array.isArray(raw.supports) ? raw.supports : [],
@@ -77,6 +100,14 @@ function normalizeEntry(raw: Partial<UserLocalBackup> | undefined): UserLocalBac
       raw.universityBonusPoints && typeof raw.universityBonusPoints === "object"
         ? raw.universityBonusPoints
         : {},
+    universityPenaltyPoints:
+      raw.universityPenaltyPoints &&
+      typeof raw.universityPenaltyPoints === "object"
+        ? raw.universityPenaltyPoints
+        : {},
+    dailySkips,
+    vipPin: raw.vipPin && raw.vipPin.clip ? raw.vipPin : null,
+    socialHandle: typeof raw.socialHandle === "string" ? raw.socialHandle : null,
     updated_at: typeof raw.updated_at === "string" ? raw.updated_at : "",
   };
 }
@@ -111,6 +142,18 @@ export function readLocalBackup(uid: string): UserLocalBackup {
   return normalizeEntry(store[uid]);
 }
 
+export function saveLocalSocialHandle(uid: string, handle: string): void {
+  if (!uid) return;
+  const store = readStore();
+  const current = normalizeEntry(store[uid]);
+  store[uid] = {
+    ...current,
+    socialHandle: handle.trim() || null,
+    updated_at: new Date().toISOString(),
+  };
+  writeStore(store);
+}
+
 export function addLocalUniversityPoints(
   uid: string,
   university: string | null | undefined,
@@ -132,25 +175,53 @@ export function addLocalUniversityPoints(
   writeStore(store);
 }
 
+export function applyLocalFakePenalty(
+  uid: string,
+  offenderUniversity: string | null | undefined,
+  penaltyPoints = 30,
+): void {
+  const uni = (offenderUniversity ?? "").trim();
+  if (!uid || !uni || penaltyPoints <= 0) return;
+  const store = readStore();
+  const current = normalizeEntry(store[uid]);
+  const prev = Number(current.universityPenaltyPoints[uni] ?? 0);
+  store[uid] = {
+    ...current,
+    universityPenaltyPoints: {
+      ...current.universityPenaltyPoints,
+      [uni]: prev + Math.round(penaltyPoints),
+    },
+    updated_at: new Date().toISOString(),
+  };
+  writeStore(store);
+}
+
+/**
+ * Returns ONLY local delta points from actions that haven't been persisted
+ * to the DB yet (e.g., local-only clips, local honey awards, feedback).
+ */
+export function getLocalPendingBonusPoints(uid: string): number {
+  if (!uid) return 0;
+  const backup = readLocalBackup(uid);
+  const localOnlyClipsPts =
+    backup.clips.filter((c) => c.clip_id.startsWith("local-")).length * 15;
+  const localHoneyAwardPts = Object.values(backup.honeyAwards).reduce(
+    (sum, a) => sum + (Number(a.buzz_more_bonus) || 0),
+    0,
+  );
+  const localFeedbackPts = backup.feedbackItems
+    .filter((f) => f.feedback_id.startsWith("local-"))
+    .reduce((sum, f) => sum + (Number(f.bonus_buzz_more_awarded) || 15), 0);
+  return localOnlyClipsPts + localHoneyAwardPts + localFeedbackPts;
+}
+
 export function getLocalUniversityBonus(
   uid: string,
   university: string | null | undefined,
 ): number {
   const uni = (university ?? "").trim();
   if (!uid || !uni) return 0;
-  const backup = readLocalBackup(uid);
-  const direct = Number(backup.universityBonusPoints[uni] ?? 0);
-  if (direct > 0) return direct;
-  // Also include total local Buzz + Honey + Feedback points if key wasn't seeded earlier
-  const supportPts = backup.supports.reduce(
-    (sum, s) => sum + (Number(s.buzz_more_awarded) || 10),
-    0,
-  );
-  const awardPts = Object.values(backup.honeyAwards).reduce(
-    (sum, a) => sum + (Number(a.buzz_more_bonus) || 0),
-    0,
-  );
-  return supportPts + awardPts;
+  return getLocalPendingBonusPoints(uid);
 }
 
 export function saveLocalClip(
@@ -168,9 +239,8 @@ export function saveLocalClip(
     updated_at: new Date().toISOString(),
   };
   writeStore(store);
-  if (university) {
-    // Small participation credit funneled to university on clip submit
-    addLocalUniversityPoints(uid, university, 5);
+  if (university && clip.clip_id.startsWith("local-")) {
+    addLocalUniversityPoints(uid, university, 15);
   }
 }
 
@@ -186,7 +256,7 @@ export function saveLocalBuzz(
   const filtered = current.supports.filter((s) => s.clip_id !== entry.clip_id);
   store[uid] = {
     ...current,
-    supports: [entry, ...filtered].slice(0, 120),
+    supports: [entry, ...filtered].slice(0, 180),
     updated_at: new Date().toISOString(),
   };
   writeStore(store);
@@ -218,7 +288,11 @@ export function saveLocalHoneyAward(
   }
 }
 
-export function saveLocalFlaggedSupport(uid: string, supportId: string): void {
+export function saveLocalFlaggedSupport(
+  uid: string,
+  supportId: string,
+  offenderUniversity?: string | null,
+): void {
   if (!uid || !supportId) return;
   const store = readStore();
   const current = normalizeEntry(store[uid]);
@@ -229,6 +303,9 @@ export function saveLocalFlaggedSupport(uid: string, supportId: string): void {
     updated_at: new Date().toISOString(),
   };
   writeStore(store);
+  if (offenderUniversity) {
+    applyLocalFakePenalty(uid, offenderUniversity, 30);
+  }
 }
 
 export function saveLocalFeedback(
@@ -252,6 +329,81 @@ export function saveLocalFeedback(
   if (university && bonusPoints > 0) {
     addLocalUniversityPoints(uid, university, bonusPoints);
   }
+}
+
+// Daily Skip Quota (Max 2 Skips per day for broken links)
+export function getDailySkippedIds(uid: string): string[] {
+  const backup = readLocalBackup(uid);
+  const today = getBangkokDateString();
+  if (backup.dailySkips.date !== today) return [];
+  return backup.dailySkips.clipIds;
+}
+
+export function recordDailySkip(uid: string, clipId: string): string[] {
+  if (!uid || !clipId) return [];
+  const store = readStore();
+  const current = normalizeEntry(store[uid]);
+  const today = getBangkokDateString();
+  const prevIds =
+    current.dailySkips.date === today ? current.dailySkips.clipIds : [];
+  const nextIds = prevIds.includes(clipId) ? prevIds : [...prevIds, clipId];
+  store[uid] = {
+    ...current,
+    dailySkips: { date: today, clipIds: nextIds },
+    updated_at: new Date().toISOString(),
+  };
+  writeStore(store);
+  return nextIds;
+}
+
+// Guaranteed 10-Buzz VIP Pin (replaces 15-min Spotlight)
+export function getLocalVipPin(uid: string): LocalVipPinEntry | null {
+  const backup = readLocalBackup(uid);
+  if (!backup.vipPin || backup.vipPin.vip_buzz_remaining <= 0) return null;
+  return backup.vipPin;
+}
+
+export function activateLocalVipPin(
+  uid: string,
+  clip: ClipItem,
+): LocalVipPinEntry {
+  const entry: LocalVipPinEntry = {
+    clip,
+    vip_buzz_remaining: VIP_PIN_GUARANTEED_BUZZES,
+    activated_at: new Date().toISOString(),
+  };
+  if (uid) {
+    const store = readStore();
+    const current = normalizeEntry(store[uid]);
+    store[uid] = {
+      ...current,
+      vipPin: entry,
+      updated_at: new Date().toISOString(),
+    };
+    writeStore(store);
+  }
+  return entry;
+}
+
+export function decrementLocalVipPin(uid: string, clipId: string): LocalVipPinEntry | null {
+  if (!uid) return null;
+  const store = readStore();
+  const current = normalizeEntry(store[uid]);
+  if (!current.vipPin || current.vipPin.clip.clip_id !== clipId) {
+    return current.vipPin;
+  }
+  const remaining = Math.max(0, current.vipPin.vip_buzz_remaining - 1);
+  const nextPin =
+    remaining > 0
+      ? { ...current.vipPin, vip_buzz_remaining: remaining }
+      : null;
+  store[uid] = {
+    ...current,
+    vipPin: nextPin,
+    updated_at: new Date().toISOString(),
+  };
+  writeStore(store);
+  return nextPin;
 }
 
 export function getLocalSupportedClipIds(uid: string): Set<string> {
@@ -308,7 +460,6 @@ export function mergeKudosWithLocalAwards(
     return serverItems;
   }
 
-  // Recompute remaining quotas per clip from local awards
   const usedBestByClip = new Map<string, number>();
   const usedTipByClip = new Map<string, number>();
   for (const award of Object.values(awards)) {
@@ -374,33 +525,43 @@ export function mergeFeedbackWithLocalBackup(
   );
 }
 
+/**
+ * Merges server-aggregated university totals with ONLY unsynced local deltas
+ * and local fake-comment penalties (-30 pts) so Podium and Profile stay 100% synced.
+ */
 export function mergeUniversitiesWithLocalPoints(
   uid: string,
   myUniversity: string | null | undefined,
   serverUnis: UniversityRankingEntry[],
 ): UniversityRankingEntry[] {
+  const backup = readLocalBackup(uid);
   const uni = (myUniversity ?? "").trim();
-  const localBonus = getLocalUniversityBonus(uid, uni);
-  if (!uni && serverUnis.length === 0) return [];
+  const pendingDelta = getLocalPendingBonusPoints(uid);
 
-  const cloned = serverUnis.map((entry) => ({ ...entry }));
-  if (uni && localBonus > 0) {
+  const cloned = serverUnis.map((entry) => {
+    const penalty = Number(
+      backup.universityPenaltyPoints[entry.university] ?? 0,
+    );
+    return {
+      ...entry,
+      weekly_buzz_more: Math.max(0, entry.weekly_buzz_more - penalty),
+    };
+  });
+
+  if (uni && pendingDelta > 0) {
     const existing = cloned.find(
       (u) =>
         u.is_my_university ||
         u.university.trim().toLowerCase() === uni.toLowerCase(),
     );
     if (existing) {
-      existing.weekly_buzz_more = Math.max(
-        existing.weekly_buzz_more,
-        existing.weekly_buzz_more + localBonus,
-      );
+      existing.weekly_buzz_more += pendingDelta;
       existing.is_my_university = true;
     } else {
       cloned.push({
         rank: cloned.length + 1,
         university: uni,
-        weekly_buzz_more: localBonus,
+        weekly_buzz_more: pendingDelta,
         total_honey: 0,
         contributor_count: 1,
         is_my_university: true,
@@ -423,44 +584,12 @@ export function mergeWalletWithLocalBackup(
   mergedMyClips: ClipItem[],
 ): { wallet: WalletSummary; weeklySupportCount: number } {
   const backup = readLocalBackup(uid);
-  const hasAnyLocal =
-    backup.supports.length > 0 ||
-    backup.clips.length > 0 ||
-    Object.keys(backup.honeyAwards).length > 0 ||
-    backup.feedbackItems.length > 0;
-
-  if (!hasAnyLocal) {
-    return {
-      wallet: serverWallet,
-      weeklySupportCount: serverWeeklySupportCount,
-    };
-  }
+  const pendingDelta = getLocalPendingBonusPoints(uid);
 
   const weekSupports = backup.supports.filter((s) => s.week_id === weekId);
   const todaySupports = weekSupports.filter(
     (s) => s.bangkok_date === serverWallet.bangkok_date,
   );
-  const localWeekBuzzMore =
-    weekSupports.reduce(
-      (sum, s) => sum + (Number(s.buzz_more_awarded) || 10),
-      0,
-    ) +
-    Object.values(backup.honeyAwards).reduce(
-      (sum, a) => sum + (Number(a.buzz_more_bonus) || 0),
-      0,
-    ) +
-    backup.feedbackItems.length * 15;
-
-  const localAllBuzzMore =
-    backup.supports.reduce(
-      (sum, s) => sum + (Number(s.buzz_more_awarded) || 10),
-      0,
-    ) +
-    Object.values(backup.honeyAwards).reduce(
-      (sum, a) => sum + (Number(a.buzz_more_bonus) || 0),
-      0,
-    ) +
-    backup.feedbackItems.length * 15;
 
   const weeklySupportCount = Math.max(
     serverWeeklySupportCount,
@@ -485,6 +614,13 @@ export function mergeWalletWithLocalBackup(
     mergedBacklogSubmitted,
   );
 
+  // Unified score: server unified score + unsynced local pending delta
+  const unifiedWeeklyPts = serverWallet.weekly_buzz_more + pendingDelta;
+  const unifiedSeasonPts = Math.max(
+    serverWallet.season_buzz_more + pendingDelta,
+    unifiedWeeklyPts,
+  );
+
   const wallet: WalletSummary = {
     ...serverWallet,
     daily_buzz_count: Math.max(
@@ -492,14 +628,8 @@ export function mergeWalletWithLocalBackup(
       todaySupports.length,
     ),
     weekly_buzz_earned: weeklySupportCount,
-    weekly_buzz_more: Math.max(
-      serverWallet.weekly_buzz_more,
-      localWeekBuzzMore,
-    ),
-    season_buzz_more: Math.max(
-      serverWallet.season_buzz_more,
-      localAllBuzzMore,
-    ),
+    weekly_buzz_more: unifiedWeeklyPts,
+    season_buzz_more: unifiedSeasonPts,
     backlog_submitted_this_week: mergedBacklogSubmitted,
     backlog_unlocked_tickets: backlogSummary.unlockedCount,
     backlog_unlocked: backlogSummary.remainingUnlockedCount > 0,

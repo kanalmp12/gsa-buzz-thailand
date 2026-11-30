@@ -1,6 +1,10 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { CURRENT_CAMPAIGN_WEEK, getBangkokWeekId } from "@/lib/buzz";
+import {
+  computeUnifiedScoringSnapshot,
+  type DailyKingInfo,
+} from "@/lib/scoring";
 import { BuzzHubLoader } from "@/components/hub/BuzzHubLoader";
 import type { UniversityStanding } from "@/components/hub/BuzzerHiveBar";
 import type {
@@ -47,9 +51,19 @@ interface RawSupportWithClip {
 }
 
 function normalizeClip(row: Record<string, unknown>): ClipItem {
+  const rawWeekId = String(row.week_id ?? getBangkokWeekId());
+  const parsedBacklogWeek = rawWeekId.startsWith("BACKLOG-W")
+    ? Number.parseInt(rawWeekId.replace("BACKLOG-W", ""), 10)
+    : NaN;
+  const missionWeek = Number.isFinite(Number(row.mission_week))
+    ? Number(row.mission_week)
+    : Number.isFinite(parsedBacklogWeek)
+      ? parsedBacklogWeek
+      : CURRENT_CAMPAIGN_WEEK;
+
   return {
     ...(row as unknown as ClipItem),
-    mission_week: Number(row.mission_week ?? CURRENT_CAMPAIGN_WEEK),
+    mission_week: missionWeek,
     buzz_count: Number(row.buzz_count ?? 0),
     help_prompt: typeof row.help_prompt === "string" ? row.help_prompt : "",
   };
@@ -73,25 +87,29 @@ export default async function HubPage() {
   let initialTotalBuzzes = 0;
   let initialUniversityStanding: UniversityStanding | null = null;
   let initialRecentKudos: SupportKudosItem[] = [];
+  let initialDailyKing: DailyKingInfo | null = null;
+  let initialTopUniversityName: string | null = null;
+  let initialHelperScoreByUid: Record<string, number> = {};
+  let initialSupportedClipIds: string[] = [];
 
   try {
     const [
-      waterfallRes,
       spotlightRes,
-      waveFeedRes,
+      allClipsRes,
+      mySupportsRes,
       kudosRes,
-      totalBuzzRes,
-      uniRankRes,
+      snapshot,
     ] = await Promise.all([
-      supabase.rpc("get_waterfall_queue", {
-        p_exclude_ids: [],
-        p_limit: 3,
-      }),
       supabase.rpc("get_active_spotlight"),
-      supabase.rpc("get_wave_feed", {
-        p_wave: null,
-        p_limit: 16,
-      }),
+      supabase
+        .from("clips")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(80),
+      supabase
+        .from("supports")
+        .select("clip_id")
+        .eq("supporter_uid", user.id),
       supabase
         .from("supports")
         .select(
@@ -101,105 +119,99 @@ export default async function HubPage() {
         .eq("week_id", weekId)
         .order("created_at", { ascending: false })
         .limit(4),
-      supabase
-        .from("supports")
-        .select("support_id", { count: "exact", head: true }),
-      supabase.rpc("get_university_rankings"),
+      computeUnifiedScoringSnapshot(supabase, user.id),
     ]);
 
-    // Queue: waterfall -> legacy RPC -> direct SELECT * fallback
-    if (!waterfallRes.error && Array.isArray(waterfallRes.data)) {
-      initialQueue = (waterfallRes.data as Array<Record<string, unknown>>).map(
-        normalizeClip,
-      );
-    } else {
-      const legacyQueueRes = await supabase.rpc("get_buzz_queue", {
-        p_exclude_ids: [],
-        p_soft_cap: 5,
-        p_limit: 3,
-      });
-      if (!legacyQueueRes.error && Array.isArray(legacyQueueRes.data)) {
-        initialQueue = (
-          legacyQueueRes.data as Array<Record<string, unknown>>
-        ).map(normalizeClip);
-      } else {
-        const directQueueRes = await supabase
-          .from("clips")
-          .select("*")
-          .neq("creator_uid", user.id)
-          .order("buzz_count", { ascending: true })
-          .order("created_at", { ascending: false })
-          .limit(3);
-        initialQueue = (
-          (directQueueRes.error ? [] : directQueueRes.data) as Array<
-            Record<string, unknown>
-          >
-        ).map(normalizeClip);
-      }
-    }
+    const supportedSet = new Set<string>(
+      ((mySupportsRes.error ? [] : mySupportsRes.data) ?? []).map((r) =>
+        String((r as { clip_id?: unknown }).clip_id ?? ""),
+      ),
+    );
+    initialSupportedClipIds = Array.from(supportedSet);
 
-    // Spotlight (safe null if RPC doesn't exist yet)
+    const allClips = (
+      (allClipsRes.error ? [] : allClipsRes.data) ?? []
+    ).map((r) => normalizeClip(r as Record<string, unknown>));
+
+    initialDailyKing = snapshot.dailyKing;
+    initialTopUniversityName = snapshot.topUniversityName;
+    initialHelperScoreByUid = snapshot.userPointsByUid;
+    initialTotalBuzzes = snapshot.totalSupportsAllTime;
+
+    const myUniRow = snapshot.topUniversities.find((u) => u.is_my_university);
+    initialUniversityStanding = myUniRow
+      ? {
+          rank: myUniRow.rank,
+          university: myUniRow.university,
+          weekly_buzz_more: myUniRow.weekly_buzz_more,
+          total_universities: snapshot.topUniversities.length,
+        }
+      : null;
+
+    // Spotlight / VIP Pin (safe null if RPC not yet migrated)
     if (!spotlightRes.error && Array.isArray(spotlightRes.data)) {
       const spotlightList = spotlightRes.data as SpotlightClipItem[];
       initialSpotlight = spotlightList[0] ?? null;
     }
 
-    // Wave Feed: RPC -> direct SELECT * fallback
-    if (!waveFeedRes.error && Array.isArray(waveFeedRes.data)) {
-      initialWaveFeed = (
-        waveFeedRes.data as Array<Record<string, unknown>>
-      ).map((row) => ({
-        ...normalizeClip(row),
-        wave_number: Math.min(
-          4,
-          Math.max(1, Number(row.wave_number ?? 1)),
-        ) as WaveNumber,
-        is_supported_by_me: Boolean(row.is_supported_by_me),
-        is_own_clip: Boolean(row.is_own_clip) || row.creator_uid === user.id,
-      }));
-    } else {
-      const fallbackClipsRes = await supabase
-        .from("clips")
-        .select("*")
-        .order("buzz_count", { ascending: true })
-        .order("created_at", { ascending: false })
-        .limit(16);
+    // Build wave feed with accurate `is_supported_by_me` and `is_own_clip`
+    initialWaveFeed = allClips.map((c) => {
+      const bz = Number(c.buzz_count ?? 0);
+      const wn: WaveNumber = bz >= 30 ? 4 : bz >= 15 ? 3 : bz >= 5 ? 2 : 1;
+      return {
+        ...c,
+        wave_number: wn,
+        is_supported_by_me: supportedSet.has(c.clip_id),
+        is_own_clip: c.creator_uid === user.id,
+      };
+    });
 
-      const rawClips = (
-        (fallbackClipsRes.error ? [] : fallbackClipsRes.data) ?? []
-      ) as Array<Record<string, unknown>>;
-      initialWaveFeed = rawClips.map((row) => {
-        const c = normalizeClip(row);
-        const bz = Number(c.buzz_count ?? 0);
-        const wn: WaveNumber = bz >= 30 ? 4 : bz >= 15 ? 3 : bz >= 5 ? 2 : 1;
-        return {
-          ...c,
-          wave_number: wn,
-          is_supported_by_me: false,
-          is_own_clip: c.creator_uid === user.id,
-        };
-      });
-    }
+    // Focus Queue candidates: peer clips not yet supported by current user
+    // Sorted by:
+    // 1. Wave 1 (0–4 Buzzes, newest first — with 0–2 2x Bounty naturally leading!)
+    // 2. #1 University Priority Buff
+    // 3. Creator's total helper/support score descending
+    const topUniLower = (initialTopUniversityName ?? "").trim().toLowerCase();
+    initialQueue = allClips
+      .filter((c) => c.creator_uid !== user.id && !supportedSet.has(c.clip_id))
+      .sort((a, b) => {
+        const aBounty = a.buzz_count <= 2 ? 0 : 1;
+        const bBounty = b.buzz_count <= 2 ? 0 : 1;
+        if (aBounty !== bBounty) return aBounty - bBounty;
 
-    initialTotalBuzzes = totalBuzzRes.error ? 0 : (totalBuzzRes.count ?? 0);
+        const aWave1 = a.buzz_count < 5 ? 0 : 1;
+        const bWave1 = b.buzz_count < 5 ? 0 : 1;
+        if (aWave1 !== bWave1) return aWave1 - bWave1;
 
-    // University standing (safe null if RPC or columns not migrated yet)
-    const rawUniRanks = (
-      uniRankRes.error ? [] : (uniRankRes.data ?? [])
-    ) as Array<Record<string, unknown>>;
-    const myUniRow = rawUniRanks.find((row) => Boolean(row.is_my_university));
-    initialUniversityStanding = myUniRow
-      ? {
-          rank: Number(myUniRow.rank ?? 0),
-          university: String(myUniRow.university ?? ""),
-          weekly_buzz_more: Number(
-            myUniRow.weekly_buzz_more ?? myUniRow.total_honey ?? 0,
-          ),
-          total_universities: rawUniRanks.length,
+        // Within Wave 1 (0-4), prioritize NEWEST submitted clips first
+        if (aWave1 === 0 && bWave1 === 0) {
+          const timeDiff =
+            new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+          if (timeDiff !== 0) return timeDiff;
         }
-      : null;
 
-    // Recent Kudos: try extended columns gracefully, fallback to base columns
+        // #1 University Priority Buff after Wave 1
+        const aTopUni =
+          topUniLower && a.creator_university.trim().toLowerCase() === topUniLower
+            ? 0
+            : 1;
+        const bTopUni =
+          topUniLower && b.creator_university.trim().toLowerCase() === topUniLower
+            ? 0
+            : 1;
+        if (aTopUni !== bTopUni) return aTopUni - bTopUni;
+
+        // Helper Priority: creator's total helper/support score descending
+        const aHelper = initialHelperScoreByUid[a.creator_uid] ?? 0;
+        const bHelper = initialHelperScoreByUid[b.creator_uid] ?? 0;
+        if (aHelper !== bHelper) return bHelper - aHelper;
+
+        return (
+          new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+        );
+      });
+
+    // Recent Kudos with safe fallback
     let rawKudos: RawSupportWithClip[] = [];
     try {
       const kudosExtendedRes = await supabase
@@ -220,7 +232,9 @@ export default async function HubPage() {
           : (kudosExtendedRes.data ?? [])
       ) as RawSupportWithClip[];
     } catch {
-      rawKudos = (kudosRes.error ? [] : (kudosRes.data ?? [])) as RawSupportWithClip[];
+      rawKudos = (
+        kudosRes.error ? [] : (kudosRes.data ?? [])
+      ) as RawSupportWithClip[];
     }
 
     initialRecentKudos = rawKudos.map((row) => {
@@ -249,7 +263,7 @@ export default async function HubPage() {
       };
     });
   } catch {
-    // Graceful fallback: render Hub with safe defaults instead of throwing 500
+    // Safe defaults — never throw 500
   }
 
   return (
@@ -260,6 +274,10 @@ export default async function HubPage() {
       initialRecentKudos={initialRecentKudos}
       initialTotalBuzzes={initialTotalBuzzes}
       initialUniversityStanding={initialUniversityStanding}
+      initialDailyKing={initialDailyKing}
+      initialTopUniversityName={initialTopUniversityName}
+      initialHelperScoreByUid={initialHelperScoreByUid}
+      initialSupportedClipIds={initialSupportedClipIds}
       weekId={weekId}
     />
   );

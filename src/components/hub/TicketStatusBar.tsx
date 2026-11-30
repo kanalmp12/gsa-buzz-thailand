@@ -167,17 +167,11 @@ export function TicketStatusBar() {
               </span>
             </span>
 
-            <span
-              className={`tabular-nums inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-medium ${
-                isDailyCapped
-                  ? "border-[#EA4335]/30 bg-[#FCE8E6] text-[#A50E0E]"
-                  : "border-[#E2E8F0] bg-[#F8FAFC] text-[#0F172A]"
-              }`}
-            >
+            <span className="tabular-nums inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 font-medium text-[#0F172A]">
               <Zap className="h-3.5 w-3.5 text-[#9A4A00]" aria-hidden="true" />
               <span>
-                {t.ticketBar.dailyBuzzLabel}: {wallet.daily_buzz_count}/
-                {wallet.daily_buzz_limit}
+                {t.ticketBar.dailyBuzzLabel}: {wallet.daily_buzz_count} (
+                {isTh ? "ไม่จำกัด" : "Unlimited"})
               </span>
             </span>
 

@@ -17,11 +17,17 @@ export const BUZZ_MORE_RETRO_POINTS = 15;
 export const BUZZ_MORE_BEST_FEEDBACK_BONUS = 20;
 export const BUZZ_MORE_HELPFUL_TIP_BONUS = 10;
 export const SOFT_CAP_BUZZ = 5;
-export const DAILY_BUZZ_CAP = 6;
+export const DAILY_BUZZ_CAP = 9999; // Unlimited daily grind (3x fake penalty enforces quality)
+export const MAX_DAILY_SKIPS = 2;
 export const MIN_WATCH_DURATION_SEC = 25;
 export const SPOTLIGHT_COST_HONEY = 5;
+export const VIP_PIN_GUARANTEED_BUZZES = 10;
 export const SPOTLIGHT_DURATION_MINUTES = 15;
 export const MAX_HELP_PROMPT_LENGTH = 150;
+
+export function isBountyClip(clip: Pick<ClipItem, "buzz_count">): boolean {
+  return Number(clip.buzz_count ?? 0) <= 2;
+}
 
 export function isRetroClip(
   clip: Pick<ClipItem, "mission_week" | "is_retro" | "is_retro_bonus">,

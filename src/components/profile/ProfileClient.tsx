@@ -30,6 +30,7 @@ import {
   type WeekCountdown,
 } from "@/lib/buzz";
 import { sanitizeSocialLinks } from "@/lib/social";
+import { readLocalBackup, saveLocalSocialHandle } from "@/lib/local-backup";
 import { formatUniversityDisplay } from "@/lib/universities";
 import type { SocialLinkItem } from "@/types/buzz";
 import { useLocale } from "@/components/i18n/LocaleContext";
@@ -62,6 +63,7 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
   const { locale, t } = useLocale();
 
   const nicknameInputId = useId();
+  const socialHandleInputId = useId();
   const nicknameFieldRef = useRef<M3eFormFieldElement | null>(null);
   const signOutToastIdRef = useRef<ReturnType<typeof toast.loading> | null>(null);
 
@@ -69,6 +71,7 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
 
   const [nickname, setNickname] = useState(profile.nickname ?? "");
   const [university, setUniversity] = useState(profile.university ?? "");
+  const [socialHandle, setSocialHandle] = useState(profile.social_handle ?? "");
   const [socialLinks, setSocialLinks] = useState<SocialLinkItem[]>(initialLinks);
 
   const [nicknameError, setNicknameError] = useState<string | null>(null);
@@ -77,8 +80,10 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
   const [isSigningOut, startSignOutTransition] = useTransition();
 
   useEffect(() => {
+    const localHandle = readLocalBackup(profile.uid).socialHandle;
     setNickname(profile.nickname ?? "");
     setUniversity(profile.university ?? "");
+    setSocialHandle(profile.social_handle ?? localHandle ?? "");
     setSocialLinks(sanitizeSocialLinks(profile.social_links, profile.social_handle));
     queueMicrotask(() => {
       nicknameFieldRef.current?.notifyControlStateChange(false);
@@ -124,10 +129,19 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
       return;
     }
 
+    const cleanHandle = socialHandle.trim();
+    const normalizedHandle = cleanHandle
+      ? cleanHandle.startsWith("@")
+        ? cleanHandle
+        : `@${cleanHandle}`
+      : "";
+    saveLocalSocialHandle(profile.uid, normalizedHandle);
+
     startSaveTransition(async () => {
       const savePromise = updateProfileAction({
         nickname: nickname.trim(),
         university: university.trim(),
+        social_handle: normalizedHandle || undefined,
         social_links: socialLinks,
       }).then((result) => {
         if (!result.ok || !result.data) {
@@ -143,7 +157,10 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
           error: (err) =>
             err instanceof Error ? err.message : t.onboarding.errorTitle,
         });
-        setProfile(updated);
+        setProfile({
+          ...updated,
+          social_handle: normalizedHandle || updated.social_handle,
+        });
         refreshAppData();
       } catch {
         // Error surfaced by Ding toast.promise
@@ -172,6 +189,7 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
   const isDirty =
     nickname.trim() !== (profile.nickname ?? "").trim() ||
     university.trim() !== (profile.university ?? "").trim() ||
+    socialHandle.trim() !== (profile.social_handle ?? "").trim() ||
     currentLinksKey !== savedLinksKey;
 
   const formattedUniversity = formatUniversityDisplay(profile.university, locale);
@@ -262,12 +280,10 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
             <div className="flex flex-col gap-1 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3">
               <span className="tabular-nums inline-flex items-center gap-1.5 text-lg font-semibold text-[#0F172A]">
                 <BuzzBoltIcon className="h-4 w-4" />
-                <span>
-                  {wallet.daily_buzz_count}/{wallet.daily_buzz_limit}
-                </span>
+                <span>{wallet.daily_buzz_count.toLocaleString()}</span>
               </span>
               <span className="thai-safe text-xs text-[#475569]">
-                {t.profile.dailyBuzzLabel}
+                {locale === "th" ? "ช่วยเพื่อนวันนี้ (ไม่จำกัด)" : "Helped today (Unlimited)"}
               </span>
             </div>
             <div className="flex flex-col gap-1 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3">
@@ -571,6 +587,32 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
               label={t.onboarding.universityLabel}
               hint={t.onboarding.universityHint}
             />
+
+            {/* Optional Social Handle (@username) for Real-App Comment Verification */}
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor={socialHandleInputId}
+                className="thai-safe text-xs font-semibold text-[#0F172A]"
+              >
+                {locale === "th"
+                  ? "Social Handle (@username) สำหรับยืนยันคอมเมนต์ใน TikTok / IG (ไม่บังคับ)"
+                  : "Social Handle (@username) for TikTok / IG comment verification (optional)"}
+              </label>
+              <input
+                id={socialHandleInputId}
+                type="text"
+                value={socialHandle}
+                onChange={(e) => setSocialHandle(e.target.value)}
+                placeholder="@yourhandle"
+                maxLength={48}
+                className="w-full rounded-xl border border-[#CBD5E1] bg-white px-3.5 py-2.5 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#1A73E8] focus:outline-none focus:ring-2 focus:ring-[#1A73E8]/20"
+              />
+              <span className="thai-safe text-[11px] text-[#64748B]">
+                {locale === "th"
+                  ? "จะแสดงอัตโนมัติตอนส่ง Buzz เพื่อให้เจ้าของคลิปเช็กได้ทันทีว่าคุณกดไลก์และเม้นท์ในแอปจริง"
+                  : "Shown automatically when you send a Buzz so creators can verify your real-app comment."}
+              </span>
+            </div>
 
             <SocialLinksEditor value={socialLinks} onChange={setSocialLinks} />
 

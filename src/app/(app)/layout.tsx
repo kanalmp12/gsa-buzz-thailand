@@ -9,6 +9,7 @@ import {
   getBangkokWeekId,
 } from "@/lib/buzz";
 import { sanitizeSocialLinks } from "@/lib/social";
+import { computeUnifiedScoringSnapshot } from "@/lib/scoring";
 import { AppShellLoader } from "@/components/shell/AppShellLoader";
 import type { ClipItem, UserProfile, WalletSummary } from "@/types/buzz";
 
@@ -63,38 +64,16 @@ export default async function AuthenticatedAppLayout({
     profile = null;
   }
 
-  const rawProfile = profile as Partial<UserProfile> | null;
-  const safeProfile: UserProfile = {
-    uid: rawProfile?.uid ?? user.id,
-    email: rawProfile?.email ?? user.email ?? "",
-    gsa_id: rawProfile?.gsa_id ?? null,
-    nickname: rawProfile?.nickname ?? null,
-    university: rawProfile?.university ?? null,
-    social_handle: rawProfile?.social_handle ?? null,
-    social_links: sanitizeSocialLinks(
-      rawProfile?.social_links,
-      rawProfile?.social_handle,
-    ),
-    avatar_url: rawProfile?.avatar_url ?? avatarUrl,
-    total_supports_all_time: rawProfile?.total_supports_all_time ?? 0,
-    daily_buzz_count: rawProfile?.daily_buzz_count ?? 0,
-    last_buzz_date: rawProfile?.last_buzz_date ?? bangkokDate,
-    weekly_buzz_earned: rawProfile?.weekly_buzz_earned ?? 0,
-    weekly_honey_earned: rawProfile?.weekly_honey_earned ?? 0,
-    honey_spendable: rawProfile?.honey_spendable ?? 0,
-    weekly_buzz_more: rawProfile?.weekly_buzz_more ?? 0,
-    season_buzz_more: rawProfile?.season_buzz_more ?? 0,
-    created_at: rawProfile?.created_at ?? new Date().toISOString(),
-    updated_at: rawProfile?.updated_at ?? new Date().toISOString(),
-  };
-
   let myClips: ClipItem[] = [];
   let fallbackWeeklyBuzz = 0;
   let initialKudosCount = 0;
   let rawWalletRow: Partial<WalletSummary> | null = null;
+  let unifiedSnapshot: Awaited<
+    ReturnType<typeof computeUnifiedScoringSnapshot>
+  > | null = null;
 
   try {
-    const [myClipsRes, weeklySupportRes, kudosCountRes, walletRes] =
+    const [myClipsRes, weeklySupportRes, kudosCountRes, walletRes, snap] =
       await Promise.all([
         supabase
           .from("clips")
@@ -112,6 +91,7 @@ export default async function AuthenticatedAppLayout({
           .eq("creator_uid", user.id)
           .eq("week_id", weekId),
         supabase.rpc("get_my_wallet"),
+        computeUnifiedScoringSnapshot(supabase, user.id),
       ]);
 
     myClips = ((myClipsRes.error ? [] : myClipsRes.data) ?? []) as ClipItem[];
@@ -122,6 +102,7 @@ export default async function AuthenticatedAppLayout({
       : Array.isArray(walletRes.data)
         ? ((walletRes.data[0] as Partial<WalletSummary> | undefined) ?? null)
         : ((walletRes.data as Partial<WalletSummary> | null) ?? null);
+    unifiedSnapshot = snap;
   } catch {
     myClips = [];
     fallbackWeeklyBuzz = 0;
@@ -129,18 +110,72 @@ export default async function AuthenticatedAppLayout({
     rawWalletRow = null;
   }
 
+  const unifiedUserPts = unifiedSnapshot?.userPointsByUid[user.id] ?? 0;
+  const unifiedUserSupports =
+    unifiedSnapshot?.userSupportCountByUid[user.id] ?? fallbackWeeklyBuzz;
+  const unifiedUserDaily = unifiedSnapshot?.userDailyCountByUid[user.id] ?? 0;
+  const unifiedUserHoney = unifiedSnapshot?.userHoneyByUid[user.id] ?? 0;
+
+  const rawProfile = profile as Partial<UserProfile> | null;
+  const safeProfile: UserProfile = {
+    uid: rawProfile?.uid ?? user.id,
+    email: rawProfile?.email ?? user.email ?? "",
+    gsa_id: rawProfile?.gsa_id ?? null,
+    nickname: rawProfile?.nickname ?? null,
+    university: rawProfile?.university ?? null,
+    social_handle: rawProfile?.social_handle ?? null,
+    social_links: sanitizeSocialLinks(
+      rawProfile?.social_links,
+      rawProfile?.social_handle,
+    ),
+    avatar_url: rawProfile?.avatar_url ?? avatarUrl,
+    total_supports_all_time: Math.max(
+      rawProfile?.total_supports_all_time ?? 0,
+      unifiedUserSupports,
+    ),
+    daily_buzz_count: Math.max(
+      rawProfile?.daily_buzz_count ?? 0,
+      unifiedUserDaily,
+    ),
+    last_buzz_date: rawProfile?.last_buzz_date ?? bangkokDate,
+    weekly_buzz_earned: Math.max(
+      rawProfile?.weekly_buzz_earned ?? 0,
+      unifiedUserSupports,
+    ),
+    weekly_honey_earned: Math.max(
+      rawProfile?.weekly_honey_earned ?? 0,
+      unifiedUserHoney,
+    ),
+    honey_spendable: Math.max(
+      rawProfile?.honey_spendable ?? 0,
+      unifiedUserHoney,
+    ),
+    weekly_buzz_more: Math.max(
+      rawProfile?.weekly_buzz_more ?? 0,
+      unifiedUserPts,
+    ),
+    season_buzz_more: Math.max(
+      rawProfile?.season_buzz_more ?? 0,
+      unifiedUserPts,
+    ),
+    created_at: rawProfile?.created_at ?? new Date().toISOString(),
+    updated_at: rawProfile?.updated_at ?? new Date().toISOString(),
+  };
+
   const campaignWeek = Number(
     rawWalletRow?.current_campaign_week ?? CURRENT_CAMPAIGN_WEEK,
   );
   const fallbackBacklogCount = myClips.filter(
     (c) =>
-      c.week_id === weekId &&
+      (c.week_id === weekId || c.week_id.startsWith("BACKLOG-W")) &&
       typeof c.mission_week === "number" &&
       c.mission_week < campaignWeek,
   ).length;
 
-  const resolvedWeeklyBuzz = Number(
-    rawWalletRow?.weekly_buzz_earned ?? fallbackWeeklyBuzz,
+  const resolvedWeeklyBuzz = Math.max(
+    Number(rawWalletRow?.weekly_buzz_earned ?? 0),
+    fallbackWeeklyBuzz,
+    unifiedUserSupports,
   );
   const resolvedBacklogSubmitted = Number(
     rawWalletRow?.backlog_submitted_this_week ?? fallbackBacklogCount,
@@ -154,28 +189,30 @@ export default async function AuthenticatedAppLayout({
     week_id: rawWalletRow?.week_id ?? weekId,
     bangkok_date: rawWalletRow?.bangkok_date ?? bangkokDate,
     current_campaign_week: campaignWeek,
-    daily_buzz_count: Number(
-      rawWalletRow?.daily_buzz_count ??
-        (safeProfile.last_buzz_date === bangkokDate
-          ? (safeProfile.daily_buzz_count ?? 0)
-          : 0),
+    daily_buzz_count: Math.max(
+      Number(rawWalletRow?.daily_buzz_count ?? 0),
+      unifiedUserDaily,
     ),
-    daily_buzz_limit: Number(rawWalletRow?.daily_buzz_limit ?? DAILY_BUZZ_CAP),
+    daily_buzz_limit: DAILY_BUZZ_CAP,
     weekly_buzz_earned: resolvedWeeklyBuzz,
-    weekly_honey_earned: Number(
-      rawWalletRow?.weekly_honey_earned ?? safeProfile.weekly_honey_earned ?? 0,
+    weekly_honey_earned: Math.max(
+      Number(rawWalletRow?.weekly_honey_earned ?? 0),
+      safeProfile.weekly_honey_earned ?? 0,
     ),
-    honey_spendable: Number(
-      rawWalletRow?.honey_spendable ?? safeProfile.honey_spendable ?? 0,
+    honey_spendable: Math.max(
+      Number(rawWalletRow?.honey_spendable ?? 0),
+      safeProfile.honey_spendable ?? 0,
     ),
     same_uni_honey_this_week: Number(
       rawWalletRow?.same_uni_honey_this_week ?? 0,
     ),
-    weekly_buzz_more: Number(
-      rawWalletRow?.weekly_buzz_more ?? safeProfile.weekly_buzz_more ?? 0,
+    weekly_buzz_more: Math.max(
+      Number(rawWalletRow?.weekly_buzz_more ?? 0),
+      unifiedUserPts,
     ),
-    season_buzz_more: Number(
-      rawWalletRow?.season_buzz_more ?? safeProfile.season_buzz_more ?? 0,
+    season_buzz_more: Math.max(
+      Number(rawWalletRow?.season_buzz_more ?? 0),
+      unifiedUserPts,
     ),
     backlog_submitted_this_week: resolvedBacklogSubmitted,
     backlog_limit: Number(rawWalletRow?.backlog_limit ?? BACKLOG_WEEKLY_LIMIT),

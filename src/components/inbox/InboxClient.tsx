@@ -317,12 +317,19 @@ export function InboxClient({ kudosItems, currentWeekId }: InboxClientProps) {
       }
     }
 
-    saveLocalFlaggedSupport(profile.uid, item.support_id);
+    saveLocalFlaggedSupport(
+      profile.uid,
+      item.support_id,
+      item.supporter_university,
+    );
 
     toast.update(toastId, {
       type: "warning",
-      title: t.inbox.flagSuccess,
-      duration: 4500,
+      title:
+        locale === "th"
+          ? "แจ้งคอมเมนต์ไม่พบแล้ว · หักแต้มมหาลัยผู้ส่ง -30 pts (บทลงโทษ 3x)"
+          : "Flagged as fake · -30 pts (3x penalty) deducted from sender's university",
+      duration: 5000,
     });
 
     setItems((prev) =>
