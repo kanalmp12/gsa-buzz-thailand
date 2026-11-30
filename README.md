@@ -1,6 +1,15 @@
-# GSA Buzz
+<div align="center">
+  <a href="https://postimg.cc/QH919fbt">
+    <img src="https://i.postimg.cc/jdvX19nz/E7B70853-9768-4966-998D-4D27C6E40465.png" alt="GSA Buzz Logo" width="160" />
+  </a>
 
-แพลตฟอร์มคอมมูนิตี้ปิดสำหรับสมาชิก **Google Student Ambassador Thailand (Batch 2)** เพื่อช่วยกันสนับสนุนคลิปภารกิจ (TikTok, Instagram Reels, YouTube Shorts และลิงก์วิดีโออื่น ๆ) ผ่านระบบคิวที่เป็นธรรม ลดปัญหาคลิปถูกอัลกอริทึมปิดกั้นการมองเห็น
+  # 🐝 GSA Buzz — #TeamGoogle Batch 2 Ecosystem
+  **รวมพลัง 500 ชาว Google Student Ambassador Thailand ป้อนสัญญาณคุณภาพ ดันฟีดไปด้วยกัน**
+
+  [![Status](https://img.shields.io/badge/Status-MVP_Development-FBBC04?style=flat-square&logo=google&logoColor=white)](#)
+  [![Target](https://img.shields.io/badge/Community-GSATH_Batch_2_(500_Members)-1A73E8?style=flat-square)](#)
+  [![Cycle](https://img.shields.io/badge/Mission_Cycle-Mon_00:00_to_Sun_23:59-34A853?style=flat-square)](#)
+</div>
 
 ---
 
