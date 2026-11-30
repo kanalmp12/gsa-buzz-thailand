@@ -80,19 +80,42 @@ export async function POST(request: Request) {
     );
   }
 
-  const { data, error } = await supabase.rpc("submit_clip_multi", {
+  let rpcRes = await supabase.rpc("submit_clip_multi", {
     p_video_urls: cleanUrls,
     p_mission_number: missionNumber,
     p_help_prompt: helpPrompt,
     p_mission_week: missionWeek,
   });
 
-  if (error) {
+  if (
+    rpcRes.error &&
+    (rpcRes.error.code === "PGRST202" ||
+      rpcRes.error.message.includes("Could not find the function"))
+  ) {
+    rpcRes = await supabase.rpc("submit_clip_multi", {
+      p_video_urls: cleanUrls,
+      p_mission_number: missionNumber,
+      p_help_prompt: helpPrompt,
+    });
+  }
+
+  if (
+    rpcRes.error &&
+    (rpcRes.error.code === "PGRST202" ||
+      rpcRes.error.message.includes("Could not find the function"))
+  ) {
+    rpcRes = await supabase.rpc("submit_clip_multi", {
+      p_video_urls: cleanUrls,
+      p_mission_number: missionNumber,
+    });
+  }
+
+  if (rpcRes.error) {
     return NextResponse.json(
-      { ok: false, error: error.message },
+      { ok: false, error: rpcRes.error.message },
       { status: 400 },
     );
   }
 
-  return NextResponse.json({ ok: true, data }, { status: 201 });
+  return NextResponse.json({ ok: true, data: rpcRes.data }, { status: 201 });
 }

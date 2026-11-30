@@ -59,19 +59,30 @@ export async function POST(request: Request) {
     );
   }
 
-  const { data, error } = await supabase.rpc("confirm_buzz", {
+  let rpcRes = await supabase.rpc("confirm_buzz", {
     p_clip_id: clipId,
     p_kudos_message: message,
     p_watch_duration_sec: watchDurationSec,
     p_source: source,
   });
 
-  if (error) {
+  if (
+    rpcRes.error &&
+    (rpcRes.error.code === "PGRST202" ||
+      rpcRes.error.message.includes("Could not find the function"))
+  ) {
+    rpcRes = await supabase.rpc("confirm_buzz", {
+      p_clip_id: clipId,
+      p_kudos_message: message,
+    });
+  }
+
+  if (rpcRes.error) {
     return NextResponse.json(
-      { ok: false, error: error.message },
+      { ok: false, error: rpcRes.error.message },
       { status: 400 },
     );
   }
 
-  return NextResponse.json({ ok: true, data });
+  return NextResponse.json({ ok: true, data: rpcRes.data });
 }

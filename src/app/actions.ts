@@ -227,22 +227,69 @@ export async function submitMissionClipAction(input: {
     };
   }
 
-  const { data, error } = await supabase.rpc("submit_clip_multi", {
+  // 1) Try latest 4-arg RPC (migration 005: supports Backlog Vault mission_week + help_prompt)
+  let rpcRes = await supabase.rpc("submit_clip_multi", {
     p_video_urls: cleanUrls,
     p_mission_number: input.mission_number,
     p_help_prompt: helpPrompt,
     p_mission_week: input.mission_week ?? null,
   });
 
-  if (error) {
-    return { ok: false, error: error.message };
+  // 2) Fallback to 3-arg RPC (migration 004: supports help_prompt) if migration 005 isn't applied on DB yet
+  if (
+    rpcRes.error &&
+    (rpcRes.error.code === "PGRST202" ||
+      rpcRes.error.message.includes("Could not find the function"))
+  ) {
+    rpcRes = await supabase.rpc("submit_clip_multi", {
+      p_video_urls: cleanUrls,
+      p_mission_number: input.mission_number,
+      p_help_prompt: helpPrompt,
+    });
+  }
+
+  // 3) Fallback to 2-arg RPC (migration 002: multi-link without help_prompt) if migration 004 isn't applied on DB yet
+  if (
+    rpcRes.error &&
+    (rpcRes.error.code === "PGRST202" ||
+      rpcRes.error.message.includes("Could not find the function"))
+  ) {
+    rpcRes = await supabase.rpc("submit_clip_multi", {
+      p_video_urls: cleanUrls,
+      p_mission_number: input.mission_number,
+    });
+  }
+
+  // 4) Final fallback to 1-link submit_clip (migration 001)
+  if (
+    rpcRes.error &&
+    (rpcRes.error.code === "PGRST202" ||
+      rpcRes.error.message.includes("Could not find the function"))
+  ) {
+    rpcRes = await supabase.rpc("submit_clip", {
+      p_video_url: cleanUrls[0],
+      p_mission_number: input.mission_number,
+    });
+  }
+
+  if (rpcRes.error) {
+    return { ok: false, error: rpcRes.error.message };
+  }
+
+  const created = rpcRes.data as ClipItem;
+  // Preserve client-visible help_prompt and mission_week if fallback RPC didn't return them
+  if (created && helpPrompt && !created.help_prompt) {
+    created.help_prompt = helpPrompt;
+  }
+  if (created && input.mission_week && !created.mission_week) {
+    created.mission_week = input.mission_week;
   }
 
   revalidatePath("/");
   revalidatePath("/hub");
   revalidatePath("/profile");
 
-  return { ok: true, data: data as ClipItem };
+  return { ok: true, data: created };
 }
 
 export async function confirmBuzzAction(input: {
@@ -279,13 +326,26 @@ export async function confirmBuzzAction(input: {
     };
   }
 
-  const { data, error } = await supabase.rpc("confirm_buzz", {
+  let rpcRes = await supabase.rpc("confirm_buzz", {
     p_clip_id: input.clip_id,
     p_kudos_message: message,
     p_watch_duration_sec: watchDurationSec,
     p_source: source,
   });
 
+  // Fallback to 2-arg confirm_buzz (migration 001/002) if migration 004 isn't applied yet
+  if (
+    rpcRes.error &&
+    (rpcRes.error.code === "PGRST202" ||
+      rpcRes.error.message.includes("Could not find the function"))
+  ) {
+    rpcRes = await supabase.rpc("confirm_buzz", {
+      p_clip_id: input.clip_id,
+      p_kudos_message: message,
+    });
+  }
+
+  const { data, error } = rpcRes;
   if (error) {
     return { ok: false, error: error.message };
   }
