@@ -6,11 +6,13 @@ import { M3eCircularProgressIndicator } from "@m3e/react/progress-indicator";
 import {
   CheckCircle2,
   Clock,
-  Crown,
   ExternalLink,
+  Eye,
   Globe2,
-  Lightbulb,
+  MessageSquareQuote,
   Play,
+  Tv,
+  X,
   Zap,
 } from "lucide-react";
 import { HoneyIcon, PlatformIcon } from "@/components/icons/PlatformIcons";
@@ -20,6 +22,7 @@ import {
   BUZZ_MORE_STANDARD_POINTS,
   CURRENT_CAMPAIGN_WEEK,
   MIN_WATCH_DURATION_SEC,
+  formatRelativeBangkok,
   getClipVideoLinks,
   getClipWave,
   getInitials,
@@ -30,7 +33,8 @@ import {
   platformLabel,
 } from "@/lib/buzz";
 import { formatUniversityCompact } from "@/lib/universities";
-import type { ClipItem, SupportSource } from "@/types/buzz";
+import { getVideoEmbedMeta } from "@/lib/video-embed";
+import type { ClipItem, SupportKudosItem, SupportSource } from "@/types/buzz";
 
 const PREF_PLATFORM_STORAGE_KEY = "gsa_buzz_pref_platform";
 
@@ -42,6 +46,9 @@ interface ClipQueueCardProps {
   dailyCapReached?: boolean;
   alreadySupported?: boolean;
   isOwnClip?: boolean;
+  peerPreviewMode?: boolean;
+  comments?: SupportKudosItem[];
+  defaultShowPlayer?: boolean;
   onConfirmClick: (
     clip: ClipItem,
     watchDurationSec: number,
@@ -52,10 +59,11 @@ interface ClipQueueCardProps {
 }
 
 /**
- * HookTrack-inspired ultra-clean library card:
- * 1. Clean visual stage showing platform, week, Buzz meter, Retro 1.5x badge & creator hook/prompt
+ * HookTrack-inspired library card with built-in playable Video Preview & Peer Simulation:
+ * 1. Clean visual stage showing platform, week, Buzz meter, Retro 1.5x badge, creator hook/prompt, OR embedded video player
  * 2. Minimal 1-row creator identity footer (avatar, name, university, cross-uni)
- * 3. Crisp 2-step Watch (25s Page Visibility API) & Confirm Buzz action bar
+ * 3. Optional expandable Kudos/Comments list (so creators can see how comments appear on their clip)
+ * 4. Crisp 2-step Watch (25s Page Visibility API) & Confirm Buzz action bar (with Peer Preview toggle for own clips)
  */
 export function ClipQueueCard({
   clip,
@@ -65,6 +73,9 @@ export function ClipQueueCard({
   dailyCapReached = false,
   alreadySupported = false,
   isOwnClip = false,
+  peerPreviewMode = false,
+  comments,
+  defaultShowPlayer = false,
   onConfirmClick,
   onWatchRequiredHint,
   onDailyCapHint,
@@ -73,6 +84,10 @@ export function ClipQueueCard({
   const links = useMemo(() => getClipVideoLinks(clip), [clip]);
 
   const [selectedIndex, setSelectedIndex] = useState<number>(0);
+  const [showInlinePlayer, setShowInlinePlayer] =
+    useState<boolean>(defaultShowPlayer);
+  const [simulatingPeerView, setSimulatingPeerView] =
+    useState<boolean>(peerPreviewMode);
 
   const watchStartedPerfRef = useRef<number | null>(null);
   const [hasStartedWatch, setHasStartedWatch] = useState(false);
@@ -98,6 +113,10 @@ export function ClipQueueCard({
   }, [clip.clip_id, links]);
 
   useEffect(() => {
+    setSimulatingPeerView(peerPreviewMode);
+  }, [peerPreviewMode]);
+
+  useEffect(() => {
     if (!hasStartedWatch || watchStartedPerfRef.current === null) return;
 
     const syncRemaining = () => {
@@ -109,29 +128,73 @@ export function ClipQueueCard({
       return remaining;
     };
 
-    if (syncRemaining() === 0) return;
+    syncRemaining();
 
     const intervalId = window.setInterval(() => {
-      if (syncRemaining() === 0) {
+      const rem = syncRemaining();
+      if (rem <= 0) {
         window.clearInterval(intervalId);
       }
     }, 250);
 
-    const handleVisibility = () => {
+    const onVisibilityChange = () => {
       syncRemaining();
     };
-
-    document.addEventListener("visibilitychange", handleVisibility);
-    window.addEventListener("focus", handleVisibility);
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
       window.clearInterval(intervalId);
-      document.removeEventListener("visibilitychange", handleVisibility);
-      window.removeEventListener("focus", handleVisibility);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [hasStartedWatch]);
 
   const activeLink = links[selectedIndex] ?? links[0];
+  const embedMeta = useMemo(
+    () =>
+      getVideoEmbedMeta(
+        activeLink?.url ?? clip.video_url,
+        activeLink?.platform ?? clip.platform,
+      ),
+    [activeLink, clip.video_url, clip.platform],
+  );
+
+  const wave = getClipWave(clip.buzz_count);
+  const waveMeta = getWaveMeta(wave, locale);
+  const compactUni = formatUniversityCompact(clip.creator_university, locale);
+  const crossUni =
+    Boolean(myUniversity && clip.creator_university) &&
+    !isSameUniversity(myUniversity, clip.creator_university);
+
+  const clipMissionWeek = clip.mission_week ?? currentCampaignWeek;
+  const isRetroBonus = isRetroClip(clip, currentCampaignWeek);
+  const buzzMorePoints = isRetroBonus
+    ? BUZZ_MORE_RETRO_POINTS
+    : BUZZ_MORE_STANDARD_POINTS;
+
+  const isWatchUnlocked = hasStartedWatch && secondsLeft === 0;
+  const isCountdownActive = hasStartedWatch && secondsLeft > 0;
+  const watchProgressPercent = hasStartedWatch
+    ? Math.min(
+        100,
+        Math.round(
+          ((MIN_WATCH_DURATION_SEC - secondsLeft) / MIN_WATCH_DURATION_SEC) *
+            100,
+        ),
+      )
+    : 0;
+
+  const bestRemaining = clip.best_feedback_remaining ?? 1;
+  const tipRemaining = clip.helpful_tip_remaining ?? 2;
+  const hasHoneyBudget = bestRemaining > 0 || tipRemaining > 0;
+
+  const progressMax = waveMeta.nextThreshold ?? Math.max(clip.buzz_count, 30);
+  const progressValue = waveMeta.nextThreshold
+    ? Math.min(clip.buzz_count, waveMeta.nextThreshold)
+    : progressMax;
+  const progressPct = Math.min(
+    100,
+    Math.round((progressValue / Math.max(1, progressMax)) * 100),
+  );
 
   const handleSelectPlatform = (idx: number) => {
     setSelectedIndex(idx);
@@ -145,52 +208,42 @@ export function ClipQueueCard({
     }
   };
 
-  const handleWatchClick = () => {
+  const handleStartWatch = () => {
     if (watchStartedPerfRef.current === null) {
-      watchStartedPerfRef.current =
-        typeof performance !== "undefined" ? performance.now() : 0;
+      watchStartedPerfRef.current = performance.now();
       setHasStartedWatch(true);
       setElapsedWatchSec(0);
       setSecondsLeft(MIN_WATCH_DURATION_SEC);
     }
   };
 
-  const handleConfirm = () => {
-    const finalStats =
-      watchStartedPerfRef.current !== null
-        ? getWatchElapsedStats(watchStartedPerfRef.current)
-        : { totalSec: elapsedWatchSec };
-    const verifiedSec = Math.max(MIN_WATCH_DURATION_SEC, finalStats.totalSec);
-    onConfirmClick(clip, verifiedSec, source);
+  const handleConfirmButtonClick = () => {
+    if (isOwnClip && simulatingPeerView) {
+      onConfirmClick(
+        clip,
+        Math.max(MIN_WATCH_DURATION_SEC, elapsedWatchSec),
+        source,
+      );
+      return;
+    }
+    if (isOwnClip || alreadySupported) return;
+    if (dailyCapReached) {
+      onDailyCapHint?.();
+      return;
+    }
+    if (!isWatchUnlocked) {
+      onWatchRequiredHint?.();
+      return;
+    }
+    onConfirmClick(
+      clip,
+      Math.max(MIN_WATCH_DURATION_SEC, elapsedWatchSec),
+      source,
+    );
   };
 
-  const wave = getClipWave(clip.buzz_count);
-  const waveMeta = getWaveMeta(wave, locale);
-  const clipMissionWeek = clip.mission_week ?? currentCampaignWeek;
-  const isRetroBonus = isRetroClip(clip, currentCampaignWeek);
-  const buzzMorePoints = isRetroBonus
-    ? BUZZ_MORE_RETRO_POINTS
-    : BUZZ_MORE_STANDARD_POINTS;
-  const isCrossUni =
-    Boolean(myUniversity) &&
-    !isSameUniversity(myUniversity, clip.creator_university);
-  const isWaiting = hasStartedWatch && secondsLeft > 0;
-  const isUnlocked = hasStartedWatch && secondsLeft === 0;
-  const compactUni =
-    formatUniversityCompact(clip.creator_university, locale) ||
-    clip.creator_university;
-
-  const bestRemaining = clip.best_feedback_remaining ?? 1;
-  const tipRemaining = clip.helpful_tip_remaining ?? 2;
-  const hasHoneyBudget = bestRemaining > 0 || tipRemaining > 0;
-
-  const progressMax = waveMeta.nextThreshold ?? Math.max(clip.buzz_count, 30);
-  const progressPct = Math.min(
-    100,
-    Math.round((Math.min(clip.buzz_count, progressMax) / progressMax) * 100),
-  );
-
   const stagePrompt = clip.help_prompt?.trim();
+  const showPeerActionControls = !isOwnClip || simulatingPeerView;
 
   return (
     <article
@@ -198,80 +251,141 @@ export function ClipQueueCard({
         isRetroBonus ? "border-[#F5B400]" : "border-[#E2E8F0]"
       }`}
     >
-      {/* 1. HookTrack-Style Clean Media / Prompt Stage */}
+      {/* 1. HookTrack-Style Clean Media / Prompt Stage (with Inline Playable Embed Option) */}
       <div
-        className={`relative flex min-h-[156px] flex-col justify-between p-4 ${
-          isRetroBonus
-            ? "bg-gradient-to-br from-[#FEF7E0] via-[#FFFDF5] to-[#F8FAFC]"
-            : "bg-gradient-to-br from-[#F8FAFC] via-[#FFFFFF] to-[#F1F5F9]"
+        className={`relative flex min-h-[168px] flex-col justify-between p-4 ${
+          isRetroBonus ? "bg-[#FFFAEB]" : "bg-[#F8F9FA]"
         }`}
       >
-        {/* Top Floating Pills: Platform + Week on left | Buzz Count + Retro 1.5x on right */}
-        <div className="flex flex-wrap items-center justify-between gap-1.5">
-          <div className="flex items-center gap-1.5">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0F172A]">
+        {/* Optional YouTube Thumbnail Background Tint when not playing */}
+        {embedMeta.thumbnailUrl && !showInlinePlayer ? (
+          <div className="pointer-events-none absolute inset-0 overflow-hidden opacity-[0.11]">
+            <img
+              src={embedMeta.thumbnailUrl}
+              alt=""
+              className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+            />
+          </div>
+        ) : null}
+
+        {/* Layer-Cake: reward value FIRST (top-left hot spot), meta second */}
+        <div className="relative z-10 flex flex-col items-start gap-2">
+          <span
+            className={`thai-safe tabular-nums inline-flex max-w-full items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold ${
+              isRetroBonus ? "bg-[#FBBC04] text-[#451A03]" : "bg-[#1A73E8] text-white"
+            }`}
+          >
+            <Zap className="h-3.5 w-3.5 shrink-0 stroke-[2.2]" aria-hidden="true" />
+            <span className="truncate">
+              {locale === "th"
+                ? `รับ +${buzzMorePoints} Buzz More (${isRetroBonus ? "คลิปย้อนหลัง" : "ภารกิจ"} W${clipMissionWeek})`
+                : `Earn +${buzzMorePoints} Buzz More (${isRetroBonus ? "retro" : "mission"} W${clipMissionWeek})`}
+            </span>
+          </span>
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-white px-2.5 py-1 text-[#0F172A]">
               <PlatformIcon
                 platform={activeLink?.platform ?? clip.platform}
                 className="h-3.5 w-3.5 shrink-0"
               />
               <span>{platformLabel(activeLink?.platform ?? clip.platform)}</span>
             </span>
-            <span className="tabular-nums rounded-full bg-white/90 px-2 py-1 text-[11px] font-semibold text-[#475569] ring-1 ring-[#E2E8F0]">
-              W{clipMissionWeek} · #{clip.mission_number}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            {isRetroBonus ? (
-              <span className="tabular-nums inline-flex items-center gap-1 rounded-full bg-[#FBBC04] px-2.5 py-1 text-[11px] font-bold text-[#451A03]">
-                <Zap className="h-3 w-3 stroke-[2.2]" aria-hidden="true" />
-                <span>1.5x (+{buzzMorePoints})</span>
-              </span>
-            ) : (
-              <span className="tabular-nums rounded-full bg-[#E8F0FE] px-2 py-1 text-[11px] font-semibold text-[#174EA6]">
-                +{buzzMorePoints} pts
-              </span>
-            )}
-            <span className="tabular-nums inline-flex items-center gap-1 rounded-full bg-[#0F172A] px-2.5 py-1 text-[11px] font-bold text-white">
+            <span className="tabular-nums inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[#0F172A] ring-1 ring-[#E2E8F0]">
               <Zap className="h-3 w-3 fill-[#FBBC04] text-[#FBBC04]" aria-hidden="true" />
               {waveMeta.nextThreshold
-                ? `${clip.buzz_count}/${waveMeta.nextThreshold}`
-                : clip.buzz_count}
+                ? `${clip.buzz_count}/${waveMeta.nextThreshold} Buzz`
+                : `${clip.buzz_count} Buzz`}
             </span>
+            <span className="tabular-nums text-[#64748B]">#{clip.mission_number}</span>
           </div>
         </div>
 
-        {/* Center Focal Content: Creator's Help Prompt (instant 1-second scan) */}
-        <div className="my-3.5 flex flex-col gap-1">
-          {stagePrompt ? (
-            <>
-              <span className="thai-safe text-[11px] font-medium text-[#64748B]">
-                {t.queueCard.helpPromptLabel}
+        {/* Center Focal Content: Either Inline Playable Video OR Creator's Help Prompt */}
+        {showInlinePlayer && embedMeta.embedUrl ? (
+          <div className="relative z-10 my-3 overflow-hidden rounded-xl border border-[#E2E8F0] bg-[#0F172A] shadow-sm">
+            <div className="flex items-center justify-between bg-[#0F172A] px-3 py-1.5 text-[11px] text-white">
+              <span className="inline-flex items-center gap-1.5 font-medium">
+                <Tv className="h-3.5 w-3.5 text-[#FBBC04]" aria-hidden="true" />
+                <span>
+                  {platformLabel(activeLink?.platform ?? clip.platform)} Player
+                </span>
               </span>
-              <p className="thai-safe line-clamp-3 text-[15px] font-semibold leading-snug text-[#0F172A]">
-                “{stagePrompt}”
+              <button
+                type="button"
+                onClick={() => setShowInlinePlayer(false)}
+                className="inline-flex items-center gap-1 rounded-md bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-white/20"
+              >
+                <X className="h-3 w-3" aria-hidden="true" />
+                <span>{locale === "th" ? "ปิดวิดีโอ" : "Close"}</span>
+              </button>
+            </div>
+            <div className="relative aspect-[9/13] max-h-[340px] w-full bg-black">
+              <iframe
+                src={embedMeta.embedUrl}
+                title={`Mission #${clip.mission_number} video player`}
+                className="h-full w-full border-0"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowFullScreen
+                loading="lazy"
+              />
+            </div>
+          </div>
+        ) : (
+          <div className="relative z-10 my-3.5 flex flex-col gap-1.5">
+            {stagePrompt ? (
+              <>
+                <span className="thai-safe text-[11px] font-medium text-[#64748B]">
+                  {t.queueCard.helpPromptLabel}
+                </span>
+                <p className="thai-safe line-clamp-3 text-[15px] font-semibold leading-snug text-[#0F172A]">
+                  “{stagePrompt}”
+                </p>
+              </>
+            ) : (
+              <p className="thai-safe text-sm font-medium text-[#475569]">
+                {locale === "th"
+                  ? `ช่วยดูคลิปภารกิจ #${clip.mission_number} ครบ 25 วิ และคอมเมนต์ให้กำลังใจ`
+                  : `Watch Mission #${clip.mission_number} for 25s and drop genuine feedback`}
               </p>
-            </>
-          ) : (
-            <p className="thai-safe text-sm font-medium text-[#475569]">
-              {locale === "th"
-                ? `ช่วยดูคลิปภารกิจ #${clip.mission_number} ครบ 25 วิ และคอมเมนต์ให้กำลังใจ`
-                : `Watch Mission #${clip.mission_number} for 25s and drop genuine feedback`}
-            </p>
-          )}
-        </div>
+            )}
+          </div>
+        )}
 
-        {/* Bottom Stage Pills: Wave Badge + Honey Bounty / Directory Indicator */}
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-          <span
-            className="thai-safe inline-flex items-center rounded-md px-2 py-0.5 font-semibold"
-            style={{
-              backgroundColor: waveMeta.badgeBg,
-              color: waveMeta.badgeText,
-            }}
-          >
-            {waveMeta.shortLabel}
-          </span>
+        {/* Bottom Stage Pills: Wave Badge + Play Inline Video button + Honey Bounty */}
+        <div className="relative z-10 flex flex-wrap items-center gap-2 text-[11px]">
+          <div className="flex items-center gap-1.5">
+            <span
+              className="thai-safe inline-flex items-center rounded-md px-2 py-0.5 font-semibold"
+              style={{
+                backgroundColor: waveMeta.badgeBg,
+                color: waveMeta.badgeText,
+              }}
+            >
+              {waveMeta.shortLabel}
+            </span>
+
+            {embedMeta.embedUrl ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowInlinePlayer((prev) => !prev);
+                  handleStartWatch();
+                }}
+                className="thai-safe inline-flex items-center gap-1 rounded-md border border-[#CBD5E1] bg-white/95 px-2 py-0.5 font-semibold text-[#0F172A] transition-colors hover:border-[#1A73E8] hover:text-[#1A73E8]"
+              >
+                <Play className="h-2.5 w-2.5 fill-current" aria-hidden="true" />
+                <span>
+                  {showInlinePlayer
+                    ? locale === "th"
+                      ? "ซ่อนคลิป"
+                      : "Hide video"
+                    : locale === "th"
+                      ? "เล่นคลิปในเว็บ"
+                      : "Play inline"}
+                </span>
+              </button>
+            ) : null}
+          </div>
 
           {source === "DIRECTORY" ? (
             <span className="thai-safe font-medium text-[#64748B]">
@@ -280,14 +394,14 @@ export function ClipQueueCard({
           ) : hasHoneyBudget ? (
             <span className="tabular-nums inline-flex items-center gap-1.5 font-semibold text-[#9A4A00]">
               <HoneyIcon className="h-3.5 w-3.5" />
-              <span className="inline-flex items-center gap-0.5">
-                <Crown className="h-3 w-3 stroke-[2]" aria-hidden="true" />
-                {bestRemaining}
-              </span>
-              <span>·</span>
-              <span className="inline-flex items-center gap-0.5">
-                <Lightbulb className="h-3 w-3 stroke-[2]" aria-hidden="true" />
-                {tipRemaining}
+              <span className="thai-safe">
+                {bestRemaining > 0
+                  ? locale === "th"
+                    ? "ลุ้น +3 Honey"
+                    : "Up to +3 Honey"
+                  : locale === "th"
+                    ? `ลุ้น +1 Honey (${tipRemaining})`
+                    : `+1 Honey (${tipRemaining} left)`}
               </span>
             </span>
           ) : null}
@@ -307,7 +421,7 @@ export function ClipQueueCard({
         </div>
       </div>
 
-      {/* 2. Clean HookTrack-Style Footer: Creator Identity + Compact Actions */}
+      {/* 2. Clean HookTrack-Style Footer: Creator Identity + Comments Preview + Compact Actions */}
       <div className="flex flex-1 flex-col justify-between gap-3 p-3.5">
         {/* Creator Row */}
         <div className="flex items-center justify-between gap-2">
@@ -325,138 +439,228 @@ export function ClipQueueCard({
               {getInitials(clip.creator_name)}
             </M3eAvatar>
             <div className="min-w-0">
-              <p className="thai-safe truncate text-sm font-semibold text-[#0F172A]">
+              <p className="thai-safe truncate text-xs font-bold text-[#0F172A]">
                 {clip.creator_name}
               </p>
               <p className="tabular-nums truncate text-[11px] text-[#64748B]">
-                {compactUni || clip.creator_gsa_id} · {clip.creator_gsa_id}
+                {clip.creator_gsa_id}
+                {compactUni ? ` · ${compactUni}` : ""}
               </p>
             </div>
           </div>
 
-          {isCrossUni ? (
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#E6F4EA] px-2 py-0.5 text-[11px] font-semibold text-[#137333]">
-              <Globe2 className="h-3 w-3" aria-hidden="true" />
-              <span className="thai-safe">{t.queueCard.crossUniBadge}</span>
+          {crossUni ? (
+            <span className="thai-safe inline-flex shrink-0 items-center gap-1 rounded-full bg-[#E6F4EA] px-2 py-0.5 text-[10px] font-semibold text-[#137333]">
+              <Globe2 className="h-2.5 w-2.5 stroke-[2]" aria-hidden="true" />
+              <span>{t.queueCard.crossUniBadge}</span>
             </span>
+          ) : isOwnClip ? (
+            <button
+              type="button"
+              onClick={() => setSimulatingPeerView((prev) => !prev)}
+              className={`thai-safe inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold transition-colors ${
+                simulatingPeerView
+                  ? "border-[#1A73E8] bg-[#E8F0FE] text-[#174EA6]"
+                  : "border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:border-[#CBD5E1] hover:text-[#0F172A]"
+              }`}
+              title={
+                locale === "th"
+                  ? "สลับดูมุมมองที่เพื่อนเห็นการ์ดและปุ่มกดของคุณ"
+                  : "Toggle peer view simulation"
+              }
+            >
+              <Eye className="h-2.5 w-2.5 stroke-[2]" aria-hidden="true" />
+              <span>
+                {simulatingPeerView
+                  ? locale === "th"
+                    ? "มุมมองเพื่อน (จำลอง)"
+                    : "Peer View"
+                  : locale === "th"
+                    ? "ดูมุมมองเพื่อน"
+                    : "Preview as Peer"}
+              </span>
+            </button>
           ) : null}
         </div>
 
-        {/* Multi-Platform Switcher (only shown if creator attached >1 platform) */}
+        {/* Multi-Platform Mirror Switcher (only shown if clip has 2+ links) */}
         {links.length > 1 ? (
           <div
-            role="radiogroup"
-            aria-label={t.queueCard.availableOn}
-            className="flex flex-wrap items-center gap-1.5"
+            role="group"
+            aria-label={locale === "th" ? "สลับแพลตฟอร์ม" : "Switch platform"}
+            className="flex flex-wrap items-center gap-1"
           >
-            {links.map((link, idx) => {
+            {links.map((item, idx) => {
               const isSelected = idx === selectedIndex;
               return (
                 <button
-                  key={`${link.platform}-${idx}-${link.url}`}
+                  key={`${item.platform}-${idx}-${item.url}`}
                   type="button"
-                  role="radio"
-                  aria-checked={isSelected}
                   onClick={() => handleSelectPlatform(idx)}
-                  className={`taste-btn inline-flex min-h-[30px] items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-semibold ${
+                  aria-pressed={isSelected}
+                  className={`inline-flex min-h-[26px] items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold transition-colors ${
                     isSelected
-                      ? "border-[#1A73E8] bg-[#E8F0FE] text-[#174EA6]"
-                      : "border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:border-[#CBD5E1]"
+                      ? "bg-[#0F172A] text-white"
+                      : "bg-[#F1F5F9] text-[#475569] hover:bg-[#E2E8F0] hover:text-[#0F172A]"
                   }`}
                 >
-                  <PlatformIcon platform={link.platform} className="h-3 w-3 shrink-0" />
-                  <span>{platformLabel(link.platform)}</span>
+                  <PlatformIcon
+                    platform={item.platform}
+                    className="h-3 w-3 shrink-0"
+                  />
+                  <span>{platformLabel(item.platform)}</span>
                 </button>
               );
             })}
           </div>
         ) : null}
 
-        {/* Clean 2-Step Action Bar */}
-        <div className="grid grid-cols-2 gap-2 pt-0.5">
-          <a
-            href={activeLink?.url ?? clip.video_url}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={handleWatchClick}
-            className="taste-btn inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] px-3 text-xs font-semibold text-[#0F172A] hover:bg-[#F1F5F9]"
-          >
-            <Play className="h-3.5 w-3.5 fill-[#0F172A] text-[#0F172A]" aria-hidden="true" />
-            <span className="truncate">
-              {locale === "th" ? "1. ดูคลิป" : "1. Watch"}
-            </span>
-            <ExternalLink className="h-3 w-3 shrink-0 text-[#64748B]" aria-hidden="true" />
-          </a>
+        {/* Optional Attached Kudos / Comments Thread (Shows how peer comments appear on this clip) */}
+        {comments && comments.length > 0 ? (
+          <div className="flex flex-col gap-1.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-2.5">
+            <div className="flex items-center justify-between text-[11px] font-semibold text-[#475569]">
+              <span className="inline-flex items-center gap-1">
+                <MessageSquareQuote
+                  className="h-3 w-3 text-[#1A73E8]"
+                  aria-hidden="true"
+                />
+                <span>
+                  {locale === "th"
+                    ? `คอมเมนต์จากเพื่อน (${comments.length})`
+                    : `Peer Comments (${comments.length})`}
+                </span>
+              </span>
+            </div>
+            <div className="flex max-h-[120px] flex-col gap-1.5 overflow-y-auto pr-1">
+              {comments.slice(0, 3).map((c) => (
+                <div
+                  key={c.support_id}
+                  className="flex flex-col gap-0.5 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs"
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="font-semibold text-[#0F172A]">
+                      {c.supporter_name}
+                    </span>
+                    <span className="text-[10px] text-[#94A3B8]">
+                      {formatRelativeBangkok(c.created_at, locale)}
+                    </span>
+                  </div>
+                  <p className="thai-safe text-[#475569]">{c.kudos_message}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
 
-          {alreadySupported ? (
+        {/* Action Row: Watch & Confirm Buzz (or Supported / Own Clip status) */}
+        {!showPeerActionControls ? (
+          <div className="grid grid-cols-2 gap-2">
+            <a
+              href={activeLink?.url ?? clip.video_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="taste-btn inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-semibold text-[#0F172A] hover:border-[#CBD5E1] hover:bg-[#F1F5F9]"
+            >
+              <ExternalLink className="h-3.5 w-3.5 stroke-[1.75]" aria-hidden="true" />
+              <span className="truncate">
+                {locale === "th" ? "เปิดลิงก์ต้นฉบับ" : "Open Link"}
+              </span>
+            </a>
+
             <button
               type="button"
-              disabled
-              className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#E6F4EA] px-3 text-xs font-semibold text-[#137333]"
+              onClick={() => setSimulatingPeerView(true)}
+              className="taste-btn thai-safe inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#1A73E8]/35 bg-[#E8F0FE]/60 px-3 text-xs font-semibold text-[#174EA6] hover:bg-[#E8F0FE]"
             >
-              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="truncate">{t.hub.waveSupportedBadge}</span>
-            </button>
-          ) : isOwnClip ? (
-            <button
-              type="button"
-              disabled
-              className="inline-flex min-h-[40px] items-center justify-center rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-medium text-[#64748B]"
-            >
-              <span className="truncate">{t.hub.waveOwnBadge}</span>
-            </button>
-          ) : dailyCapReached ? (
-            <button
-              type="button"
-              onClick={() => onDailyCapHint?.()}
-              className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#F1F5F9] px-3 text-xs font-semibold text-[#64748B]"
-            >
-              <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="truncate">{t.queueCard.dailyCapBtn}</span>
-            </button>
-          ) : isUnlocked ? (
-            <button
-              type="button"
-              onClick={handleConfirm}
-              className="taste-btn inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#137333] px-3 text-xs font-bold text-white hover:bg-[#0D5B27]"
-            >
-              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="truncate">{t.queueCard.confirmBtn}</span>
-            </button>
-          ) : isWaiting ? (
-            <button
-              type="button"
-              onClick={() => onWatchRequiredHint?.()}
-              className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-[#FBBC04]/50 bg-[#FEF7E0] px-3 text-xs font-bold text-[#451A03]"
-            >
-              <M3eCircularProgressIndicator
-                variant="flat"
-                indeterminate={false}
-                value={MIN_WATCH_DURATION_SEC - secondsLeft}
-                max={MIN_WATCH_DURATION_SEC}
-                style={
-                  {
-                    "--m3e-circular-flat-progress-indicator-diameter": "16px",
-                    "--m3e-circular-progress-indicator-thickness": "2.5px",
-                  } as React.CSSProperties
-                }
-              />
-              <span className="tabular-nums">
-                {t.queueCard.waitPrefix} {secondsLeft}
-                {t.queueCard.waitSuffix}
+              <Eye className="h-3.5 w-3.5 stroke-[1.75]" aria-hidden="true" />
+              <span>
+                {locale === "th" ? "จำลองเพื่อนกดดู" : "Simulate Peer"}
               </span>
             </button>
-          ) : (
+          </div>
+        ) : alreadySupported && !simulatingPeerView ? (
+          <div className="flex items-center justify-between gap-2">
+            <a
+              href={activeLink?.url ?? clip.video_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="taste-btn inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-semibold text-[#0F172A] hover:border-[#CBD5E1] hover:bg-[#F1F5F9]"
+            >
+              <ExternalLink className="h-3.5 w-3.5 stroke-[1.75]" aria-hidden="true" />
+              <span className="truncate">
+                {platformLabel(activeLink?.platform ?? clip.platform)}
+              </span>
+            </a>
+
+            <span className="thai-safe inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#E6F4EA] px-3 text-xs font-semibold text-[#137333]">
+              <CheckCircle2 className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+              <span>{t.hub.waveSupportedBadge}</span>
+            </span>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-2">
+            {/* Step 1: Watch Video */}
+            <a
+              href={activeLink?.url ?? clip.video_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={handleStartWatch}
+              className="taste-btn thai-safe inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-white px-2.5 text-sm font-semibold text-[#0F172A] hover:border-[#CBD5E1] hover:bg-[#F1F5F9] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8]"
+            >
+              <Play className="h-3.5 w-3.5 shrink-0 fill-[#0F172A] text-[#0F172A]" aria-hidden="true" />
+              <span className="truncate">
+                {locale === "th" ? "1. ดูคลิปจริง ↗" : "1. Watch clip ↗"}
+              </span>
+            </a>
+
+            {/* Step 2: Confirm Buzz (25s Page Visibility timer) */}
             <button
               type="button"
-              onClick={() => onWatchRequiredHint?.()}
-              className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#F1F5F9] px-3 text-xs font-semibold text-[#64748B] hover:bg-[#E2E8F0]"
+              onClick={handleConfirmButtonClick}
+              aria-disabled={!isWatchUnlocked || dailyCapReached}
+              className={`taste-btn thai-safe inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-2.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8] ${
+                dailyCapReached
+                  ? "border border-[#E2E8F0] bg-[#F1F5F9] text-[#64748B]"
+                  : isWatchUnlocked
+                    ? "bg-[#1A73E8] text-white shadow-[0_1px_2px_rgba(26,115,232,0.25)] hover:bg-[#1557B0]"
+                    : isCountdownActive
+                      ? "border border-[#FBBC04] bg-[#FEF7E0] text-[#451A03]"
+                      : "border border-[#E2E8F0] bg-[#F1F5F9] text-[#64748B]"
+              }`}
             >
-              <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="truncate">{t.queueCard.watchFirstBtn}</span>
+              {dailyCapReached ? (
+                <>
+                  <Clock className="h-3.5 w-3.5 shrink-0 stroke-[1.75]" aria-hidden="true" />
+                  <span className="truncate">6/6 Cap</span>
+                </>
+              ) : isCountdownActive ? (
+                <>
+                  <M3eCircularProgressIndicator
+                    value={watchProgressPercent}
+                    max={100}
+                    style={
+                      {
+                        "--m3e-circular-progress-indicator-size": "16px",
+                      } as React.CSSProperties
+                    }
+                  />
+                  <span className="tabular-nums">{secondsLeft}s</span>
+                </>
+              ) : (
+                <>
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 stroke-[2]" aria-hidden="true" />
+                  <span className="truncate">
+                    {isOwnClip && simulatingPeerView
+                      ? locale === "th"
+                        ? "2. ทดลองคอมเมนต์"
+                        : "2. Test Comment"
+                      : `2. ${locale === "th" ? "ส่ง Buzz" : "Send Buzz"}`}
+                  </span>
+                </>
+              )}
             </button>
-          )}
-        </div>
+          </div>
+        )}
       </div>
     </article>
   );

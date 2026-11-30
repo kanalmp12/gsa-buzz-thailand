@@ -1,20 +1,19 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { M3eButton } from "@m3e/react/button";
-import { M3eCard } from "@m3e/react/card";
-import { M3eLinearProgressIndicator } from "@m3e/react/progress-indicator";
-import { Archive, CheckCircle2, Clock, Plus, Zap } from "lucide-react";
+import { Archive, CheckCircle2, ChevronDown, ChevronUp, Clock, Plus, Ticket, Zap } from "lucide-react";
 import { HoneyIcon } from "@/components/icons/PlatformIcons";
 import { useLocale } from "@/components/i18n/LocaleContext";
 import { useAppShell } from "@/components/shell/AppShellContext";
-import { getBangkokWeekCountdown } from "@/lib/buzz";
+import { computeBacklogTicketSummary, getBangkokWeekCountdown } from "@/lib/buzz";
 
 export function TicketStatusBar() {
   const { locale, t } = useLocale();
+  const isTh = locale === "th";
   const { weeklySupportCount, wallet, ticketSummary, openSubmitSheet } =
     useAppShell();
   const [countdown, setCountdown] = useState(() => getBangkokWeekCountdown());
+  const [showDetails, setShowDetails] = useState(false);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -23,75 +22,175 @@ export function TicketStatusBar() {
     return () => window.clearInterval(id);
   }, []);
 
-  const progressValue = Math.min(weeklySupportCount, 6);
-  const allSubmitted = ticketSummary.submittedCount >= 3;
+  const backlogTickets = computeBacklogTicketSummary(
+    weeklySupportCount,
+    wallet.backlog_submitted_this_week,
+  );
+  const totalReadyTickets =
+    ticketSummary.remainingUnlockedCount + backlogTickets.remainingUnlockedCount;
   const isDailyCapped = wallet.daily_buzz_count >= wallet.daily_buzz_limit;
 
-  const ctaLabel =
-    ticketSummary.remainingUnlockedCount > 0
-      ? `${t.ticketBar.submitReady} (${ticketSummary.remainingUnlockedCount} ${t.ticketBar.readySuffix})`
-      : allSubmitted
-        ? t.ticketBar.allSubmitted
-        : t.ticketBar.submitReady;
+  const countdownText = isTh ? countdown.formattedTh : countdown.formatted;
 
-  const countdownText =
-    locale === "th" ? countdown.formattedTh : countdown.formatted;
+  // Layer-Cake: the first locked ticket shows the exact gap ("ขาดอีก X Buzz"),
+  // later locked tickets simply read "ล็อก" so the row stays scannable.
+  const firstLockedMission = ticketSummary.slots.find((s) => s.state === "locked")?.missionNumber;
 
   return (
-    <M3eCard
-      variant="outlined"
-      className="w-full"
-      style={
-        {
-          "--m3e-outlined-card-container-color": "#FFFFFF",
-          "--m3e-outlined-card-outline-color": "#E2E8F0",
-        } as React.CSSProperties
-      }
-    >
-      <div slot="content" className="flex flex-col gap-4">
-        {/* Top row: Telemetry pills + primary Submit CTA */}
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+    <div className="flex h-full flex-col gap-3.5 rounded-2xl border border-[#E2E8F0] bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+      {/* Headline: value first */}
+      <div className="flex items-start gap-3">
+        <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E8F0FE] text-[#1A73E8]">
+          <Ticket className="h-5 w-5 stroke-[1.75]" aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+          <p className="thai-safe text-base font-bold leading-snug text-[#0F172A]">
+            {totalReadyTickets > 0
+              ? isTh
+                ? <>ส่งคลิปได้อีก <span className="tabular-nums text-[#1A73E8]">{totalReadyTickets}</span> ใบ</>
+                : <><span className="tabular-nums text-[#1A73E8]">{totalReadyTickets}</span> tickets ready</>
+              : isTh
+                ? "ตั๋วสัปดาห์นี้ใช้ครบแล้ว"
+                : "All tickets used this week"}
+          </p>
+          <p className="thai-safe text-xs text-[#64748B]">
+            Week {wallet.current_campaign_week} · {t.ticketBar.endsIn} {countdownText}
+          </p>
+        </div>
+      </div>
+
+      {/* Ticket group (soft-tinted container) */}
+      <div className="flex flex-col gap-2 rounded-xl bg-[#F8F9FA] p-3">
+        <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-3" role="list">
+          {ticketSummary.slots.map((slot) => {
+            const isReady = slot.state === "unlocked";
+            const isUsed = slot.state === "used";
+            const gap = Math.max(0, slot.requiredSupports - weeklySupportCount);
+            const label = isReady
+              ? isTh ? "พร้อมใช้" : "Ready"
+              : isUsed
+                ? isTh ? "ส่งแล้ว" : "Sent"
+                : slot.missionNumber === firstLockedMission && gap > 0
+                  ? isTh ? `ขาดอีก ${gap} Buzz` : `${gap} Buzz to go`
+                  : isTh ? "ล็อก" : "Locked";
+
+            const inner = (
+              <>
+                <span
+                  className={`h-2 w-2 shrink-0 rounded-full ${
+                    isReady ? "bg-[#1A73E8]" : isUsed ? "bg-[#34A853]" : "bg-[#CBD5E1]"
+                  }`}
+                />
+                <span className="font-semibold">Ticket {slot.missionNumber}:</span>
+                <span className="truncate">{label}</span>
+              </>
+            );
+
+            return (
+              <li key={slot.missionNumber}>
+                {isReady ? (
+                  <button
+                    type="button"
+                    onClick={() => openSubmitSheet(slot.missionNumber)}
+                    className="taste-btn thai-safe flex min-h-[38px] w-full items-center gap-1.5 rounded-lg border border-[#1A73E8]/45 bg-white px-3 text-xs text-[#174EA6] hover:border-[#1A73E8] hover:bg-[#F0F7FF]"
+                  >
+                    {inner}
+                  </button>
+                ) : (
+                  <span
+                    className={`thai-safe flex min-h-[38px] w-full items-center gap-1.5 rounded-lg border px-3 text-xs ${
+                      isUsed
+                        ? "border-[#34A853]/30 bg-white text-[#137333]"
+                        : "border-[#E2E8F0] bg-white text-[#64748B]"
+                    }`}
+                  >
+                    {inner}
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+
+        <button
+          type="button"
+          onClick={() => openSubmitSheet()}
+          className="taste-btn thai-safe inline-flex min-h-[34px] w-fit items-center gap-1.5 rounded-lg px-1 text-xs font-semibold text-[#9A4A00] hover:text-[#451A03]"
+        >
+          <Archive className="h-3.5 w-3.5 stroke-[1.9]" aria-hidden="true" />
+          <span>
+            {isTh
+              ? `ตั๋วย้อนหลังพร้อมใช้ ${backlogTickets.remainingUnlockedCount} ใบ · รับ 1.5x Retro Bonus`
+              : `${backlogTickets.remainingUnlockedCount} backlog tickets ready · 1.5x Retro Bonus`}
+          </span>
+        </button>
+      </div>
+
+      {/* Primary CTA stays in the main column (left-anchored, full-width on mobile) */}
+      <div className="mt-auto flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => openSubmitSheet()}
+          className="taste-btn thai-safe inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#1A73E8] px-4 text-sm font-semibold text-white shadow-[0_1px_2px_rgba(26,115,232,0.22)] hover:bg-[#1557B0] sm:w-auto"
+        >
+          {totalReadyTickets > 0 ? (
+            <Plus className="h-4 w-4 stroke-[2.2]" aria-hidden="true" />
+          ) : (
+            <CheckCircle2 className="h-4 w-4 stroke-[2]" aria-hidden="true" />
+          )}
+          <span>{isTh ? "ส่งลิงก์ภารกิจ" : "Submit mission link"}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowDetails((prev) => !prev)}
+          aria-expanded={showDetails}
+          className="thai-safe inline-flex min-h-[44px] items-center gap-1 rounded-xl px-2 text-xs font-medium text-[#475569] transition-colors hover:text-[#0F172A]"
+        >
+          <span>{isTh ? "ดูโควตา Buzz & Honey" : "View Buzz & Honey quota"}</span>
+          {showDetails ? (
+            <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+          ) : (
+            <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+          )}
+        </button>
+      </div>
+
+      {/* Expandable Progressive Disclosure Drawer for Detailed Wallet & Countdown */}
+      {showDetails ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#F1F5F9] pt-3 text-xs">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex min-h-[36px] items-center gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1 text-xs font-semibold text-[#0F172A] tabular-nums">
-              <Clock className="h-3.5 w-3.5 text-[#1A73E8] stroke-[1.75]" aria-hidden="true" />
+            <span className="tabular-nums inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 font-medium text-[#0F172A]">
+              <Clock className="h-3.5 w-3.5 text-[#1A73E8]" aria-hidden="true" />
               <span>
                 Week {wallet.current_campaign_week} · {t.ticketBar.endsIn}{" "}
                 {countdownText}
               </span>
             </span>
 
-            {/* Daily Buzz Cap Pill */}
             <span
-              className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border px-3 py-1 text-xs font-semibold tabular-nums ${
+              className={`tabular-nums inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-medium ${
                 isDailyCapped
                   ? "border-[#EA4335]/30 bg-[#FCE8E6] text-[#A50E0E]"
                   : "border-[#E2E8F0] bg-[#F8FAFC] text-[#0F172A]"
               }`}
             >
-              <Zap
-                className={`h-3.5 w-3.5 stroke-[1.75] ${
-                  isDailyCapped ? "text-[#EA4335]" : "text-[#9A4A00]"
-                }`}
-                aria-hidden="true"
-              />
+              <Zap className="h-3.5 w-3.5 text-[#9A4A00]" aria-hidden="true" />
               <span>
                 {t.ticketBar.dailyBuzzLabel}: {wallet.daily_buzz_count}/
                 {wallet.daily_buzz_limit}
               </span>
             </span>
 
-            {/* Dual-Currency Honey Wallet Pill */}
-            <span className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#FBBC04]/45 bg-[#FEF7E0] px-3 py-1 text-xs font-semibold text-[#451A03] tabular-nums">
+            <span className="tabular-nums inline-flex items-center gap-1.5 rounded-lg border border-[#FBBC04]/45 bg-[#FEF7E0] px-2.5 py-1 font-medium text-[#451A03]">
               <HoneyIcon className="h-3.5 w-3.5" />
-              <span>{wallet.weekly_honey_earned}</span>
-              <span className="font-medium text-[#9A4A00]">
-                ({wallet.honey_spendable} {t.ticketBar.honeySpendableLabel})
+              <span>
+                {wallet.weekly_honey_earned} Honey ({wallet.honey_spendable}{" "}
+                {t.ticketBar.honeySpendableLabel})
               </span>
             </span>
 
-            {/* University Buzz More + Backlog Vault status */}
-            <span className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#1A73E8]/20 bg-[#E8F0FE] px-3 py-1 text-xs font-semibold text-[#174EA6] tabular-nums">
-              <Archive className="h-3.5 w-3.5 stroke-[1.75]" aria-hidden="true" />
+            <span className="tabular-nums inline-flex items-center gap-1.5 rounded-lg border border-[#1A73E8]/20 bg-[#E8F0FE] px-2.5 py-1 font-medium text-[#174EA6]">
+              <Ticket className="h-3.5 w-3.5" aria-hidden="true" />
               <span>
                 {wallet.weekly_buzz_more} Buzz More · Backlog{" "}
                 {wallet.backlog_submitted_this_week}/{wallet.backlog_limit}
@@ -99,141 +198,13 @@ export function TicketStatusBar() {
             </span>
           </div>
 
-          <M3eButton
-            variant={ticketSummary.remainingUnlockedCount > 0 ? "filled" : "tonal"}
-            className={
-              ticketSummary.remainingUnlockedCount > 0
-                ? "buzz-btn-primary taste-btn min-h-[48px] shrink-0"
-                : "taste-btn min-h-[48px] shrink-0"
-            }
-            onClick={() => openSubmitSheet()}
-          >
-            {allSubmitted ? (
-              <CheckCircle2 slot="icon" className="h-4 w-4 stroke-[1.75]" aria-hidden="true" />
-            ) : (
-              <Plus slot="icon" className="h-4 w-4 stroke-[2]" aria-hidden="true" />
-            )}
-            {ctaLabel}
-          </M3eButton>
+          <span className="thai-safe text-[#64748B]">
+            {isTh
+              ? "ตั๋วปัจจุบันปลดล็อกที่ 0 / 3 / 6 Buzz · ตั๋วย้อนหลังปลดล็อกที่ 0 / 2 / 4 Buzz"
+              : "Current tickets unlock at 0/3/6 Buzz · Backlog tickets unlock at 0/2/4 Buzz"}
+          </span>
         </div>
-
-        {isDailyCapped ? (
-          <div className="thai-safe rounded-xl border border-[#EA4335]/25 bg-[#FCE8E6] px-3.5 py-2 text-xs font-semibold text-[#A50E0E]">
-            {t.ticketBar.dailyCapReached}
-          </div>
-        ) : null}
-
-        {/* 6-step weekly unlock track */}
-        <div className="flex flex-col gap-2">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="text-[#475569]">
-              {t.ticketBar.trackLabel} ·{" "}
-              <span className="tabular-nums font-semibold text-[#0F172A]">
-                {weeklySupportCount}/6 {t.ticketBar.supportsLabel}
-              </span>
-            </span>
-            <span className="tabular-nums font-semibold text-[#0F172A]">
-              {ticketSummary.nextUnlockSupportsNeeded === 0
-                ? t.ticketBar.allUnlocked
-                : `${t.ticketBar.moreNeeded} ${ticketSummary.nextUnlockSupportsNeeded} ${t.ticketBar.moreNeededMid}${ticketSummary.unlockedCount + 1}`}
-            </span>
-          </div>
-          <M3eLinearProgressIndicator
-            mode="determinate"
-            value={progressValue}
-            max={6}
-            className={weeklySupportCount >= 6 ? "buzz-meter-boosted" : "buzz-meter-active"}
-            aria-label={`${t.ticketBar.trackLabel}: ${progressValue}/6`}
-          />
-        </div>
-
-        {/* Clean 3-Ticket Mission Ledger (Concentric 12px inner radius) */}
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-          {ticketSummary.slots.map((slot) => {
-            const title =
-              slot.missionNumber === 1
-                ? t.ticketBar.ticketFree
-                : `${t.ticketBar.ticketPrefix}${slot.missionNumber} · ${slot.requiredSupports} ${t.ticketBar.supportsSuffix}`;
-
-            if (slot.state === "used") {
-              return (
-                <div
-                  key={slot.missionNumber}
-                  className="flex min-h-[48px] items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2"
-                >
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span
-                      aria-hidden="true"
-                      className="h-2 w-2 shrink-0 rounded-full bg-[#34A853]"
-                    />
-                    <span className="truncate text-sm font-medium text-[#0F172A]">
-                      {title}
-                    </span>
-                  </div>
-                  <span className="shrink-0 text-xs font-semibold text-[#137333]">
-                    {t.ticketBar.stateUsed}
-                  </span>
-                </div>
-              );
-            }
-
-            if (slot.state === "unlocked") {
-              return (
-                <button
-                  key={slot.missionNumber}
-                  type="button"
-                  onClick={() => openSubmitSheet(slot.missionNumber)}
-                  className="taste-btn flex min-h-[48px] items-center justify-between gap-2 rounded-xl border border-[#1A73E8]/45 bg-[#FFFFFF] px-3.5 py-2 text-left hover:border-[#1A73E8] hover:bg-[#E8F0FE]/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8]"
-                >
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span
-                      aria-hidden="true"
-                      className="h-2 w-2 shrink-0 rounded-full bg-[#1A73E8]"
-                    />
-                    <span className="truncate text-sm font-semibold text-[#0F172A]">
-                      {title}
-                    </span>
-                  </div>
-                  <span className="shrink-0 text-xs font-bold text-[#1A73E8]">
-                    {t.ticketBar.stateReady}
-                  </span>
-                </button>
-              );
-            }
-
-            const isNextLockedTarget =
-              slot.missionNumber === ticketSummary.unlockedCount + 1;
-
-            return (
-              <div
-                key={slot.missionNumber}
-                className="flex min-h-[48px] items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-[#F1F5F9] px-3.5 py-2"
-              >
-                <div className="flex min-w-0 items-center gap-2">
-                  <span
-                    aria-hidden="true"
-                    className={`h-2 w-2 shrink-0 rounded-full ${
-                      isNextLockedTarget ? "bg-[#FBBC04]" : "bg-[#94A3B8]"
-                    }`}
-                  />
-                  <span className="truncate text-sm font-normal text-[#475569]">
-                    {title}
-                  </span>
-                </div>
-                <span
-                  className={`shrink-0 tabular-nums text-xs font-semibold ${
-                    isNextLockedTarget ? "text-[#9A4A00]" : "text-[#64748B]"
-                  }`}
-                >
-                  {isNextLockedTarget
-                    ? `${Math.min(weeklySupportCount, slot.requiredSupports)}/${slot.requiredSupports}`
-                    : t.ticketBar.stateLocked}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    </M3eCard>
+      ) : null}
+    </div>
   );
 }

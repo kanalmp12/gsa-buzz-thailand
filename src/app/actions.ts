@@ -521,16 +521,53 @@ export async function fetchWaveFeedAction(input?: {
     return { ok: false, error: "Authentication required" };
   }
 
+  const limit = input?.limit ?? 16;
   const { data, error } = await supabase.rpc("get_wave_feed", {
     p_wave: input?.wave ?? null,
-    p_limit: input?.limit ?? 12,
+    p_limit: limit,
   });
 
-  if (error) {
-    return { ok: false, error: error.message };
+  if (!error && data) {
+    return { ok: true, data: (data ?? []) as WaveClipItem[] };
   }
 
-  return { ok: true, data: (data ?? []) as WaveClipItem[] };
+  // Fallback direct query on `clips` if `get_wave_feed` RPC hasn't been created in Supabase yet
+  let query = supabase
+    .from("clips")
+    .select("*")
+    .order("buzz_count", { ascending: true })
+    .order("created_at", { ascending: false })
+    .limit(limit);
+
+  if (input?.wave === 1) {
+    query = query.lt("buzz_count", 5);
+  } else if (input?.wave === 2) {
+    query = query.gte("buzz_count", 5).lt("buzz_count", 15);
+  } else if (input?.wave === 3) {
+    query = query.gte("buzz_count", 15).lt("buzz_count", 30);
+  } else if (input?.wave === 4) {
+    query = query.gte("buzz_count", 30);
+  }
+
+  const fallbackRes = await query;
+  if (fallbackRes.error) {
+    return { ok: false, error: fallbackRes.error.message };
+  }
+
+  const mapped: WaveClipItem[] = ((fallbackRes.data ?? []) as ClipItem[]).map(
+    (c) => {
+      const bz = Number(c.buzz_count ?? 0);
+      const wn: WaveNumber = bz >= 30 ? 4 : bz >= 15 ? 3 : bz >= 5 ? 2 : 1;
+      return {
+        ...c,
+        wave_number: wn,
+        is_supported_by_me: false,
+        is_own_clip: c.creator_uid === user.id,
+      };
+    },
+  );
+
+  return { ok: true, data: mapped };
 }
 
 export async function fetchDirectoryClipsAction(input: {

@@ -16,6 +16,7 @@ import {
   CheckCircle2,
   Crown,
   ExternalLink,
+  Eye,
   Flame,
   Lightbulb,
   Lock,
@@ -55,7 +56,7 @@ import type {
   WaveClipItem,
   WaveNumber,
 } from "@/types/buzz";
-import { BuzzerHiveBar } from "./BuzzerHiveBar";
+import { BuzzerHiveBar, type UniversityStanding } from "./BuzzerHiveBar";
 import { ClipQueueCard } from "./ClipQueueCard";
 import { KudosDrawer, type ConfirmBuzzSuccessPayload } from "./KudosDrawer";
 import { TicketStatusBar } from "./TicketStatusBar";
@@ -66,6 +67,7 @@ export interface BuzzHubClientProps {
   initialWaveFeed: WaveClipItem[];
   initialRecentKudos: SupportKudosItem[];
   initialTotalBuzzes?: number;
+  initialUniversityStanding?: UniversityStanding | null;
   weekId: string;
 }
 
@@ -77,6 +79,7 @@ export function BuzzHubClient({
   initialWaveFeed,
   initialRecentKudos,
   initialTotalBuzzes = 0,
+  initialUniversityStanding = null,
 }: BuzzHubClientProps) {
   const { locale, t } = useLocale();
   const {
@@ -102,6 +105,7 @@ export function BuzzHubClient({
   );
   const [waveFilter, setWaveFilter] = useState<WaveFilterValue>("ALL");
   const [retroOnly, setRetroOnly] = useState(false);
+  const [myClipsOnly, setMyClipsOnly] = useState(false);
   const [waveClips, setWaveClips] = useState<WaveClipItem[]>(initialWaveFeed);
   const [isWaveLoading, setIsWaveLoading] = useState(false);
 
@@ -375,18 +379,69 @@ export function BuzzHubClient({
       ),
     [myClips, wallet.current_campaign_week],
   );
+
+  // Merge user's own clips into waveClips so newly submitted clips always appear in the 4-Wave Feed
+  const mergedWaveClips = useMemo<WaveClipItem[]>(() => {
+    const map = new Map<string, WaveClipItem>();
+    for (const c of waveClips) {
+      map.set(c.clip_id, {
+        ...c,
+        is_own_clip: c.is_own_clip || c.creator_uid === profile.uid,
+      });
+    }
+    for (const own of myClips) {
+      if (!map.has(own.clip_id)) {
+        const wn = getClipWave(own.buzz_count);
+        map.set(own.clip_id, {
+          ...own,
+          wave_number: wn,
+          is_supported_by_me: false,
+          is_own_clip: true,
+        });
+      }
+    }
+    return Array.from(map.values());
+  }, [waveClips, myClips, profile.uid]);
+
+  const kudosByClipMap = useMemo(() => {
+    const map = new Map<string, SupportKudosItem[]>();
+    for (const k of recentKudos) {
+      const list = map.get(k.clip_id) ?? [];
+      list.push(k);
+      map.set(k.clip_id, list);
+    }
+    return map;
+  }, [recentKudos]);
+
   const retroWaveCount = useMemo(
     () =>
-      waveClips.filter((c) => isRetroClip(c, wallet.current_campaign_week)).length,
-    [waveClips, wallet.current_campaign_week],
+      mergedWaveClips.filter((c) => isRetroClip(c, wallet.current_campaign_week))
+        .length,
+    [mergedWaveClips, wallet.current_campaign_week],
   );
-  const visibleWaveClips = useMemo(
-    () =>
-      retroOnly
-        ? waveClips.filter((c) => isRetroClip(c, wallet.current_campaign_week))
-        : waveClips,
-    [waveClips, retroOnly, wallet.current_campaign_week],
-  );
+  const visibleWaveClips = useMemo(() => {
+    let list = mergedWaveClips;
+    if (waveFilter !== "ALL") {
+      const targetWave = Number.parseInt(waveFilter, 10);
+      list = list.filter((c) => getClipWave(c.buzz_count) === targetWave);
+    }
+    if (retroOnly) {
+      list = list.filter((c) => isRetroClip(c, wallet.current_campaign_week));
+    }
+    if (myClipsOnly) {
+      list = list.filter(
+        (c) => c.is_own_clip || c.creator_uid === profile.uid,
+      );
+    }
+    return list;
+  }, [
+    mergedWaveClips,
+    waveFilter,
+    retroOnly,
+    myClipsOnly,
+    wallet.current_campaign_week,
+    profile.uid,
+  ]);
   const hasActiveSpotlight = Boolean(spotlight && spotlightTimer.active);
 
   const waveFilterOptions: { value: WaveFilterValue; label: string }[] = [
@@ -399,6 +454,22 @@ export function BuzzHubClient({
 
   return (
     <div className="flex flex-col gap-6 pb-8">
+      {/* Layer-Cake top layer (above the fold): the two most critical metrics */}
+      <section
+        aria-label={locale === "th" ? "สถานะตั๋วและอันดับมหาลัย" : "Tickets and university rank"}
+        className="grid grid-cols-1 gap-4 xl:grid-cols-2"
+      >
+        {/* Metric 1: Weekly Ticket Status */}
+        <TicketStatusBar />
+        {/* Metric 2: Batch 2 Collective Goal & University Rank */}
+        <BuzzerHiveBar
+          totalBuzzes={totalBuzzes}
+          currentCampaignWeek={wallet.current_campaign_week}
+          universityStanding={initialUniversityStanding}
+          myUniversity={profile.university ?? undefined}
+        />
+      </section>
+
       {/* Section 0: Active 15-Minute Spotlight Pinned Banner */}
       {hasActiveSpotlight && spotlight ? (
         <section aria-label={t.hub.spotlightTitle}>
@@ -439,19 +510,6 @@ export function BuzzHubClient({
         </section>
       ) : null}
 
-      {/* Section 0.5: Global Buzzer Hive Milestone Counter (500 -> 10,000) & 11-Week Campaign Tracker */}
-      <section aria-label="Global Buzzer Hive">
-        <BuzzerHiveBar
-          totalBuzzes={totalBuzzes}
-          currentCampaignWeek={wallet.current_campaign_week}
-        />
-      </section>
-
-      {/* Section 1: Top Status, Dual-Currency Wallet & Ticket Ledger */}
-      <section aria-label={t.ticketBar.trackLabel}>
-        <TicketStatusBar />
-      </section>
-
       {/* Section 2: Smart Waterfall Queue (HookTrack-clean library row) */}
       <section aria-label={t.hub.queueTitle} className="flex flex-col gap-3.5">
         <div className="flex flex-wrap items-end justify-between gap-3">
@@ -466,7 +524,14 @@ export function BuzzHubClient({
                 </span>
               </div>
               <p className="thai-safe mt-0.5 text-sm text-[#475569]">
-                {t.hub.queueSubtitle}
+                {locale === "th" ? "ดูจริง " : "Watch "}
+                <strong className="font-semibold text-[#0F172A]">
+                  {locale === "th" ? "25 วินาที" : "25 seconds"}
+                </strong>
+                {locale === "th" ? " + คอมเมนต์ = " : " + comment = "}
+                <strong className="font-semibold text-[#0F172A]">+1 Buzz</strong>
+                {locale === "th" ? " · คลิปย้อนหลังได้ " : " · retro clips earn "}
+                <strong className="font-semibold text-[#0F172A]">1.5x Retro Bonus</strong>
               </p>
             </div>
             {isRefreshing ? (
@@ -613,65 +678,107 @@ export function BuzzHubClient({
             })}
           </div>
 
-          <button
-            type="button"
-            aria-pressed={retroOnly}
-            onClick={() => setRetroOnly((prev) => !prev)}
-            className={`thai-safe inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-colors ${
-              retroOnly
-                ? "bg-[#FBBC04] text-[#451A03] shadow-[0_1px_2px_rgba(251,188,4,0.25)]"
-                : "border border-[#FBBC04]/50 bg-[#FEF7E0]/70 text-[#9A4A00] hover:bg-[#FEF7E0]"
-            }`}
-          >
-            <Zap className="h-3.5 w-3.5 stroke-[2.2]" aria-hidden="true" />
-            <span>1.5x Retro</span>
-            <span className="tabular-nums rounded-full bg-white/75 px-1.5 py-0.2 text-[10px] font-bold text-[#9A4A00]">
-              {retroWaveCount}
-            </span>
-          </button>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {myClips.length > 0 ? (
+              <button
+                type="button"
+                aria-pressed={myClipsOnly}
+                onClick={() => setMyClipsOnly((prev) => !prev)}
+                className={`thai-safe inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-colors ${
+                  myClipsOnly
+                    ? "bg-[#1A73E8] text-white shadow-[0_1px_2px_rgba(26,115,232,0.22)]"
+                    : "border border-[#1A73E8]/35 bg-[#E8F0FE]/70 text-[#174EA6] hover:bg-[#E8F0FE]"
+                }`}
+              >
+                <Eye className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+                <span>
+                  {locale === "th"
+                    ? "ดูคลิปของฉันในฟีด"
+                    : "Preview My Clips"}
+                </span>
+                <span className="tabular-nums rounded-full bg-white/85 px-1.5 py-0.2 text-[10px] font-bold text-[#174EA6]">
+                  {myClips.length}
+                </span>
+              </button>
+            ) : null}
+
+            <button
+              type="button"
+              aria-pressed={retroOnly}
+              onClick={() => setRetroOnly((prev) => !prev)}
+              className={`thai-safe inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-colors ${
+                retroOnly
+                  ? "bg-[#FBBC04] text-[#451A03] shadow-[0_1px_2px_rgba(251,188,4,0.25)]"
+                  : "border border-[#FBBC04]/50 bg-[#FEF7E0]/70 text-[#9A4A00] hover:bg-[#FEF7E0]"
+              }`}
+            >
+              <Zap className="h-3.5 w-3.5 stroke-[2.2]" aria-hidden="true" />
+              <span>1.5x Retro</span>
+              <span className="tabular-nums rounded-full bg-white/75 px-1.5 py-0.2 text-[10px] font-bold text-[#9A4A00]">
+                {retroWaveCount}
+              </span>
+            </button>
+          </div>
         </div>
 
         {isWaveLoading ? (
           <QueueCardsSkullet loading={true} />
         ) : visibleWaveClips.length > 0 ? (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-            {visibleWaveClips.map((clip) => (
-              <ClipQueueCard
-                key={`wave-${clip.clip_id}`}
-                clip={clip}
-                source="QUEUE"
-                currentCampaignWeek={wallet.current_campaign_week}
-                myUniversity={profile.university}
-                dailyCapReached={isDailyCapped}
-                alreadySupported={clip.is_supported_by_me}
-                isOwnClip={clip.is_own_clip}
-                onConfirmClick={handleOpenConfirmDrawer}
-                onWatchRequiredHint={() => showToast(t.hub.watchRequiredHint, "warning")}
-                onDailyCapHint={() => showToast(t.hub.dailyCapHint, "warning")}
-              />
-            ))}
+            {visibleWaveClips.map((clip) => {
+              const isMine =
+                clip.is_own_clip || clip.creator_uid === profile.uid;
+              return (
+                <ClipQueueCard
+                  key={`wave-${clip.clip_id}`}
+                  clip={clip}
+                  source="QUEUE"
+                  currentCampaignWeek={wallet.current_campaign_week}
+                  myUniversity={profile.university}
+                  dailyCapReached={isDailyCapped}
+                  alreadySupported={clip.is_supported_by_me}
+                  isOwnClip={isMine}
+                  peerPreviewMode={isMine && myClipsOnly}
+                  comments={kudosByClipMap.get(clip.clip_id)}
+                  onConfirmClick={handleOpenConfirmDrawer}
+                  onWatchRequiredHint={() =>
+                    showToast(t.hub.watchRequiredHint, "warning")
+                  }
+                  onDailyCapHint={() =>
+                    showToast(t.hub.dailyCapHint, "warning")
+                  }
+                />
+              );
+            })}
           </div>
         ) : (
           <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-[#E2E8F0] bg-white px-6 py-10 text-center">
             <Flame className="h-5 w-5 text-[#94A3B8] stroke-[1.75]" aria-hidden="true" />
             <p className="thai-safe text-sm font-semibold text-[#0F172A]">
-              {retroOnly
+              {myClipsOnly
                 ? locale === "th"
-                  ? "ยังไม่มีคลิป Backlog 1.5x ในคลื่นนี้"
-                  : "No 1.5x Retro clips in this wave"
-                : t.hub.waveEmptyTitle}
+                  ? "ยังไม่มีคลิปของคุณในคลื่นนี้"
+                  : "None of your clips are in this wave"
+                : retroOnly
+                  ? locale === "th"
+                    ? "ยังไม่มีคลิป Backlog 1.5x ในคลื่นนี้"
+                    : "No 1.5x Retro clips in this wave"
+                  : t.hub.waveEmptyTitle}
             </p>
             <p className="thai-safe max-w-md text-xs text-[#475569]">
-              {retroOnly
+              {myClipsOnly || retroOnly
                 ? locale === "th"
-                  ? "ลองปิดตัวกรอง 1.5x Retro เพื่อดูคลิปทั้งหมดในคลื่นนี้"
-                  : "Turn off the 1.5x Retro filter to view all clips in this wave."
+                  ? "ลองกดแสดงคลิปทั้งหมดเพื่อดูคลิปในคลื่นนี้"
+                  : "Reset the active filter to view all clips in this wave."
                 : t.hub.waveEmptyDesc}
             </p>
-            {retroOnly ? (
+            {myClipsOnly || retroOnly ? (
               <button
                 type="button"
-                onClick={() => setRetroOnly(false)}
+                onClick={() => {
+                  setRetroOnly(false);
+                  setMyClipsOnly(false);
+                }}
                 className="mt-1 inline-flex min-h-[36px] items-center rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-4 text-xs font-semibold text-[#0F172A] hover:bg-[#F1F5F9]"
               >
                 {locale === "th" ? "แสดงคลิปทั้งหมด" : "Show all clips"}
@@ -797,7 +904,7 @@ export function BuzzHubClient({
                       ) : null}
 
                       {/* Honey Budget Status + Spotlight Burn Action */}
-                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#FBBC04]/35 bg-[#FEF7E0]/60 px-3 py-2 text-xs text-[#291F00]">
+                      <div className="flex flex-col items-start gap-2 rounded-lg border border-[#FBBC04]/35 bg-[#FEF7E0]/60 px-3 py-2.5 text-xs text-[#291F00]">
                         <span className="tabular-nums inline-flex items-center gap-1.5 font-medium">
                           <HoneyIcon className="h-3.5 w-3.5" />
                           <span className="inline-flex items-center gap-0.5">
@@ -1012,7 +1119,7 @@ export function BuzzHubClient({
               } as React.CSSProperties
             }
           >
-            <div slot="header" className="flex items-center justify-between gap-2">
+            <div slot="header" className="flex flex-col items-start gap-1">
               <div>
                 <M3eHeading
                   variant="title"
@@ -1029,10 +1136,12 @@ export function BuzzHubClient({
               </div>
               <Link
                 href="/inbox"
-                className="inline-flex min-h-[40px] items-center gap-1 rounded-lg px-2 text-sm font-medium text-[#1A73E8] hover:bg-[#E8F0FE]"
+                className="taste-link inline-flex min-h-[36px] items-center gap-1 text-sm font-semibold text-[#1A73E8] hover:text-[#174EA6]"
               >
-                <span>{t.hub.viewAll}</span>
-                <ArrowRight className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
+                <span className="thai-safe">
+                  {locale === "th" ? "เปิดกล่อง Kudos เพื่อมอบ Honey" : "Open Kudos inbox to award Honey"}
+                </span>
+                <ArrowRight className="taste-arrow h-4 w-4 stroke-[1.5]" aria-hidden="true" />
               </Link>
             </div>
 
@@ -1124,6 +1233,10 @@ export function BuzzHubClient({
         clip={selectedBuzzTarget?.clip ?? null}
         watchDurationSec={selectedBuzzTarget?.watchDurationSec ?? MIN_WATCH_DURATION_SEC}
         source={selectedBuzzTarget?.source ?? "QUEUE"}
+        isSimulation={Boolean(
+          selectedBuzzTarget?.clip &&
+            selectedBuzzTarget.clip.creator_uid === profile.uid,
+        )}
         onClose={() => setSelectedBuzzTarget(null)}
         onConfirmed={(c, res) => void handleBuzzConfirmed(c, res)}
       />

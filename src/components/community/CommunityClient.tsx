@@ -32,7 +32,11 @@ import {
   type ConfirmBuzzSuccessPayload,
 } from "@/components/hub/KudosDrawer";
 import { useLocale } from "@/components/i18n/LocaleContext";
-import { SocialLinkIconRow } from "@/components/icons/PlatformIcons";
+import {
+  BuzzBoltIcon,
+  HoneyIcon,
+  SocialLinkIconRow,
+} from "@/components/icons/PlatformIcons";
 import { useAppShell } from "@/components/shell/AppShellContext";
 import {
   MIN_WATCH_DURATION_SEC,
@@ -409,8 +413,9 @@ export function CommunityClient({
             <section className="flex flex-col gap-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="thai-safe text-base font-bold text-[#0F172A]">
-                    👑 Week {campaignWeek} Live Weekly Boss (Top 10)
+                  <h2 className="thai-safe inline-flex items-center gap-2 text-base font-bold text-[#0F172A]">
+                    <Crown className="h-4 w-4 text-[#B45309] stroke-[2]" aria-hidden="true" />
+                    <span>Week {campaignWeek} Live Weekly Boss (Top 10)</span>
                   </h2>
                   <p className="thai-safe text-xs text-[#475569]">
                     {t.community.bossInfoBanner}
@@ -465,11 +470,15 @@ export function CommunityClient({
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span
-                              className={`tabular-nums inline-flex items-center rounded-lg px-3 py-1 text-xs font-semibold ${theme.badgeClass}`}
+                              className={`tabular-nums inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold ${theme.badgeClass}`}
                             >
-                              {entry.rank === 1 ? "👑 " : ""}
-                              {t.community.rankLabel}
-                              {entry.rank}
+                              {entry.rank === 1 ? (
+                                <Crown className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+                              ) : null}
+                              <span>
+                                {t.community.rankLabel}
+                                {entry.rank}
+                              </span>
                             </span>
                             {entry.is_self ? (
                               <span className="rounded-md bg-[#1A73E8] px-2 py-1 text-xs font-medium text-white">
@@ -515,11 +524,15 @@ export function CommunityClient({
                           />
 
                           <div className="flex items-center justify-between border-t border-black/10 pt-3 text-xs">
-                            <span className="tabular-nums font-bold">
-                              🍯 {entry.weekly_honey_earned} {t.community.honeyUnit}
+                            <span className="tabular-nums inline-flex items-center gap-1.5 font-bold">
+                              <HoneyIcon className="h-3.5 w-3.5" />
+                              <span>
+                                {entry.weekly_honey_earned} {t.community.honeyUnit}
+                              </span>
                             </span>
-                            <span className="tabular-nums font-semibold text-[#1A73E8]">
-                              ⚡ {entry.weekly_buzz_more} Buzz More
+                            <span className="tabular-nums inline-flex items-center gap-1 font-semibold text-[#1A73E8]">
+                              <BuzzBoltIcon className="h-3.5 w-3.5" />
+                              <span>{entry.weekly_buzz_more} Buzz More</span>
                             </span>
                           </div>
                         </div>
@@ -600,11 +613,13 @@ export function CommunityClient({
                                 slot="trailing"
                                 className="flex flex-wrap items-center justify-end gap-2"
                               >
-                                <span className="tabular-nums rounded-lg bg-[#FEF7E0] px-2.5 py-1 text-xs font-semibold text-[#B45309]">
-                                  🍯 {entry.weekly_honey_earned}
+                                <span className="tabular-nums inline-flex items-center gap-1 rounded-lg bg-[#FEF7E0] px-2.5 py-1 text-xs font-semibold text-[#B45309]">
+                                  <HoneyIcon className="h-3 w-3" />
+                                  <span>{entry.weekly_honey_earned}</span>
                                 </span>
-                                <span className="tabular-nums rounded-lg bg-[#E8F0FE] px-2.5 py-1 text-xs font-semibold text-[#1A73E8]">
-                                  ⚡ {entry.weekly_buzz_more}
+                                <span className="tabular-nums inline-flex items-center gap-1 rounded-lg bg-[#E8F0FE] px-2.5 py-1 text-xs font-semibold text-[#1A73E8]">
+                                  <BuzzBoltIcon className="h-3 w-3" />
+                                  <span>{entry.weekly_buzz_more}</span>
                                 </span>
                               </div>
                             </M3eListItem>
@@ -630,11 +645,13 @@ export function CommunityClient({
                         </div>
                       </div>
                       <div className="flex items-center gap-2 text-xs font-semibold">
-                        <span className="tabular-nums rounded-lg bg-white px-2.5 py-1">
-                          🍯 {selfOutsideTopTen.weekly_honey_earned}
+                        <span className="tabular-nums inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1">
+                          <HoneyIcon className="h-3.5 w-3.5" />
+                          <span>{selfOutsideTopTen.weekly_honey_earned}</span>
                         </span>
-                        <span className="tabular-nums rounded-lg bg-white px-2.5 py-1">
-                          ⚡ {selfOutsideTopTen.weekly_buzz_more} Buzz More
+                        <span className="tabular-nums inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1">
+                          <BuzzBoltIcon className="h-3.5 w-3.5" />
+                          <span>{selfOutsideTopTen.weekly_buzz_more} Buzz More</span>
                         </span>
                       </div>
                     </div>
@@ -646,8 +663,9 @@ export function CommunityClient({
             {/* Section 1B: Live Weekly University Arena (Ranked by SUM(weekly_buzz_more)) */}
             <section className="flex flex-col gap-3">
               <div>
-                <h2 className="thai-safe text-base font-bold text-[#0F172A]">
-                  🏛️ Week {campaignWeek} Live University Arena (Buzz More)
+                <h2 className="thai-safe inline-flex items-center gap-2 text-base font-bold text-[#0F172A]">
+                  <Building2 className="h-4 w-4 text-[#1A73E8] stroke-[2]" aria-hidden="true" />
+                  <span>Week {campaignWeek} Live University Arena (Buzz More)</span>
                 </h2>
                 <p className="thai-safe text-xs text-[#475569]">
                   {locale === "th"
@@ -677,8 +695,8 @@ export function CommunityClient({
                         <th className="px-4 py-3 text-right">
                           {locale === "th" ? "ผู้ร่วมดัน" : "Contributors"}
                         </th>
-                        <th className="px-4 py-3 text-right">🍯 Honey</th>
-                        <th className="px-4 py-3 text-right">⚡ Buzz More</th>
+                        <th className="px-4 py-3 text-right">Honey</th>
+                        <th className="px-4 py-3 text-right">Buzz More</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#E2E8F0]">
@@ -729,8 +747,11 @@ export function CommunityClient({
           <div className="flex flex-col gap-4 pt-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="thai-safe text-base font-bold text-[#0F172A]">
-                  🏆 Weekly Hall of Fame (Weeks 1–{Math.max(6, campaignWeek - 1)})
+                <h2 className="thai-safe inline-flex items-center gap-2 text-base font-bold text-[#0F172A]">
+                  <Trophy className="h-4 w-4 text-[#B45309] stroke-[2]" aria-hidden="true" />
+                  <span>
+                    Weekly Hall of Fame (Weeks 1–{Math.max(6, campaignWeek - 1)})
+                  </span>
                 </h2>
                 <p className="thai-safe text-xs text-[#475569]">
                   {locale === "th"
@@ -901,13 +922,13 @@ export function CommunityClient({
                     <tr>
                       <th className="px-4 py-3">Week</th>
                       <th className="px-4 py-3">
-                        👑 {locale === "th" ? "Weekly Boss" : "Weekly Boss"}
+                        {locale === "th" ? "Weekly Boss" : "Weekly Boss"}
                       </th>
-                      <th className="px-4 py-3 text-right">🍯 Honey</th>
+                      <th className="px-4 py-3 text-right">Honey</th>
                       <th className="px-4 py-3">
-                        🏛️ {locale === "th" ? "แชมป์มหาวิทยาลัย" : "Top University"}
+                        {locale === "th" ? "แชมป์มหาวิทยาลัย" : "Top University"}
                       </th>
-                      <th className="px-4 py-3 text-right">⚡ Buzz More</th>
+                      <th className="px-4 py-3 text-right">Buzz More</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E2E8F0]">
@@ -954,11 +975,13 @@ export function CommunityClient({
         {/* TIER 3: Season Grand University Ranking (Cumulative W1 - Present) */}
         <M3eTabPanel slot="panel" id="panel-season">
           <div className="flex flex-col gap-4 pt-4">
-            <div className="rounded-xl border border-[#1A73E8]/25 bg-[#E8F0FE] px-4 py-3 text-xs font-medium text-[#174EA6]">
-              🔥{" "}
-              {locale === "th"
-                ? `Season Grand University War (สะสมตั้งแต่ Week 1 ถึง Week ${campaignWeek}) — รวมคะแนน season_buzz_more ของสมาชิกทุกสถาบัน`
-                : `Cumulative Season University War (Week 1 to Week ${campaignWeek}) — aggregated season_buzz_more points across all members.`}
+            <div className="flex items-center gap-2 rounded-xl border border-[#1A73E8]/25 bg-[#E8F0FE] px-4 py-3 text-xs font-medium text-[#174EA6]">
+              <Flame className="h-4 w-4 shrink-0 stroke-[2]" aria-hidden="true" />
+              <span>
+                {locale === "th"
+                  ? `Season Grand University War (สะสมตั้งแต่ Week 1 ถึง Week ${campaignWeek}) — รวมคะแนน season_buzz_more ของสมาชิกทุกสถาบัน`
+                  : `Cumulative Season University War (Week 1 to Week ${campaignWeek}) — aggregated season_buzz_more points across all members.`}
+              </span>
             </div>
 
             {seasonGrandRanking.length === 0 ? (
@@ -987,7 +1010,7 @@ export function CommunityClient({
                         {locale === "th" ? "เฉลี่ย/คน" : "Avg / Member"}
                       </th>
                       <th className="px-4 py-3 text-right">
-                        ⚡ {locale === "th" ? "คะแนนรวมซีซัน" : "Total Season Pts"}
+                        {locale === "th" ? "คะแนนรวมซีซัน" : "Total Season Pts"}
                       </th>
                     </tr>
                   </thead>
@@ -1017,7 +1040,7 @@ export function CommunityClient({
                           >
                             <td className="tabular-nums px-4 py-3.5 font-bold text-[#0F172A]">
                               <span
-                                className={`inline-flex h-7 min-w-[28px] items-center justify-center rounded-lg px-2 text-xs font-bold ${
+                                className={`inline-flex h-7 min-w-[28px] items-center justify-center gap-1 rounded-lg px-2 text-xs font-bold ${
                                   row.rank === 1
                                     ? "bg-[#FBBC04] text-[#451A03]"
                                     : row.rank <= 3
@@ -1025,7 +1048,10 @@ export function CommunityClient({
                                       : "bg-[#F1F5F9] text-[#475569]"
                                 }`}
                               >
-                                {row.rank === 1 ? "👑 #1" : `#${row.rank}`}
+                                {row.rank === 1 ? (
+                                  <Crown className="h-3 w-3 stroke-[2.2]" aria-hidden="true" />
+                                ) : null}
+                                <span>#{row.rank}</span>
                               </span>
                             </td>
                             <td className="px-4 py-3.5">

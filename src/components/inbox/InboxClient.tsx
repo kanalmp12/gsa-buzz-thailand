@@ -11,6 +11,7 @@ import { M3eHeading } from "@m3e/react/heading";
 import type { M3eFilterChipSetElement } from "@m3e/web/chips";
 import {
   Award,
+  Crown,
   ExternalLink,
   Flag,
   HeartHandshake,
@@ -558,13 +559,20 @@ export function InboxClient({ kudosItems, currentWeekId }: InboxClientProps) {
               key={clip.clip_id}
               className="flex items-center justify-between gap-2 rounded-xl border border-[#FBBC04]/40 bg-[#FEF7E0]/70 px-3 py-2.5 text-xs text-[#291F00]"
             >
-              <span className="thai-safe font-semibold">
-                {t.hub.missionLabel}
+              <span className="thai-safe font-semibold text-[#0F172A]">
+                W{clip.mission_week ?? 7} · {t.hub.missionLabel}
                 {clip.mission_number}
               </span>
-              <span className="tabular-nums font-medium">
-                👑 {clip.best_feedback_remaining ?? 1}/1 · 💡{" "}
-                {clip.helpful_tip_remaining ?? 2}/2
+              <span className="tabular-nums inline-flex items-center gap-1.5 font-medium text-[#451A03]">
+                <span className="inline-flex items-center gap-0.5">
+                  <Crown className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+                  {clip.best_feedback_remaining ?? 1}/1
+                </span>
+                <span>·</span>
+                <span className="inline-flex items-center gap-0.5">
+                  <Lightbulb className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+                  {clip.helpful_tip_remaining ?? 2}/2
+                </span>
               </span>
             </div>
           ))}

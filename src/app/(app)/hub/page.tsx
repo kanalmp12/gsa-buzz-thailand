@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getBangkokWeekId } from "@/lib/buzz";
 import { BuzzHubLoader } from "@/components/hub/BuzzHubLoader";
+import type { UniversityStanding } from "@/components/hub/BuzzerHiveBar";
 import type {
   ClipItem,
   HoneyRewardType,
@@ -56,8 +57,14 @@ export default async function HubPage() {
 
   const weekId = getBangkokWeekId();
 
-  const [waterfallRes, spotlightRes, waveFeedRes, kudosRes, totalBuzzRes] =
-    await Promise.all([
+  const [
+    waterfallRes,
+    spotlightRes,
+    waveFeedRes,
+    kudosRes,
+    totalBuzzRes,
+    uniRankRes,
+  ] = await Promise.all([
       supabase.rpc("get_waterfall_queue", {
         p_exclude_ids: [],
         p_limit: 3,
@@ -79,6 +86,7 @@ export default async function HubPage() {
       supabase
         .from("supports")
         .select("support_id", { count: "exact", head: true }),
+      supabase.rpc("get_university_rankings"),
     ]);
 
   let initialQueue = (waterfallRes.data ?? []) as ClipItem[];
@@ -104,8 +112,47 @@ export default async function HubPage() {
 
   const spotlightList = (spotlightRes.data ?? []) as SpotlightClipItem[];
   const initialSpotlight = spotlightList[0] ?? null;
-  const initialWaveFeed = (waveFeedRes.data ?? []) as WaveClipItem[];
+
+  let initialWaveFeed = (waveFeedRes.data ?? []) as WaveClipItem[];
+  if (waveFeedRes.error) {
+    const fallbackClipsRes = await supabase
+      .from("clips")
+      .select("*")
+      .order("buzz_count", { ascending: true })
+      .order("created_at", { ascending: false })
+      .limit(16);
+
+    const rawClips = (fallbackClipsRes.data ?? []) as ClipItem[];
+    initialWaveFeed = rawClips.map((c) => {
+      const bz = Number(c.buzz_count ?? 0);
+      const wn = bz >= 30 ? 4 : bz >= 15 ? 3 : bz >= 5 ? 2 : 1;
+      return {
+        ...c,
+        wave_number: wn,
+        is_supported_by_me: false,
+        is_own_clip: c.creator_uid === user.id,
+      };
+    });
+  }
+
   const initialTotalBuzzes = totalBuzzRes.count ?? 0;
+
+  // Layer-Cake metric #2: my university's live weekly rank (null if the RPC
+  // is not deployed yet on Supabase — the UI degrades gracefully).
+  const rawUniRanks = (uniRankRes.error ? [] : (uniRankRes.data ?? [])) as Array<
+    Record<string, unknown>
+  >;
+  const myUniRow = rawUniRanks.find((row) => Boolean(row.is_my_university));
+  const initialUniversityStanding: UniversityStanding | null = myUniRow
+    ? {
+        rank: Number(myUniRow.rank ?? 0),
+        university: String(myUniRow.university ?? ""),
+        weekly_buzz_more: Number(
+          myUniRow.weekly_buzz_more ?? myUniRow.total_honey ?? 0,
+        ),
+        total_universities: rawUniRanks.length,
+      }
+    : null;
 
   const rawKudos = (
     kudosExtendedRes.error ? (kudosRes.data ?? []) : (kudosExtendedRes.data ?? [])
@@ -142,6 +189,7 @@ export default async function HubPage() {
       initialWaveFeed={initialWaveFeed}
       initialRecentKudos={initialRecentKudos}
       initialTotalBuzzes={initialTotalBuzzes}
+      initialUniversityStanding={initialUniversityStanding}
       weekId={weekId}
     />
   );

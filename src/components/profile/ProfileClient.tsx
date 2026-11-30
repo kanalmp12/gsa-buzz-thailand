@@ -43,6 +43,7 @@ import { UniversityCombobox } from "@/components/shared/UniversityCombobox";
 import { SocialLinksEditor } from "@/components/shared/SocialLinksEditor";
 import { useAppShell } from "@/components/shell/AppShellContext";
 import { AchievementsShowcase } from "./AchievementsShowcase";
+import { ProfileVideoGallery } from "./ProfileVideoGallery";
 
 export interface ProfileClientProps {
   weekCountdown: WeekCountdown;
@@ -308,6 +309,9 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
           </div>
         </div>
       </M3eCard>
+
+      {/* Playable Video Gallery & Peer Feed Simulator */}
+      <ProfileVideoGallery />
 
       {/* Ambassador Achievements Showcase (16 Badges across 11 Weeks) */}
       <AchievementsShowcase />
