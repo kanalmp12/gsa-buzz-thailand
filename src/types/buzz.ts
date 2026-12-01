@@ -95,6 +95,13 @@ export interface ClipItem {
   helpful_tip_remaining?: number;
   spotlight_expires_at?: string | null;
   created_at: string;
+  is_shadow_boost?: boolean;
+  shadow_claim_slug?: string;
+  shadow_target_handle?: string;
+  shadow_target_name?: string;
+  shadow_target_gsa_id?: string | null;
+  shadow_nominator_uid?: string;
+  shadow_nominator_name?: string;
 }
 
 export interface WaveClipItem extends ClipItem {
@@ -325,4 +332,83 @@ export interface SystemFeedbackItem {
   admin_note?: string | null;
   created_at: string;
 }
+
+export interface ShadowBoostComment {
+  id: string;
+  supporter_name: string;
+  supporter_university: string;
+  supporter_avatar_url?: string | null;
+  kudos_message: string;
+  created_at: string;
+}
+
+export interface ShadowBoostClip {
+  clip_id: string;
+  claim_slug: string;
+  friend_name: string;
+  friend_handle: string;
+  friend_university: string;
+  friend_gsa_id: string | null;
+  platform: PlatformType;
+  video_url: string;
+  normalized_url: string;
+  nominator_uid: string;
+  nominator_name: string;
+  nominator_university: string;
+  buzz_count: number;
+  comments: ShadowBoostComment[];
+  claimed_by_uid: string | null;
+  claimed_at: string | null;
+  created_at: string;
+}
+
+export type PendingGiftSource =
+  | "ACHIEVEMENT"
+  | "DAILY_QUEST"
+  | "HONEY_REWARD"
+  | "SHADOW_CLAIM";
+
+export interface PendingGiftItem {
+  id: string;
+  source: PendingGiftSource;
+  titleTh: string;
+  titleEn: string;
+  subtitleTh?: string;
+  subtitleEn?: string;
+  points: number;
+  freeSpins: number;
+  created_at: string;
+  expires_at: string;
+  claimed_at?: string | null;
+}
+
+export interface RivalAlertInfo {
+  mode: "CHASE" | "DEFEND";
+  myUniversity: string;
+  myRank: number;
+  myPoints: number;
+  rivalUniversity: string;
+  rivalRank: number;
+  rivalPoints: number;
+  pointGap: number;
+  clipsNeeded: number;
+}
+
+export type StoryCardKind = "PROFILE" | "LEADERBOARD" | "UNIVERSITY" | "GACHA";
+
+export interface StoryCardPayload {
+  kind: StoryCardKind;
+  eyebrow: string;
+  headline: string;
+  subline: string;
+  name: string;
+  university: string;
+  gsaId?: string | null;
+  avatarUrl?: string | null;
+  streakCount?: number;
+  badges?: string[];
+  secondaryMetric?: string;
+  shareUrl?: string;
+}
+
 

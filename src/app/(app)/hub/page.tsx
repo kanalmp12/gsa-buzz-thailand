@@ -7,6 +7,7 @@ import {
 } from "@/lib/scoring";
 import { BuzzHubLoader } from "@/components/hub/BuzzHubLoader";
 import type { UniversityStanding } from "@/components/hub/BuzzerHiveBar";
+import { hydrateClipShadowMeta } from "@/lib/shadow-codec";
 import type {
   ClipItem,
   HoneyRewardType,
@@ -14,6 +15,7 @@ import type {
   SpotlightClipItem,
   SupportKudosItem,
   SupportSource,
+  UniversityRankingEntry,
   WaveClipItem,
   WaveNumber,
 } from "@/types/buzz";
@@ -61,12 +63,12 @@ function normalizeClip(row: Record<string, unknown>): ClipItem {
       ? parsedBacklogWeek
       : CURRENT_CAMPAIGN_WEEK;
 
-  return {
+  return hydrateClipShadowMeta({
     ...(row as unknown as ClipItem),
     mission_week: missionWeek,
     buzz_count: Number(row.buzz_count ?? 0),
     help_prompt: typeof row.help_prompt === "string" ? row.help_prompt : "",
-  };
+  });
 }
 
 export default async function HubPage() {
@@ -86,6 +88,7 @@ export default async function HubPage() {
   let initialWaveFeed: WaveClipItem[] = [];
   let initialTotalBuzzes = 0;
   let initialUniversityStanding: UniversityStanding | null = null;
+  let initialTopUniversities: UniversityRankingEntry[] = [];
   let initialRecentKudos: SupportKudosItem[] = [];
   let initialDailyKing: DailyKingInfo | null = null;
   let initialTopUniversityName: string | null = null;
@@ -136,12 +139,15 @@ export default async function HubPage() {
       return {
         ...normalized,
         creator_avatar_url:
-          snapshot.userAvatarByUid[normalized.creator_uid] ?? null,
+          normalized.is_shadow_boost
+            ? null
+            : (snapshot.userAvatarByUid[normalized.creator_uid] ?? null),
       };
     });
 
     initialDailyKing = snapshot.dailyKing;
     initialTopUniversityName = snapshot.topUniversityName;
+    initialTopUniversities = snapshot.topUniversities;
     initialHelperScoreByUid = snapshot.userPointsByUid;
     initialTotalBuzzes = snapshot.totalSupportsAllTime;
 
@@ -290,6 +296,7 @@ export default async function HubPage() {
       initialRecentKudos={initialRecentKudos}
       initialTotalBuzzes={initialTotalBuzzes}
       initialUniversityStanding={initialUniversityStanding}
+      initialTopUniversities={initialTopUniversities}
       initialDailyKing={initialDailyKing}
       initialTopUniversityName={initialTopUniversityName}
       initialHelperScoreByUid={initialHelperScoreByUid}

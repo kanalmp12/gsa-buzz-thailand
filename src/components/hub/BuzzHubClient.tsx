@@ -25,6 +25,7 @@ import {
   MessageSquareQuote,
   Plus,
   RefreshCw,
+  Share2,
   ShieldCheck,
   SkipForward,
   Sparkles,
@@ -42,6 +43,7 @@ import {
 import { DailyQuestsBar } from "@/components/habits/DailyQuestsBar";
 import { useLocale } from "@/components/i18n/LocaleContext";
 import { HoneyIcon, PlatformIcon } from "@/components/icons/PlatformIcons";
+import { RivalAlertStrip } from "@/components/shared/RivalAlertStrip";
 import { UserAvatar } from "@/components/shared/UserAvatar";
 import { useAppShell } from "@/components/shell/AppShellContext";
 import {
@@ -66,12 +68,16 @@ import {
   getLocalSupportedClipIds,
   getLocalUniversityBonus,
   getLocalVipPin,
+  mergeUniversitiesWithLocalPoints,
   recordDailySkip,
   recordKingDethrone,
   recordRetroRescue,
+  recordShadowClipBuzz,
   saveLocalBuzz,
+  shadowClipToWaveClipItem,
   type LocalVipPinEntry,
 } from "@/lib/local-backup";
+import { computeRivalAlert } from "@/lib/shadow-codec";
 import type { DailyKingInfo } from "@/lib/scoring";
 import { formatUniversityCompact } from "@/lib/universities";
 import type {
@@ -79,6 +85,7 @@ import type {
   SpotlightClipItem,
   SupportKudosItem,
   SupportSource,
+  UniversityRankingEntry,
   WaveClipItem,
   WaveNumber,
 } from "@/types/buzz";
@@ -95,6 +102,7 @@ export interface BuzzHubClientProps {
   initialRecentKudos: SupportKudosItem[];
   initialTotalBuzzes?: number;
   initialUniversityStanding?: UniversityStanding | null;
+  initialTopUniversities?: UniversityRankingEntry[];
   initialDailyKing?: DailyKingInfo | null;
   initialTopUniversityName?: string | null;
   initialHelperScoreByUid?: Record<string, number>;
@@ -111,10 +119,12 @@ export function BuzzHubClient({
   initialRecentKudos,
   initialTotalBuzzes = 0,
   initialUniversityStanding = null,
+  initialTopUniversities = [],
   initialDailyKing = null,
   initialTopUniversityName = null,
   initialHelperScoreByUid = {},
   initialSupportedClipIds = [],
+  weekId,
 }: BuzzHubClientProps) {
   const { locale, t } = useLocale();
   const isTh = locale === "th";
@@ -124,6 +134,9 @@ export function BuzzHubClient({
     setWallet,
     habitState,
     refreshHabitState,
+    shadowClips,
+    refreshShadowClips,
+    openStoryModal,
     ticketSummary,
     setWeeklySupportCount,
     myClips,
@@ -354,6 +367,19 @@ export function BuzzHubClient({
       setVipPin(nextVip);
     }
 
+    if (confirmedClip.is_shadow_boost) {
+      recordShadowClipBuzz(confirmedClip.clip_id, {
+        supporter_name:
+          profile.nickname || profile.email.split("@")[0] || "GSA Friend",
+        supporter_university: profile.university || "GSA Thailand",
+        supporter_avatar_url: profile.avatar_url || null,
+        kudos_message: isTh
+          ? "แวะมาช่วยดู กดไลก์ และส่ง Buzz ให้กำลังใจแล้วนะ!"
+          : "Watched, liked, and sent a Buzz to support your clip!",
+      });
+      refreshShadowClips();
+    }
+
     const prevUnlocked = ticketSummary.unlockedCount;
     setTotalBuzzes((prev) => prev + 1);
     setWeeklySupportCount((prev) =>
@@ -514,14 +540,28 @@ export function BuzzHubClient({
     [myClips, wallet.current_campaign_week],
   );
 
-  // Merge user's own clips into waveClips so newly submitted clips always appear in the 4-Wave Feed
+  // Merge user's own clips AND unclaimed Shadow Boost clips into waveClips
   const mergedWaveClips = useMemo<WaveClipItem[]>(() => {
     const map = new Map<string, WaveClipItem>();
     for (const c of waveClips) {
       map.set(c.clip_id, {
         ...c,
-        is_own_clip: c.is_own_clip || c.creator_uid === profile.uid,
+        is_own_clip: c.is_own_clip || (c.creator_uid === profile.uid && !c.is_shadow_boost),
       });
+    }
+    for (const sc of shadowClips) {
+      if (sc.claimed_by_uid) continue;
+      if (!map.has(sc.clip_id)) {
+        map.set(
+          sc.clip_id,
+          shadowClipToWaveClipItem(
+            sc,
+            weekId,
+            profile.uid,
+            supportedIdsRef.current,
+          ),
+        );
+      }
     }
     for (const own of myClips) {
       if (!map.has(own.clip_id)) {
@@ -535,7 +575,7 @@ export function BuzzHubClient({
       }
     }
     return Array.from(map.values());
-  }, [waveClips, myClips, profile.uid]);
+  }, [waveClips, shadowClips, myClips, profile.uid, weekId]);
 
   const kudosByClipMap = useMemo(() => {
     const map = new Map<string, SupportKudosItem[]>();
@@ -686,6 +726,21 @@ export function BuzzHubClient({
     { value: "4", label: t.hub.wave4 },
   ];
 
+  const liveTopUniversities = useMemo(
+    () =>
+      mergeUniversitiesWithLocalPoints(
+        profile.uid,
+        profile.university,
+        initialTopUniversities,
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [profile.uid, profile.university, initialTopUniversities, wallet.weekly_buzz_more],
+  );
+  const rivalAlert = useMemo(
+    () => computeRivalAlert(liveTopUniversities, profile.university),
+    [liveTopUniversities, profile.university],
+  );
+
   const kingShortUni = dailyKing?.university
     ? formatUniversityCompact(dailyKing.university, locale) ||
       dailyKing.university
@@ -694,6 +749,13 @@ export function BuzzHubClient({
 
   return (
     <div className="flex flex-col gap-5 pb-10">
+      {/* Row 0: Dynamic Rival Alert Strip (Loss Aversion Engine) */}
+      <RivalAlertStrip
+        alert={rivalAlert}
+        locale={locale}
+        actionHref="/community"
+      />
+
       {/* Row 1: Compact Video-First Header Pill Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
         <div className="flex flex-wrap items-center gap-2">
@@ -819,19 +881,44 @@ export function BuzzHubClient({
               </div>
             </div>
 
-            {dailyKing.latest_clip &&
-            dailyKing.latest_clip.creator_uid !== profile.uid &&
-            !supportedIdsRef.current.has(dailyKing.latest_clip.clip_id) ? (
-              <a
-                href={dailyKing.latest_clip.video_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="taste-btn thai-safe inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl bg-[#FBBC04] px-4 text-xs font-bold text-[#451A03] hover:bg-[#F5B400]"
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  openStoryModal({
+                    kind: "LEADERBOARD",
+                    eyebrow: "KING OF THE DAY",
+                    headline: `${Math.max(1, dailyKing.daily_count || dailyKing.all_time_count)} BUZZES`,
+                    subline: isTh
+                      ? "ครองบัลลังก์ King of the Day ประจำวัน"
+                      : "Holding today's King of the Day throne",
+                    name: dailyKing.nickname,
+                    university: dailyKing.university || "GSA Thailand",
+                    gsaId: dailyKing.gsa_id,
+                    avatarUrl: dailyKing.avatar_url,
+                    streakCount: isCurrentUserKing ? habitState.streakCount : undefined,
+                  })
+                }
+                className="thai-safe inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-white/20"
               >
-                <ExternalLink className="h-3.5 w-3.5 stroke-[2.2]" aria-hidden="true" />
-                <span>{isTh ? "ดูคลิปล่าสุดของ King ↗" : "Watch King's clip ↗"}</span>
-              </a>
-            ) : null}
+                <Share2 className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+                <span>{isTh ? "แชร์ IG Story" : "IG Story"}</span>
+              </button>
+
+              {dailyKing.latest_clip &&
+              dailyKing.latest_clip.creator_uid !== profile.uid &&
+              !supportedIdsRef.current.has(dailyKing.latest_clip.clip_id) ? (
+                <a
+                  href={dailyKing.latest_clip.video_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="taste-btn thai-safe inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full bg-[#FBBC04] px-4 text-xs font-bold text-[#451A03] hover:bg-[#F5B400]"
+                >
+                  <ExternalLink className="h-3.5 w-3.5 stroke-[2.2]" aria-hidden="true" />
+                  <span>{isTh ? "ดูคลิปล่าสุดของ King ↗" : "Watch King's clip ↗"}</span>
+                </a>
+              ) : null}
+            </div>
           </div>
         </section>
       ) : null}

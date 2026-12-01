@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { toast } from "@yusufceng1z/ding-react";
 import { M3eCard } from "@m3e/react/card";
 import { M3eFilterChip, M3eFilterChipSet } from "@m3e/react/chips";
@@ -16,9 +17,12 @@ import {
   CheckCircle2,
   Crown,
   Flame,
+  Gift,
   Heart,
+  Lock,
   Medal,
   Search,
+  Share2,
   ShieldCheck,
   Sparkles,
   Trophy,
@@ -39,6 +43,7 @@ import {
   SocialLinkIconRow,
 } from "@/components/icons/PlatformIcons";
 import { AchievementSvgIcon } from "@/components/profile/AchievementsShowcase";
+import { RivalAlertStrip } from "@/components/shared/RivalAlertStrip";
 import { SquadReferralButton } from "@/components/shared/SquadReferralButton";
 import { UserAvatar } from "@/components/shared/UserAvatar";
 import { useAppShell } from "@/components/shell/AppShellContext";
@@ -57,6 +62,7 @@ import {
   mergeUniversitiesWithLocalPoints,
   recordCheerFriend,
 } from "@/lib/local-backup";
+import { computeRivalAlert } from "@/lib/shadow-codec";
 import {
   formatUniversityCompact,
   formatUniversityDisplay,
@@ -115,6 +121,8 @@ export function CommunityClient({
     setWallet,
     habitState,
     refreshHabitState,
+    shadowClips,
+    openStoryModal,
     setWeeklySupportCount,
     showToast,
     refreshAppData,
@@ -175,6 +183,14 @@ export function CommunityClient({
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [profile.uid, profile.university, serverTopUniversities, cheerVersion, wallet.weekly_buzz_more],
+  );
+  const rivalAlert = useMemo(
+    () => computeRivalAlert(topUniversities, profile.university),
+    [topUniversities, profile.university],
+  );
+  const unclaimedShadowEntries = useMemo(
+    () => shadowClips.filter((c) => !c.claimed_by_uid),
+    [shadowClips],
   );
   const seasonGrandRanking = leaderboards.seasonGrandRanking;
   const campaignWeek = leaderboards.currentCampaignWeek;
@@ -598,11 +614,43 @@ export function CommunityClient({
                                 {entry.rank}
                               </span>
                             </span>
-                            {entry.is_self ? (
-                              <span className="rounded-md bg-[#1A73E8] px-2 py-1 text-xs font-medium text-white">
-                                {t.community.youBadge}
-                              </span>
-                            ) : null}
+                            <div
+                              className="flex items-center gap-1.5"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              {entry.is_self ? (
+                                <span className="rounded-md bg-[#1A73E8] px-2 py-1 text-xs font-medium text-white">
+                                  {t.community.youBadge}
+                                </span>
+                              ) : null}
+                              <button
+                                type="button"
+                                aria-label={isTh ? "แชร์ลง IG Story" : "Share to IG Story"}
+                                title={isTh ? "แชร์ลง IG Story" : "Share to IG Story"}
+                                onClick={() =>
+                                  openStoryModal({
+                                    kind: "LEADERBOARD",
+                                    eyebrow: `WEEK ${campaignWeek} TOP BOSS #${entry.rank}`,
+                                    headline: `#${entry.rank} · ${entry.weekly_buzz_more.toLocaleString()} PTS`,
+                                    subline: `${entry.weekly_honey_earned} Honey · ${entry.weekly_support_count} Buzzes`,
+                                    name: entry.nickname,
+                                    university: entry.university || "GSA Thailand",
+                                    gsaId: entry.gsa_id,
+                                    avatarUrl: resolveAvatarUrl(entry.uid, entry.avatar_url),
+                                    streakCount: entry.is_self
+                                      ? habitState.streakCount
+                                      : entry.streak_count,
+                                    badges: badges.map((b) => (isTh ? b.titleTh : b.titleEn)),
+                                    shareUrl: entry.gsa_id
+                                      ? `gsa-buzz-thailand.vercel.app/u/${entry.gsa_id}`
+                                      : "gsa-buzz-thailand.vercel.app",
+                                  })
+                                }
+                                className="flex h-7 w-7 items-center justify-center rounded-full border border-black/10 bg-white/80 text-[#111315] transition-colors hover:bg-white"
+                              >
+                                <Share2 className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+                              </button>
+                            </div>
                           </div>
 
                           <div className="flex min-w-0 items-center gap-3">
@@ -818,6 +866,12 @@ export function CommunityClient({
 
             {/* Section 1B: Live Weekly University Arena — 3-Step Sports Podium | 2 | 1 | 3 | */}
             <section className="flex flex-col gap-4">
+              <RivalAlertStrip
+                alert={rivalAlert}
+                locale={locale}
+                actionHref="/hub"
+              />
+
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="thai-safe inline-flex items-center gap-2 text-base font-bold text-[#0F172A]">
@@ -834,7 +888,42 @@ export function CommunityClient({
                       : "All points from Buzzing (+10/+20 Bounty), submitting clips (+15), and Honey (+10/Honey) funnel directly into your university total."}
                   </p>
                 </div>
-                <SquadReferralButton variant="compact" />
+                <div className="flex flex-wrap items-center gap-2">
+                  {topUniversities.length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const myUni =
+                          topUniversities.find((u) => u.is_my_university) ??
+                          topUniversities[0];
+                        const shortUni =
+                          formatUniversityCompact(myUni.university, locale) ||
+                          myUni.university;
+                        openStoryModal({
+                          kind: "UNIVERSITY",
+                          eyebrow: `WEEK ${campaignWeek} UNIVERSITY PODIUM`,
+                          headline: `#${myUni.rank} ${shortUni} · ${myUni.weekly_buzz_more.toLocaleString()} PTS`,
+                          subline: isTh
+                            ? `รวมพลังเพื่อน ${myUni.contributor_count} คน ช่วยดันคะแนนมหาลัย`
+                            : `${myUni.contributor_count} campus ambassadors carrying the leaderboard`,
+                          name:
+                            profile.nickname ||
+                            profile.email.split("@")[0] ||
+                            "GSA Ambassador",
+                          university: myUni.university,
+                          gsaId: profile.gsa_id,
+                          avatarUrl: profile.avatar_url,
+                          streakCount: habitState.streakCount,
+                        });
+                      }}
+                      className="thai-safe inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-[#111315] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#1E293B]"
+                    >
+                      <Share2 className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+                      <span>{isTh ? "แชร์ลง IG Story" : "IG Story"}</span>
+                    </button>
+                  ) : null}
+                  <SquadReferralButton variant="compact" />
+                </div>
               </div>
 
               {/* #1 University Priority Buff Banner */}
@@ -1514,6 +1603,57 @@ export function CommunityClient({
               </M3eFilterChipSet>
             </div>
 
+            {/* Unclaimed Shadow Boost Profiles (Waiting for Friend to Claim) */}
+            {unclaimedShadowEntries.length > 0 ? (
+              <div className="flex flex-col gap-3 rounded-2xl border border-black/[0.06] bg-[#FAF9F6] p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="thai-safe inline-flex items-center gap-2 text-xs font-bold text-[#111315]">
+                    <Gift className="h-4 w-4 text-[#B45309] stroke-[2]" aria-hidden="true" />
+                    <span>
+                      {isTh
+                        ? `เพื่อนที่ถูกแอบช่วยดัน รอเข้ามากดรับสิทธิ์ (${unclaimedShadowEntries.length})`
+                        : `Unclaimed Friend-Boosted Clips (${unclaimedShadowEntries.length})`}
+                    </span>
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {unclaimedShadowEntries.map((sc) => (
+                    <Link
+                      key={sc.clip_id}
+                      href={`/claim/${encodeURIComponent(sc.claim_slug)}`}
+                      className="flex flex-col justify-between gap-3 rounded-2xl border border-black/[0.06] bg-white p-4 transition-colors hover:border-black/15"
+                    >
+                      <div className="flex items-center gap-3">
+                        <UserAvatar
+                          src={null}
+                          name={sc.friend_name}
+                          size="md"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="thai-safe truncate text-sm font-semibold text-[#111315]">
+                            {sc.friend_name}
+                          </p>
+                          <p className="thai-safe truncate text-xs text-[#64748B]">
+                            {formatUniversityCompact(sc.friend_university, locale) ||
+                              sc.friend_university}
+                            {sc.friend_handle ? ` · @${sc.friend_handle}` : ""}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="thai-safe inline-flex w-fit items-center gap-1.5 rounded-full bg-[#FEF3C7] px-3 py-1 text-[11px] font-semibold text-[#92400E]">
+                        <Lock className="h-3 w-3 stroke-[2]" aria-hidden="true" />
+                        <span>
+                          {isTh
+                            ? `มีคนช่วยดันแล้ว ${Math.max(1, sc.buzz_count)} Buzz — รอเจ้าตัวมากดรับสิทธิ์`
+                            : `${Math.max(1, sc.buzz_count)} Buzzes waiting — Pending claim`}
+                        </span>
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
             <div className="flex items-center justify-between text-xs text-[#475569]">
               <span className="tabular-nums">
                 {t.community.showingPrefix} {filteredDirectory.length}{" "}
@@ -1747,14 +1887,22 @@ export function CommunityClient({
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => setSelectedMember(null)}
-                  aria-label={isTh ? "ปิดหน้าต่าง" : "Close modal"}
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
-                >
-                  <X className="h-4 w-4 stroke-[2]" aria-hidden="true" />
-                </button>
+                <div className="flex shrink-0 items-center gap-2">
+                  <Link
+                    href={`/u/${encodeURIComponent(modalMember.gsa_id || modalMember.uid)}`}
+                    className="thai-safe inline-flex min-h-[36px] items-center rounded-full border border-black/10 bg-[#FAF9F6] px-3 text-xs font-semibold text-[#111315] hover:bg-[#F1F5F9]"
+                  >
+                    {isTh ? "หน้า Portfolio" : "Portfolio"}
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedMember(null)}
+                    aria-label={isTh ? "ปิดหน้าต่าง" : "Close modal"}
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
+                  >
+                    <X className="h-4 w-4 stroke-[2]" aria-hidden="true" />
+                  </button>
+                </div>
               </div>
 
               {/* Modal Body (Scrollable) */}

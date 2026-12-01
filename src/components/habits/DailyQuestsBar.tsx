@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { useLocale } from "@/components/i18n/LocaleContext";
 import { useAppShell } from "@/components/shell/AppShellContext";
-import { claimDailyQuestBox } from "@/lib/local-backup";
+import { queueDailyQuestBoxGift } from "@/lib/local-backup";
 import { formatUniversityCompact } from "@/lib/universities";
 
 export function DailyQuestsBar() {
@@ -21,9 +21,10 @@ export function DailyQuestsBar() {
   const isTh = locale === "th";
   const {
     profile,
-    setWallet,
     habitState,
     refreshHabitState,
+    refreshPendingGifts,
+    openGiftBoxModal,
     performCheckIn,
     openGachaModal,
     showToast,
@@ -35,24 +36,20 @@ export function DailyQuestsBar() {
 
   const handleClaimDailyBox = () => {
     if (!habitState.allQuestsDone || habitState.dailyBoxClaimed) return;
-    const res = claimDailyQuestBox(profile.uid, profile.university);
-    if (!res.claimed) return;
+    const res = queueDailyQuestBoxGift(profile.uid);
+    if (!res.queued) return;
 
-    setWallet((prev) => ({
-      ...prev,
-      weekly_buzz_more: prev.weekly_buzz_more + res.pointsAwarded,
-      season_buzz_more: prev.season_buzz_more + res.pointsAwarded,
-    }));
     refreshHabitState();
+    refreshPendingGifts();
     showToast(
       isTh
-        ? `เปิดกล่องรายวันสำเร็จ · รับ +${res.pointsAwarded} แต้มมหาลัย + ${res.freeSpinsAdded} สิทธิ์สุ่มกาชาฟรี`
-        : `Daily Box claimed · +${res.pointsAwarded} University Pts + ${res.freeSpinsAdded} Free Gacha Spin`,
+        ? `ส่งรางวัลภารกิจรายวัน (+${res.points} แต้ม + ${res.freeSpins} สุ่มฟรี) เข้ากล่องรางวัล 24 ชม. แล้ว!`
+        : `Daily Box (+${res.points} pts + ${res.freeSpins} Free Spin) sent to your 24h Gift Vault!`,
       "success",
       {
         action: {
-          label: isTh ? "เปิดกาชา" : "Open Gacha",
-          onClick: openGachaModal,
+          label: isTh ? "เปิดกล่องรางวัล" : "Open Gift Vault",
+          onClick: openGiftBoxModal,
         },
         duration: 6000,
       },

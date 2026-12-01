@@ -13,6 +13,7 @@ import {
   Check,
   CheckCircle2,
   Crown,
+  Gift,
   Lightbulb,
   Link2,
   Lock,
@@ -45,6 +46,7 @@ import {
 } from "@/components/icons/PlatformIcons";
 import { useAppShell } from "@/components/shell/AppShellContext";
 import { useModalPresence } from "@/components/shell/SnackbarContext";
+import { ShadowBoostTabForm } from "@/components/submit/ShadowBoostTabForm";
 import type { ClipItem, PlatformType } from "@/types/buzz";
 
 interface SubmitMissionSheetProps {
@@ -366,6 +368,7 @@ export function SubmitMissionSheet({
   );
 
   const [isDesktop, setIsDesktop] = useState(false);
+  const [activeSheetTab, setActiveSheetTab] = useState<"self" | "shadow">("self");
   const [step, setStep] = useState<WizardStep>(1);
   const [mode, setMode] = useState<SubmissionMode>("current");
   const [backlogWeek, setBacklogWeek] = useState<number>(
@@ -398,6 +401,7 @@ export function SubmitMissionSheet({
   useEffect(() => {
     if (!open) return;
 
+    setActiveSheetTab("self");
     setStep(1);
     setMode("current");
     setBacklogWeek(Math.max(1, currentCampaignWeek - 1));
@@ -704,8 +708,47 @@ export function SubmitMissionSheet({
 
   const wizardContent = (
     <div className="flex flex-col gap-5 pb-2">
-      {/* Top 3-Step Interactive Stepper Bar */}
-      <nav
+      {/* Top Mode Switcher: My Mission vs Shadow Boost Friend (+20 Uni Pts) */}
+      <div className="grid grid-cols-2 gap-1.5 rounded-full border border-black/[0.06] bg-[#FAF9F6] p-1">
+        <button
+          type="button"
+          onClick={() => setActiveSheetTab("self")}
+          className={`thai-safe inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors ${
+            activeSheetTab === "self"
+              ? "bg-white text-[#111315] shadow-[0_1px_3px_rgba(15,23,42,0.08)]"
+              : "text-[#64748B] hover:text-[#111315]"
+          }`}
+        >
+          <Ticket className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+          <span className="truncate">
+            {locale === "th" ? "ส่งคลิปของตัวเอง" : "My Mission"}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveSheetTab("shadow")}
+          className={`thai-safe inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors ${
+            activeSheetTab === "shadow"
+              ? "bg-[#111315] text-white shadow-[0_1px_3px_rgba(15,23,42,0.16)]"
+              : "text-[#92400E] hover:bg-white/60"
+          }`}
+        >
+          <Gift className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+          <span className="truncate">
+            {locale === "th"
+              ? "แอบดันคลิปเพื่อน (+20 แต้ม)"
+              : "Shadow Boost (+20 pts)"}
+          </span>
+        </button>
+      </div>
+
+      {activeSheetTab === "shadow" ? (
+        <ShadowBoostTabForm onClose={onClose} />
+      ) : (
+        <>
+          {/* Top 3-Step Interactive Stepper Bar */}
+          <nav
         aria-label={locale === "th" ? "ขั้นตอนการส่งภารกิจ" : "Submission steps"}
         className="grid grid-cols-3 gap-2 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-1.5"
       >
@@ -1518,6 +1561,8 @@ export function SubmitMissionSheet({
           </div>
         ) : null}
       </form>
+        </>
+      )}
     </div>
   );
 

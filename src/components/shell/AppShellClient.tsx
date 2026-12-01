@@ -12,6 +12,7 @@ import {
   Bug,
   Check,
   Flame,
+  Gift,
   Hexagon,
   Inbox,
   PanelLeftClose,
@@ -24,9 +25,14 @@ import {
 import { BuzzBoltIcon, HoneyIcon } from "@/components/icons/PlatformIcons";
 import { computeTicketSummary } from "@/lib/buzz";
 import {
+  claimAllPendingGifts,
   claimPendingReferralOnLogin,
+  claimShadowClipsForUser,
+  getActivePendingGifts,
   getDailyHabitState,
+  getPendingShadowClaimSlug,
   getReadKudosIds,
+  getShadowBoostClips,
   mergeClipsWithLocalBackup,
   mergeWalletWithLocalBackup,
   performDailyCheckIn,
@@ -35,9 +41,18 @@ import {
   type DailyHabitState,
 } from "@/lib/local-backup";
 import { formatUniversityCompact } from "@/lib/universities";
-import type { ClipItem, UserProfile, WalletSummary } from "@/types/buzz";
+import type {
+  ClipItem,
+  PendingGiftItem,
+  ShadowBoostClip,
+  StoryCardPayload,
+  UserProfile,
+  WalletSummary,
+} from "@/types/buzz";
 import { useLocale, LocaleSwitcher } from "@/components/i18n/LocaleContext";
 import { HoneyGachaModal } from "@/components/habits/HoneyGachaModal";
+import { PendingGiftBoxModal } from "@/components/habits/PendingGiftBoxModal";
+import { StoryFlexModal } from "@/components/shared/StoryFlexModal";
 import { UserAvatar } from "@/components/shared/UserAvatar";
 import {
   AppShellContext,
@@ -100,6 +115,12 @@ function AppShellInner({
     getDailyHabitState(initialProfile.uid, initialWallet.daily_buzz_count),
   );
   const [gachaOpen, setGachaOpen] = useState(false);
+  const [pendingGifts, setPendingGifts] = useState<PendingGiftItem[]>([]);
+  const [giftBoxOpen, setGiftBoxOpen] = useState(false);
+  const [storyPayload, setStoryPayload] = useState<StoryCardPayload | null>(
+    null,
+  );
+  const [shadowClips, setShadowClips] = useState<ShadowBoostClip[]>([]);
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
 
@@ -124,6 +145,24 @@ function AppShellInner({
       initialProfile.gsa_id,
       initialProfile.university,
     );
+
+    // Auto-claim pending Shadow Boost clip if user just logged in from /claim/[slug]
+    const pendingSlug = getPendingShadowClaimSlug();
+    if (pendingSlug) {
+      const claimRes = claimShadowClipsForUser(
+        initialProfile.uid,
+        initialProfile,
+        pendingSlug,
+      );
+      if (claimRes.claimedClips.length > 0) {
+        showToast(
+          locale === "th"
+            ? `รับสิทธิ์คลิปที่เพื่อนแอบช่วยดัน (${claimRes.totalBuzzesTransferred} Buzz) สำเร็จ! เปิดกล่องรางวัลเพื่อรับโบนัส +25 แต้ม`
+            : `Claimed your friend-boosted clip (${claimRes.totalBuzzesTransferred} Buzzes)! Open Gift Vault for +25 pts`,
+          "success",
+        );
+      }
+    }
 
     const backup = readLocalBackup(initialProfile.uid);
     const resolvedAvatar = initialProfile.avatar_url || backup.avatarUrl || null;
@@ -157,6 +196,8 @@ function AppShellInner({
     setHabitState(
       getDailyHabitState(initialProfile.uid, merged.wallet.daily_buzz_count),
     );
+    setPendingGifts(getActivePendingGifts(initialProfile.uid));
+    setShadowClips(getShadowBoostClips());
 
     if (referralResult.claimed) {
       showToast(
@@ -183,6 +224,49 @@ function AppShellInner({
   const refreshHabitState = useCallback(() => {
     setHabitState(getDailyHabitState(profile.uid, wallet.daily_buzz_count));
   }, [profile.uid, wallet.daily_buzz_count]);
+
+  const refreshPendingGifts = useCallback(() => {
+    setPendingGifts(getActivePendingGifts(profile.uid));
+  }, [profile.uid]);
+
+  const refreshShadowClips = useCallback(() => {
+    setShadowClips(getShadowBoostClips());
+  }, []);
+
+  const openGiftBoxModal = useCallback(() => {
+    setPendingGifts(getActivePendingGifts(profile.uid));
+    setGiftBoxOpen(true);
+  }, [profile.uid]);
+
+  const openStoryModal = useCallback((payload: StoryCardPayload) => {
+    setStoryPayload(payload);
+  }, []);
+
+  const handleClaimAllGifts = useCallback(() => {
+    const res = claimAllPendingGifts(profile.uid, profile.university);
+    if (res.claimedCount > 0) {
+      setWallet((prev) => ({
+        ...prev,
+        weekly_buzz_more: prev.weekly_buzz_more + res.totalPoints,
+        season_buzz_more: prev.season_buzz_more + res.totalPoints,
+      }));
+      setPendingGifts(getActivePendingGifts(profile.uid));
+      setHabitState(getDailyHabitState(profile.uid, wallet.daily_buzz_count));
+      showToast(
+        locale === "th"
+          ? `เปิดรับรางวัลทั้งหมดแล้ว (+${res.totalPoints} แต้มมหาลัย${res.totalFreeSpins > 0 ? ` · +${res.totalFreeSpins} สุ่มฟรี` : ""})`
+          : `Claimed all rewards (+${res.totalPoints} Uni Pts${res.totalFreeSpins > 0 ? ` · +${res.totalFreeSpins} Free Spins` : ""})`,
+        "success",
+      );
+    }
+    return res;
+  }, [
+    locale,
+    profile.uid,
+    profile.university,
+    showToast,
+    wallet.daily_buzz_count,
+  ]);
 
   useEffect(() => {
     setHabitState(getDailyHabitState(profile.uid, wallet.daily_buzz_count));
@@ -285,6 +369,12 @@ function AppShellInner({
       refreshHabitState,
       performCheckIn,
       openGachaModal,
+      pendingGifts,
+      refreshPendingGifts,
+      openGiftBoxModal,
+      openStoryModal,
+      shadowClips,
+      refreshShadowClips,
       openSubmitSheet,
       showToast,
       refreshAppData,
@@ -300,6 +390,12 @@ function AppShellInner({
       refreshHabitState,
       performCheckIn,
       openGachaModal,
+      pendingGifts,
+      refreshPendingGifts,
+      openGiftBoxModal,
+      openStoryModal,
+      shadowClips,
+      refreshShadowClips,
       openSubmitSheet,
       showToast,
       refreshAppData,
@@ -600,6 +696,23 @@ function AppShellInner({
                   </span>
                 ) : null}
               </button>
+              <button
+                type="button"
+                onClick={openGiftBoxModal}
+                title={
+                  locale === "th"
+                    ? `กล่องรางวัลรอรับ (${pendingGifts.length})`
+                    : `Pending Gift Vault (${pendingGifts.length})`
+                }
+                className="relative flex h-9 w-11 items-center justify-center rounded-xl border border-black/[0.06] bg-[#FAF9F6] text-[#111315] transition-colors hover:bg-[#F1F5F9]"
+              >
+                <Gift className="h-4 w-4 stroke-[1.75]" aria-hidden="true" />
+                {pendingGifts.length > 0 ? (
+                  <span className="tabular-nums absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#EA4335] px-1 text-[10px] font-semibold text-white">
+                    {pendingGifts.length}
+                  </span>
+                ) : null}
+              </button>
               <Link
                 href="/profile"
                 title={profile.nickname || t.nav.profile}
@@ -615,6 +728,40 @@ function AppShellInner({
             </div>
           ) : (
             <div className="flex flex-col gap-2.5 border-t border-[#E2E8F0] p-4">
+              {/* 24-Hour Pending Gift Box Strip */}
+              <button
+                type="button"
+                onClick={openGiftBoxModal}
+                className={`taste-btn thai-safe flex min-h-[40px] items-center justify-between gap-2 rounded-xl border px-3 py-1.5 text-left transition-colors ${
+                  pendingGifts.length > 0
+                    ? "border-[#D97706]/30 bg-[#FFFBEB] text-[#111315] hover:bg-[#FEF3C7]"
+                    : "border-black/[0.06] bg-[#FAF9F6] text-[#475569] hover:bg-[#F1F5F9]"
+                }`}
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <Gift
+                    className={`h-4 w-4 shrink-0 stroke-[1.75] ${
+                      pendingGifts.length > 0
+                        ? "text-[#B45309]"
+                        : "text-[#64748B]"
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span className="truncate text-xs font-semibold">
+                    {locale === "th" ? "กล่องรางวัลรอรับ" : "Gift Vault (24h)"}
+                  </span>
+                </span>
+                {pendingGifts.length > 0 ? (
+                  <span className="tabular-nums shrink-0 rounded-full bg-[#111315] px-2 py-0.5 text-[10px] font-semibold text-white">
+                    {pendingGifts.length} · 24h
+                  </span>
+                ) : (
+                  <span className="text-[10px] font-medium text-[#94A3B8]">
+                    0
+                  </span>
+                )}
+              </button>
+
               {/* Sleek Daily Check-In & Fire Streak Widget */}
               <div className="grid grid-cols-2 gap-2">
                 <button
@@ -771,6 +918,21 @@ function AppShellInner({
             <div slot="trailing" className="flex items-center gap-1.5 pr-2">
               <button
                 type="button"
+                onClick={openGiftBoxModal}
+                aria-label={locale === "th" ? "กล่องรางวัลรอรับ" : "Gift Vault"}
+                className={`relative inline-flex min-h-[30px] items-center gap-1 rounded-lg border px-2 py-1 text-xs font-semibold ${
+                  pendingGifts.length > 0
+                    ? "border-[#D97706]/35 bg-[#FFFBEB] text-[#92400E]"
+                    : "border-black/6 bg-[#FAF9F6] text-[#475569]"
+                }`}
+              >
+                <Gift className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+                {pendingGifts.length > 0 ? (
+                  <span className="tabular-nums">{pendingGifts.length}</span>
+                ) : null}
+              </button>
+              <button
+                type="button"
                 onClick={performCheckIn}
                 aria-label={locale === "th" ? "เช็กอินรายวัน" : "Daily Check-In"}
                 className={`tabular-nums inline-flex min-h-[30px] items-center gap-1 rounded-lg border px-2 py-1 text-xs font-semibold ${
@@ -875,6 +1037,19 @@ function AppShellInner({
         <HoneyGachaModal
           open={gachaOpen}
           onClose={() => setGachaOpen(false)}
+        />
+        <PendingGiftBoxModal
+          open={giftBoxOpen}
+          gifts={pendingGifts}
+          locale={locale}
+          onClaimAll={handleClaimAllGifts}
+          onClose={() => setGiftBoxOpen(false)}
+        />
+        <StoryFlexModal
+          open={Boolean(storyPayload)}
+          payload={storyPayload}
+          locale={locale}
+          onClose={() => setStoryPayload(null)}
         />
       </div>
     </AppShellContext.Provider>

@@ -6,9 +6,18 @@ import {
   computeBacklogTicketSummary,
   getBangkokDateString,
 } from "@/lib/buzz";
+import {
+  buildShadowClaimSlug,
+  encodeShadowHelpPrompt,
+} from "@/lib/shadow-codec";
 import type {
   ClipItem,
   HoneyRewardTier,
+  PendingGiftItem,
+  PendingGiftSource,
+  PlatformType,
+  ShadowBoostClip,
+  ShadowBoostComment,
   SupportKudosItem,
   SystemFeedbackItem,
   UniversityRankingEntry,
@@ -189,13 +198,19 @@ export interface UserLocalBackup {
   gachaBoostRemaining: number;
   gachaVipFreeTickets: number;
   gachaUnlockedBadgeIds: string[];
+  shadowBoostBonusPoints: number;
+  pendingGifts: PendingGiftItem[];
+  claimedGiftBonusPoints: number;
+  claimedShadowSlugs: string[];
   updated_at: string;
 }
 
 type BackupStore = Record<string, UserLocalBackup>;
 
 const PENDING_REF_STORAGE_KEY = "gsa_buzz_pending_ref";
+const PENDING_SHADOW_CLAIM_KEY = "gsa_buzz_pending_shadow_claim";
 const GACHA_TICKER_STORAGE_KEY = "gsa_buzz_gacha_ticker_v1";
+const SHADOW_CLIPS_STORAGE_KEY = "gsa_buzz_shadow_clips_v1";
 
 function getYesterdayBangkokDate(todayStr: string): string {
   try {
@@ -252,6 +267,10 @@ function emptyBackup(): UserLocalBackup {
     gachaBoostRemaining: 0,
     gachaVipFreeTickets: 0,
     gachaUnlockedBadgeIds: [],
+    shadowBoostBonusPoints: 0,
+    pendingGifts: [],
+    claimedGiftBonusPoints: 0,
+    claimedShadowSlugs: [],
     updated_at: "",
   };
 }
@@ -328,6 +347,12 @@ function normalizeEntry(raw: Partial<UserLocalBackup> | undefined): UserLocalBac
     gachaVipFreeTickets: Number(raw.gachaVipFreeTickets ?? 0),
     gachaUnlockedBadgeIds: Array.isArray(raw.gachaUnlockedBadgeIds)
       ? raw.gachaUnlockedBadgeIds
+      : [],
+    shadowBoostBonusPoints: Number(raw.shadowBoostBonusPoints ?? 0),
+    pendingGifts: Array.isArray(raw.pendingGifts) ? raw.pendingGifts : [],
+    claimedGiftBonusPoints: Number(raw.claimedGiftBonusPoints ?? 0),
+    claimedShadowSlugs: Array.isArray(raw.claimedShadowSlugs)
+      ? raw.claimedShadowSlugs
       : [],
     updated_at: typeof raw.updated_at === "string" ? raw.updated_at : "",
   };
@@ -459,7 +484,9 @@ export function getLocalPendingBonusPoints(uid: string): number {
     (backup.referralBonusPoints || 0) +
     (backup.checkInBonusPoints || 0) +
     (backup.dailyQuestBonusPoints || 0) +
-    (backup.gachaBonusPoints || 0)
+    (backup.gachaBonusPoints || 0) +
+    (backup.shadowBoostBonusPoints || 0) +
+    (backup.claimedGiftBonusPoints || 0)
   );
 }
 
@@ -1511,4 +1538,537 @@ export function activateFreeGachaVipPin(
   writeStore(store);
   return entry;
 }
+
+// ---------------------------------------------------------------------------
+// 24-Hour Pending Gift Box ("กล่องรางวัลรอรับ") — Loss Aversion Engine
+// ---------------------------------------------------------------------------
+
+const GIFT_TTL_MS = 24 * 60 * 60 * 1000;
+
+export function getActivePendingGifts(uid: string): PendingGiftItem[] {
+  if (!uid) return [];
+  const backup = readLocalBackup(uid);
+  const now = Date.now();
+  return backup.pendingGifts.filter((gift) => {
+    if (gift.claimed_at) return false;
+    const exp = new Date(gift.expires_at).getTime();
+    return Number.isFinite(exp) && exp > now;
+  });
+}
+
+export function enqueuePendingGift(
+  uid: string,
+  input: {
+    id: string;
+    source: PendingGiftSource;
+    titleTh: string;
+    titleEn: string;
+    subtitleTh?: string;
+    subtitleEn?: string;
+    points: number;
+    freeSpins?: number;
+  },
+): { added: boolean; activeGifts: PendingGiftItem[] } {
+  if (!uid || !input.id) return { added: false, activeGifts: [] };
+  const store = readStore();
+  const current = normalizeEntry(store[uid]);
+  const exists = current.pendingGifts.some((g) => g.id === input.id);
+  if (exists) {
+    return { added: false, activeGifts: getActivePendingGifts(uid) };
+  }
+
+  const now = Date.now();
+  const item: PendingGiftItem = {
+    id: input.id,
+    source: input.source,
+    titleTh: input.titleTh,
+    titleEn: input.titleEn,
+    subtitleTh: input.subtitleTh,
+    subtitleEn: input.subtitleEn,
+    points: Math.max(0, Math.round(input.points)),
+    freeSpins: Math.max(0, Math.round(input.freeSpins ?? 0)),
+    created_at: new Date(now).toISOString(),
+    expires_at: new Date(now + GIFT_TTL_MS).toISOString(),
+    claimed_at: null,
+  };
+
+  store[uid] = {
+    ...current,
+    pendingGifts: [item, ...current.pendingGifts].slice(0, 60),
+    updated_at: new Date(now).toISOString(),
+  };
+  writeStore(store);
+  return { added: true, activeGifts: getActivePendingGifts(uid) };
+}
+
+export function claimAllPendingGifts(
+  uid: string,
+  university: string | null | undefined,
+): { claimedCount: number; totalPoints: number; totalFreeSpins: number } {
+  if (!uid) return { claimedCount: 0, totalPoints: 0, totalFreeSpins: 0 };
+  const store = readStore();
+  const current = normalizeEntry(store[uid]);
+  const now = Date.now();
+  const nowIso = new Date(now).toISOString();
+
+  let claimedCount = 0;
+  let totalPoints = 0;
+  let totalFreeSpins = 0;
+
+  const updatedGifts = current.pendingGifts.map((gift) => {
+    const exp = new Date(gift.expires_at).getTime();
+    if (!gift.claimed_at && Number.isFinite(exp) && exp > now) {
+      claimedCount += 1;
+      totalPoints += Math.max(0, Number(gift.points) || 0);
+      totalFreeSpins += Math.max(0, Number(gift.freeSpins) || 0);
+      return { ...gift, claimed_at: nowIso };
+    }
+    return gift;
+  });
+
+  if (claimedCount === 0) {
+    return { claimedCount: 0, totalPoints: 0, totalFreeSpins: 0 };
+  }
+
+  const uni = (university ?? "").trim();
+  const prevUni = uni ? Number(current.universityBonusPoints[uni] ?? 0) : 0;
+
+  store[uid] = {
+    ...current,
+    pendingGifts: updatedGifts,
+    claimedGiftBonusPoints: (current.claimedGiftBonusPoints || 0) + totalPoints,
+    freeGachaSpins: (current.freeGachaSpins || 0) + totalFreeSpins,
+    universityBonusPoints:
+      uni && totalPoints > 0
+        ? { ...current.universityBonusPoints, [uni]: prevUni + totalPoints }
+        : current.universityBonusPoints,
+    updated_at: nowIso,
+  };
+  writeStore(store);
+
+  return { claimedCount, totalPoints, totalFreeSpins };
+}
+
+export function queueAchievementGifts(
+  uid: string,
+  unlockedBadges: Array<{
+    id: string;
+    nameTh: string;
+    nameEn: string;
+    uniPoints: number;
+  }>,
+): { queuedCount: number; queuedPoints: number } {
+  if (!uid || unlockedBadges.length === 0) {
+    return { queuedCount: 0, queuedPoints: 0 };
+  }
+  const store = readStore();
+  const current = normalizeEntry(store[uid]);
+  const claimedSet = new Set(current.claimedAchievementIds);
+  const existingGiftIds = new Set(current.pendingGifts.map((g) => g.id));
+
+  const now = Date.now();
+  const newGifts: PendingGiftItem[] = [];
+
+  for (const badge of unlockedBadges) {
+    const giftId = `ach-${badge.id}`;
+    if (
+      !claimedSet.has(badge.id) &&
+      !existingGiftIds.has(giftId) &&
+      badge.uniPoints > 0
+    ) {
+      claimedSet.add(badge.id);
+      newGifts.push({
+        id: giftId,
+        source: "ACHIEVEMENT",
+        titleTh: `โบนัสตราความสำเร็จ: ${badge.nameTh}`,
+        titleEn: `Achievement Bonus: ${badge.nameEn}`,
+        subtitleTh: "เปิดรับภายใน 24 ชม. เพื่อบวกคะแนนให้มหาลัย",
+        subtitleEn: "Claim within 24h to credit your university",
+        points: badge.uniPoints,
+        freeSpins: 0,
+        created_at: new Date(now).toISOString(),
+        expires_at: new Date(now + GIFT_TTL_MS).toISOString(),
+        claimed_at: null,
+      });
+    }
+  }
+
+  if (newGifts.length === 0) {
+    return { queuedCount: 0, queuedPoints: 0 };
+  }
+
+  store[uid] = {
+    ...current,
+    claimedAchievementIds: Array.from(claimedSet),
+    pendingGifts: [...newGifts, ...current.pendingGifts].slice(0, 60),
+    updated_at: new Date(now).toISOString(),
+  };
+  writeStore(store);
+
+  return {
+    queuedCount: newGifts.length,
+    queuedPoints: newGifts.reduce((sum, g) => sum + g.points, 0),
+  };
+}
+
+export function queueDailyQuestBoxGift(uid: string): {
+  queued: boolean;
+  points: number;
+  freeSpins: number;
+} {
+  if (!uid) return { queued: false, points: 0, freeSpins: 0 };
+  const today = getBangkokDateString();
+  const store = readStore();
+  const current = normalizeEntry(store[uid]);
+  if (current.dailyQuestClaimDate === today) {
+    return { queued: false, points: 0, freeSpins: 0 };
+  }
+
+  const now = Date.now();
+  const gift: PendingGiftItem = {
+    id: `daily-quest-${today}`,
+    source: "DAILY_QUEST",
+    titleTh: "กล่องภารกิจรายวันครบ 3/3",
+    titleEn: "Daily Quests Completed (3/3)",
+    subtitleTh: "รับ +30 แต้มมหาลัย + 1 สุ่มกาชาฟรี",
+    subtitleEn: "Claim +30 Uni Pts + 1 Free Gacha Spin",
+    points: 30,
+    freeSpins: 1,
+    created_at: new Date(now).toISOString(),
+    expires_at: new Date(now + GIFT_TTL_MS).toISOString(),
+    claimed_at: null,
+  };
+
+  store[uid] = {
+    ...current,
+    dailyQuestClaimDate: today,
+    pendingGifts: [gift, ...current.pendingGifts].slice(0, 60),
+    updated_at: new Date(now).toISOString(),
+  };
+  writeStore(store);
+
+  return { queued: true, points: 30, freeSpins: 1 };
+}
+
+// ---------------------------------------------------------------------------
+// Shadow Boost — Secretly Submit & Boost Unregistered Friends (+20 Uni Pts)
+// ---------------------------------------------------------------------------
+
+export function getShadowBoostClips(): ShadowBoostClip[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(SHADOW_CLIPS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? (parsed as ShadowBoostClip[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeShadowBoostClips(clips: ShadowBoostClip[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      SHADOW_CLIPS_STORAGE_KEY,
+      JSON.stringify(clips.slice(0, 80)),
+    );
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function createLocalShadowBoostClip(input: {
+  nominatorUid: string;
+  nominatorName: string;
+  nominatorUniversity: string;
+  friendName: string;
+  friendHandle: string;
+  friendUniversity: string;
+  friendGsaId?: string | null;
+  platform: PlatformType;
+  videoUrl: string;
+  normalizedUrl: string;
+  dbClipId?: string | null;
+}): { shadowClip: ShadowBoostClip; pointsAwarded: number } {
+  const claimSlug = buildShadowClaimSlug(
+    input.friendHandle || input.friendName,
+    input.friendGsaId,
+  );
+  const nowIso = new Date().toISOString();
+  const clipId =
+    input.dbClipId ||
+    `shadow-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+
+  const shadowClip: ShadowBoostClip = {
+    clip_id: clipId,
+    claim_slug: claimSlug,
+    friend_name: input.friendName.trim(),
+    friend_handle: input.friendHandle.trim().replace(/^@+/, ""),
+    friend_university: input.friendUniversity.trim(),
+    friend_gsa_id: input.friendGsaId?.trim().toUpperCase() || null,
+    platform: input.platform,
+    video_url: input.videoUrl.trim(),
+    normalized_url: input.normalizedUrl.trim(),
+    nominator_uid: input.nominatorUid,
+    nominator_name: input.nominatorName.trim() || "GSA Friend",
+    nominator_university: input.nominatorUniversity.trim(),
+    buzz_count: 1, // Nominator's initial boost
+    comments: [],
+    claimed_by_uid: null,
+    claimed_at: null,
+    created_at: nowIso,
+  };
+
+  const existing = getShadowBoostClips().filter((c) => c.clip_id !== clipId);
+  writeShadowBoostClips([shadowClip, ...existing]);
+
+  // Immediately award +20 University Points to the nominator!
+  const pointsAwarded = 20;
+  if (input.nominatorUid) {
+    const store = readStore();
+    const current = normalizeEntry(store[input.nominatorUid]);
+    const uni = input.nominatorUniversity.trim();
+    const prevUni = uni ? Number(current.universityBonusPoints[uni] ?? 0) : 0;
+    store[input.nominatorUid] = {
+      ...current,
+      shadowBoostBonusPoints:
+        (current.shadowBoostBonusPoints || 0) + pointsAwarded,
+      universityBonusPoints: uni
+        ? { ...current.universityBonusPoints, [uni]: prevUni + pointsAwarded }
+        : current.universityBonusPoints,
+      updated_at: nowIso,
+    };
+    writeStore(store);
+  }
+
+  return { shadowClip, pointsAwarded };
+}
+
+export function shadowClipToWaveClipItem(
+  shadow: ShadowBoostClip,
+  weekId: string,
+  currentUid?: string | null,
+  supportedSet?: Set<string>,
+): ClipItem & {
+  wave_number: 1;
+  is_supported_by_me: boolean;
+  is_own_clip: boolean;
+} {
+  return {
+    clip_id: shadow.clip_id,
+    creator_uid: shadow.claimed_by_uid || `shadow-owner-${shadow.claim_slug}`,
+    creator_name: shadow.friend_name,
+    creator_gsa_id: shadow.friend_gsa_id || `@${shadow.friend_handle || shadow.claim_slug}`,
+    creator_university: shadow.friend_university,
+    creator_avatar_url: null,
+    week_id: weekId,
+    mission_week: CURRENT_CAMPAIGN_WEEK,
+    mission_number: 1,
+    platform: shadow.platform,
+    video_url: shadow.video_url,
+    normalized_url: shadow.normalized_url,
+    video_links: [
+      {
+        platform: shadow.platform,
+        url: shadow.video_url,
+        normalized_url: shadow.normalized_url,
+      },
+    ],
+    buzz_count: shadow.buzz_count,
+    help_prompt: encodeShadowHelpPrompt({
+      slug: shadow.claim_slug,
+      handle: shadow.friend_handle,
+      friendName: shadow.friend_name,
+      university: shadow.friend_university,
+      gsaId: shadow.friend_gsa_id,
+      nominatorName: shadow.nominator_name,
+      note: "",
+    }),
+    created_at: shadow.created_at,
+    is_shadow_boost: !shadow.claimed_by_uid,
+    shadow_claim_slug: shadow.claim_slug,
+    shadow_target_handle: shadow.friend_handle,
+    shadow_target_name: shadow.friend_name,
+    shadow_target_gsa_id: shadow.friend_gsa_id,
+    shadow_nominator_uid: shadow.nominator_uid,
+    shadow_nominator_name: shadow.nominator_name,
+    wave_number: 1,
+    is_supported_by_me: Boolean(supportedSet?.has(shadow.clip_id)),
+    is_own_clip: Boolean(currentUid && shadow.claimed_by_uid === currentUid),
+  };
+}
+
+export function recordShadowClipBuzz(
+  clipId: string,
+  comment: Omit<ShadowBoostComment, "id" | "created_at">,
+): ShadowBoostClip | null {
+  const clips = getShadowBoostClips();
+  const idx = clips.findIndex((c) => c.clip_id === clipId);
+  if (idx === -1) return null;
+
+  const target = clips[idx];
+  const updated: ShadowBoostClip = {
+    ...target,
+    buzz_count: (target.buzz_count || 0) + 1,
+    comments: [
+      {
+        ...comment,
+        id: `sc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        created_at: new Date().toISOString(),
+      },
+      ...target.comments,
+    ].slice(0, 50),
+  };
+
+  clips[idx] = updated;
+  writeShadowBoostClips(clips);
+  return updated;
+}
+
+export function getShadowClipsBySlug(slug: string): ShadowBoostClip[] {
+  const normalized = slug.trim().toLowerCase().replace(/^@+/, "");
+  if (!normalized) return [];
+  return getShadowBoostClips().filter((clip) => {
+    return (
+      clip.claim_slug.toLowerCase() === normalized ||
+      clip.friend_handle.toLowerCase() === normalized ||
+      (clip.friend_gsa_id && clip.friend_gsa_id.toLowerCase() === normalized) ||
+      clip.friend_name.toLowerCase() === normalized
+    );
+  });
+}
+
+export function setPendingShadowClaimSlug(slug: string): void {
+  if (typeof window === "undefined") return;
+  const clean = slug.trim().toLowerCase();
+  if (!clean) return;
+  try {
+    window.localStorage.setItem(PENDING_SHADOW_CLAIM_KEY, clean);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function getPendingShadowClaimSlug(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage.getItem(PENDING_SHADOW_CLAIM_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function clearPendingShadowClaimSlug(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(PENDING_SHADOW_CLAIM_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function claimShadowClipsForUser(
+  uid: string,
+  profile: {
+    nickname?: string | null;
+    gsa_id?: string | null;
+    university?: string | null;
+    avatar_url?: string | null;
+  },
+  slugOrHandle: string,
+): { claimedClips: ShadowBoostClip[]; totalBuzzesTransferred: number } {
+  if (!uid || !slugOrHandle) {
+    return { claimedClips: [], totalBuzzesTransferred: 0 };
+  }
+  const normalized = slugOrHandle.trim().toLowerCase().replace(/^@+/, "");
+  const all = getShadowBoostClips();
+  const nowIso = new Date().toISOString();
+  const claimedClips: ShadowBoostClip[] = [];
+  let totalBuzzesTransferred = 0;
+
+  const updated = all.map((clip) => {
+    const matches =
+      !clip.claimed_by_uid &&
+      (clip.claim_slug.toLowerCase() === normalized ||
+        clip.friend_handle.toLowerCase() === normalized ||
+        (clip.friend_gsa_id &&
+          clip.friend_gsa_id.toLowerCase() === normalized));
+    if (!matches) return clip;
+    const nextClip: ShadowBoostClip = {
+      ...clip,
+      claimed_by_uid: uid,
+      claimed_at: nowIso,
+    };
+    claimedClips.push(nextClip);
+    totalBuzzesTransferred += clip.buzz_count || 1;
+    return nextClip;
+  });
+
+  if (claimedClips.length > 0) {
+    writeShadowBoostClips(updated);
+    const store = readStore();
+    const current = normalizeEntry(store[uid]);
+    const transferredClipItems: ClipItem[] = claimedClips.map((sc) => ({
+      clip_id: sc.clip_id,
+      creator_uid: uid,
+      creator_name: profile.nickname || sc.friend_name,
+      creator_gsa_id: profile.gsa_id || sc.friend_gsa_id || "",
+      creator_university: profile.university || sc.friend_university,
+      creator_avatar_url: profile.avatar_url || null,
+      week_id: `W${CURRENT_CAMPAIGN_WEEK}`,
+      mission_week: CURRENT_CAMPAIGN_WEEK,
+      mission_number: 1,
+      platform: sc.platform,
+      video_url: sc.video_url,
+      normalized_url: sc.normalized_url,
+      video_links: [
+        {
+          platform: sc.platform,
+          url: sc.video_url,
+          normalized_url: sc.normalized_url,
+        },
+      ],
+      buzz_count: sc.buzz_count,
+      help_prompt: "",
+      created_at: sc.created_at,
+    }));
+
+    const mergedClips = [
+      ...transferredClipItems,
+      ...current.clips.filter(
+        (c) => !claimedClips.some((sc) => sc.clip_id === c.clip_id),
+      ),
+    ];
+
+    const claimGift: PendingGiftItem = {
+      id: `shadow-claim-${normalized}-${Date.now()}`,
+      source: "SHADOW_CLAIM",
+      titleTh: `รับสิทธิ์คลิปที่เพื่อนแอบช่วยดัน (${totalBuzzesTransferred} Buzz)`,
+      titleEn: `Claimed Friend-Boosted Clip (${totalBuzzesTransferred} Buzzes)`,
+      subtitleTh: "รับโบนัสต้อนรับ +25 แต้มเข้ามหาลัยทันที",
+      subtitleEn: "Claim +25 Welcome Bonus for your university",
+      points: 25,
+      freeSpins: 1,
+      created_at: nowIso,
+      expires_at: new Date(Date.now() + GIFT_TTL_MS).toISOString(),
+      claimed_at: null,
+    };
+
+    store[uid] = {
+      ...current,
+      clips: mergedClips.slice(0, 60),
+      claimedShadowSlugs: Array.from(
+        new Set([...current.claimedShadowSlugs, normalized]),
+      ),
+      pendingGifts: [claimGift, ...current.pendingGifts].slice(0, 60),
+      updated_at: nowIso,
+    };
+    writeStore(store);
+  }
+
+  clearPendingShadowClaimSlug();
+  return { claimedClips, totalBuzzesTransferred };
+}
+
 

@@ -9,8 +9,14 @@ export const dynamic = "force-dynamic";
 export default async function LandingPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; profile?: string }>;
 }) {
+  const resolvedSearchParams = await searchParams;
+  const profileParam = resolvedSearchParams?.profile?.trim();
+  if (profileParam) {
+    redirect(`/u/${encodeURIComponent(profileParam)}`);
+  }
+
   const supabase = await createClient();
   const { data: claimsData } = await supabase.auth.getClaims();
 
@@ -19,7 +25,6 @@ export default async function LandingPage({
   }
 
   const weekCountdown = getBangkokWeekCountdown();
-  const resolvedSearchParams = await searchParams;
 
   const { data: rpcStats } = await supabase
     .rpc("get_landing_stats")

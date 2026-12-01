@@ -5,6 +5,7 @@ import {
   Crown,
   Flame,
   Hexagon,
+  Share2,
   Sparkles,
   Ticket,
   X,
@@ -81,6 +82,7 @@ export function HoneyGachaModal({ open, onClose }: HoneyGachaModalProps) {
     setWallet,
     habitState,
     refreshHabitState,
+    openStoryModal,
     showToast,
   } = useAppShell();
 
@@ -327,6 +329,57 @@ export function HoneyGachaModal({ open, onClose }: HoneyGachaModalProps) {
                         : activePrize.subtitleEn}
                   </p>
                 </div>
+
+                {!isSpinning &&
+                lastResult?.prize &&
+                (lastResult.prize.rarity === "RARE" ||
+                  lastResult.prize.rarity === "LEGENDARY") ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const headline =
+                        lastResult.unlockedBadgeNameTh && isTh
+                          ? lastResult.unlockedBadgeNameTh
+                          : lastResult.unlockedBadgeNameEn && !isTh
+                            ? lastResult.unlockedBadgeNameEn
+                            : isTh
+                              ? lastResult.prize!.titleTh
+                              : lastResult.prize!.titleEn;
+                      onClose();
+                      openStoryModal({
+                        kind: "GACHA",
+                        eyebrow:
+                          lastResult.prize!.rarity === "LEGENDARY"
+                            ? "LEGENDARY HONEY GACHA PULL"
+                            : "RARE HONEY GACHA PULL",
+                        headline,
+                        subline: isTh
+                          ? lastResult.prize!.subtitleTh
+                          : lastResult.prize!.subtitleEn,
+                        name:
+                          profile.nickname ||
+                          profile.email.split("@")[0] ||
+                          "GSA Ambassador",
+                        university: profile.university || "GSA Thailand",
+                        gsaId: profile.gsa_id,
+                        avatarUrl: profile.avatar_url,
+                        streakCount: habitState.streakCount,
+                        secondaryMetric:
+                          lastResult.pointsAwarded > 0
+                            ? `+${lastResult.pointsAwarded} University Pts`
+                            : undefined,
+                      });
+                    }}
+                    className={`thai-safe mt-1 inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-4 text-xs font-semibold transition-colors ${
+                      lastResult.prize.rarity === "LEGENDARY"
+                        ? "bg-white text-[#111315] hover:bg-[#FAF9F6]"
+                        : "bg-[#111315] text-white hover:bg-[#1E293B]"
+                    }`}
+                  >
+                    <Share2 className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+                    <span>{isTh ? "แชร์ลง IG Story" : "Share to IG Story"}</span>
+                  </button>
+                ) : null}
               </>
             ) : (
               <>

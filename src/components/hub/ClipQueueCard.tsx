@@ -2,9 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
   ExternalLink,
+  Gift,
   Globe2,
   Heart,
   MessageSquareQuote,
@@ -31,6 +34,7 @@ import {
   isSameUniversity,
   platformLabel,
 } from "@/lib/buzz";
+import { buildShadowCopyComment } from "@/lib/shadow-codec";
 import { formatUniversityCompact } from "@/lib/universities";
 import { getVideoEmbedMeta, type VideoEmbedMeta } from "@/lib/video-embed";
 import type { ClipItem, SupportKudosItem, SupportSource } from "@/types/buzz";
@@ -93,6 +97,7 @@ export function ClipQueueCard({
   const [selectedIndex, setSelectedIndex] = useState<number>(0);
   const [simulatingPeerView, setSimulatingPeerView] =
     useState<boolean>(peerPreviewMode);
+  const [copiedShadowComment, setCopiedShadowComment] = useState(false);
 
   // Strict Visibility Timer (`document.hidden`) refs & state
   const accumulatedAwayMsRef = useRef<number>(0);
@@ -363,6 +368,16 @@ export function ClipQueueCard({
               <p className="thai-safe truncate text-sm font-semibold text-[#0F172A]">
                 {clip.creator_name}
               </p>
+              {clip.is_shadow_boost ? (
+                <span className="thai-safe inline-flex shrink-0 items-center gap-1 rounded-full border border-black/5 bg-[#FAF9F6] px-2.5 py-0.5 text-[10px] font-semibold text-[#92400E]">
+                  <Gift className="h-3 w-3 stroke-[2]" aria-hidden="true" />
+                  <span>
+                    {isTh
+                      ? "เพื่อนแอบช่วยดัน (รอเจ้าตัวมารับสิทธิ์)"
+                      : "Friend-Boosted (Unclaimed)"}
+                  </span>
+                </span>
+              ) : null}
               {isPriorityUniversity ? (
                 <span className="thai-safe inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#E8F0FE] px-2 py-0.5 text-[10px] font-semibold text-[#174EA6]">
                   <ShieldCheck className="h-2.5 w-2.5 stroke-[2.2]" aria-hidden="true" />
@@ -643,6 +658,61 @@ export function ClipQueueCard({
           </div>
         ) : (
           <div className="flex flex-col gap-2">
+            {/* Shadow Boost 1-Click Copy Comment Helper */}
+            {clip.is_shadow_boost && clip.shadow_claim_slug ? (
+              <div className="flex flex-col gap-2 rounded-xl border border-black/[0.06] bg-[#FAF9F6] p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="thai-safe text-[11px] font-semibold text-[#92400E]">
+                    {isTh
+                      ? "คัดลอกคอมเมนต์นี้ไปแปะใต้คลิปเพื่อนเพื่อชวนมารับแต้ม"
+                      : "Copy this comment to invite your friend to claim their Buzz"}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const origin =
+                        typeof window !== "undefined"
+                          ? window.location.origin
+                          : "https://gsa-buzz-thailand.vercel.app";
+                      const claimUrl = `${origin}/claim/${encodeURIComponent(clip.shadow_claim_slug || "")}`;
+                      const text = buildShadowCopyComment(
+                        Math.max(1, clip.buzz_count),
+                        claimUrl,
+                      );
+                      navigator.clipboard?.writeText(text).catch(() => {});
+                      setCopiedShadowComment(true);
+                      window.setTimeout(
+                        () => setCopiedShadowComment(false),
+                        2200,
+                      );
+                    }}
+                    className="thai-safe inline-flex shrink-0 items-center gap-1 rounded-full bg-[#111315] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#1E293B]"
+                  >
+                    {copiedShadowComment ? (
+                      <Check className="h-3 w-3 stroke-[2.2]" aria-hidden="true" />
+                    ) : (
+                      <Copy className="h-3 w-3 stroke-[2]" aria-hidden="true" />
+                    )}
+                    <span>
+                      {copiedShadowComment
+                        ? isTh
+                          ? "คัดลอกแล้ว"
+                          : "Copied"
+                        : isTh
+                          ? "คัดลอกคอมเมนต์"
+                          : "Copy comment"}
+                    </span>
+                  </button>
+                </div>
+                <p className="thai-safe line-clamp-2 rounded-lg bg-white px-2.5 py-1.5 text-[11px] text-[#475569] ring-1 ring-black/5">
+                  {buildShadowCopyComment(
+                    Math.max(1, clip.buzz_count),
+                    `https://gsa-buzz-thailand.vercel.app/claim/${clip.shadow_claim_slug}`,
+                  )}
+                </p>
+              </div>
+            ) : null}
+
             {/* Unmistakable Real-App Algorithm Prompt */}
             <div className="flex items-center gap-1.5 rounded-lg bg-[#F8FAFC] px-2.5 py-1.5 text-[11px] font-medium text-[#475569]">
               <Heart className="h-3.5 w-3.5 shrink-0 text-[#EA4335] stroke-[2]" aria-hidden="true" />

@@ -4,6 +4,9 @@ import { createContext, useContext } from "react";
 import type { DailyHabitState } from "@/lib/local-backup";
 import type {
   ClipItem,
+  PendingGiftItem,
+  ShadowBoostClip,
+  StoryCardPayload,
   TicketSummary,
   UserProfile,
   WalletSummary,
@@ -36,6 +39,12 @@ export interface AppShellContextValue {
   refreshHabitState: () => void;
   performCheckIn: () => void;
   openGachaModal: () => void;
+  pendingGifts: PendingGiftItem[];
+  refreshPendingGifts: () => void;
+  openGiftBoxModal: () => void;
+  openStoryModal: (payload: StoryCardPayload) => void;
+  shadowClips: ShadowBoostClip[];
+  refreshShadowClips: () => void;
   openSubmitSheet: (preferredMission?: 1 | 2 | 3) => void;
   showToast: (
     message: string,

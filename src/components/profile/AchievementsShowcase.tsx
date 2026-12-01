@@ -29,8 +29,8 @@ import {
   type EvaluatedAchievement,
 } from "@/lib/achievements";
 import {
-  claimUnlockedAchievementPoints,
   getPinnedBadgeIds,
+  queueAchievementGifts,
   readLocalBackup,
   togglePinnedBadge,
 } from "@/lib/local-backup";
@@ -92,10 +92,11 @@ export function AchievementsShowcase() {
   const {
     profile,
     wallet,
-    setWallet,
     habitState,
     myClips,
     weeklySupportCount,
+    refreshPendingGifts,
+    openGiftBoxModal,
     showToast,
   } = useAppShell();
 
@@ -155,26 +156,33 @@ export function AchievementsShowcase() {
     [unlockedList],
   );
 
-  // Auto-award University Bonus Points whenever any new badge unlocks
+  // Route newly unlocked Achievement Bonus Points into the 24-Hour Pending Gift Box
   useEffect(() => {
     if (unlockedList.length === 0) return;
-    const { newlyClaimedIds, addedPoints } = claimUnlockedAchievementPoints(
+    const { queuedCount, queuedPoints } = queueAchievementGifts(
       profile.uid,
-      profile.university,
-      unlockedList.map((b) => ({ id: b.id, uniPoints: b.uniPoints })),
+      unlockedList.map((b) => ({
+        id: b.id,
+        nameTh: b.titleTh,
+        nameEn: b.titleEn,
+        uniPoints: b.uniPoints,
+      })),
     );
 
-    if (addedPoints > 0 && newlyClaimedIds.length > 0) {
-      setWallet((prev) => ({
-        ...prev,
-        weekly_buzz_more: prev.weekly_buzz_more + addedPoints,
-        season_buzz_more: prev.season_buzz_more + addedPoints,
-      }));
+    if (queuedCount > 0 && queuedPoints > 0) {
+      refreshPendingGifts();
       showToast(
         isTh
-          ? `ปลดล็อก ${newlyClaimedIds.length} เหรียญความสำเร็จ! รับโบนัส +${addedPoints} แต้มเข้ามหาลัยทันที`
-          : `Unlocked ${newlyClaimedIds.length} achievement(s)! +${addedPoints} University Pts awarded`,
+          ? `ปลดล็อก ${queuedCount} เหรียญความสำเร็จ! รอรับโบนัส +${queuedPoints} แต้มในกล่องรางวัล 24 ชม.`
+          : `Unlocked ${queuedCount} achievement(s)! Claim +${queuedPoints} pts in your 24h Gift Vault`,
         "success",
+        {
+          action: {
+            label: isTh ? "เปิดกล่องรางวัล" : "Open Vault",
+            onClick: openGiftBoxModal,
+          },
+          duration: 6000,
+        },
       );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

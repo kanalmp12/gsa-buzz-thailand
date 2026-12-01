@@ -9,6 +9,8 @@ import { M3eHeading } from "@m3e/react/heading";
 import { M3eLinearProgressIndicator } from "@m3e/react/progress-indicator";
 import { M3eDivider } from "@m3e/react/divider";
 import {
+  Check,
+  Copy,
   Crown,
   ExternalLink,
   Flame,
@@ -17,6 +19,7 @@ import {
   Lock,
   LogOut,
   Plus,
+  Share2,
   Sparkles,
   Zap,
 } from "lucide-react";
@@ -56,13 +59,16 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
     profile,
     setProfile,
     wallet,
+    myClips,
     habitState,
     ticketSummary,
     weeklySupportCount,
+    openStoryModal,
     openSubmitSheet,
     refreshAppData,
   } = useAppShell();
   const { locale, t } = useLocale();
+  const [copiedPortfolio, setCopiedPortfolio] = useState(false);
 
   const nicknameInputId = useId();
   const socialHandleInputId = useId();
@@ -209,7 +215,79 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
             {t.profile.subtitle}
           </p>
         </div>
-        <SquadReferralButton variant="compact" />
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              const handleOrId = profile.gsa_id || profile.uid;
+              const origin =
+                typeof window !== "undefined"
+                  ? window.location.origin
+                  : "https://gsa-buzz-thailand.vercel.app";
+              const url = `${origin}/u/${encodeURIComponent(handleOrId)}`;
+              navigator.clipboard?.writeText(url).catch(() => {});
+              setCopiedPortfolio(true);
+              toast.success(
+                locale === "th"
+                  ? "คัดลอกลิงก์ Portfolio แล้ว! นำไปวางใน IG Bio ได้เลย"
+                  : "Portfolio link copied! Ready for your IG Bio",
+                { duration: 3000 },
+              );
+              window.setTimeout(() => setCopiedPortfolio(false), 2400);
+            }}
+            className="thai-safe inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-black/10 bg-white px-3.5 text-xs font-semibold text-[#111315] transition-colors hover:bg-[#FAF9F6]"
+          >
+            {copiedPortfolio ? (
+              <Check className="h-3.5 w-3.5 text-[#188038] stroke-[2]" aria-hidden="true" />
+            ) : (
+              <Copy className="h-3.5 w-3.5 stroke-[1.75]" aria-hidden="true" />
+            )}
+            <span>
+              {copiedPortfolio
+                ? locale === "th"
+                  ? "คัดลอกลิงก์แล้ว"
+                  : "Copied Link"
+                : locale === "th"
+                  ? "คัดลอกลิงก์ Portfolio"
+                  : "Copy Portfolio Link"}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              const totalBuzzReceived = myClips.reduce(
+                (sum, c) => sum + (c.buzz_count || 0),
+                0,
+              );
+              openStoryModal({
+                kind: "PROFILE",
+                eyebrow: "GSA AMBASSADOR PROFILE",
+                headline: `${wallet.weekly_buzz_more.toLocaleString()} PTS`,
+                subline: `${myClips.length} Missions · ${totalBuzzReceived} Buzzes Received`,
+                name:
+                  profile.nickname ||
+                  profile.email.split("@")[0] ||
+                  "GSA Ambassador",
+                university: profile.university || "GSA Thailand",
+                gsaId: profile.gsa_id,
+                avatarUrl: profile.avatar_url,
+                streakCount: habitState.streakCount,
+                secondaryMetric: `Supported ${weeklySupportCount} Peers`,
+                shareUrl: profile.gsa_id
+                  ? `gsa-buzz-thailand.vercel.app/u/${profile.gsa_id}`
+                  : "gsa-buzz-thailand.vercel.app",
+              });
+            }}
+            className="thai-safe inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#111315] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#1E293B]"
+          >
+            <Share2 className="h-3.5 w-3.5 stroke-[1.75]" aria-hidden="true" />
+            <span>{locale === "th" ? "แชร์ลง IG Story" : "IG Story"}</span>
+          </button>
+
+          <SquadReferralButton variant="compact" />
+        </div>
       </div>
 
       {/* Ambassador Identity Card */}
