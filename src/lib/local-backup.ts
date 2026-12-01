@@ -561,6 +561,22 @@ export function getPinnedBadgeIds(uid: string): string[] {
   return readLocalBackup(uid).pinnedBadgeIds;
 }
 
+export function setLocalPinnedBadgeIds(uid: string, badgeIds: string[]): string[] {
+  if (!uid) return [];
+  const clean = Array.from(
+    new Set(badgeIds.filter((id) => typeof id === "string" && id.trim().length > 0)),
+  ).slice(0, 3);
+  const store = readStore();
+  const current = normalizeEntry(store[uid]);
+  store[uid] = {
+    ...current,
+    pinnedBadgeIds: clean,
+    updated_at: new Date().toISOString(),
+  };
+  writeStore(store);
+  return clean;
+}
+
 export function togglePinnedBadge(uid: string, badgeId: string): string[] {
   if (!uid || !badgeId) return [];
   const store = readStore();
@@ -575,6 +591,13 @@ export function togglePinnedBadge(uid: string, badgeId: string): string[] {
     updated_at: new Date().toISOString(),
   };
   writeStore(store);
+  if (typeof window !== "undefined") {
+    fetch("/api/points/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pinnedBadgeIds: next }),
+    }).catch(() => {});
+  }
   return next;
 }
 
@@ -1025,37 +1048,30 @@ export function mergeClipsWithLocalBackup(
   uid: string,
   serverClips: ClipItem[],
 ): ClipItem[] {
+  // Single universal source of truth: ONLY show real Supabase clips.
+  // Never inject fake `local-...` or deleted ghost clips that don't exist on other browsers!
   const backup = readLocalBackup(uid);
-  if (backup.clips.length === 0) return serverClips;
-
-  const byId = new Map<string, ClipItem>();
-  for (const clip of serverClips) {
-    byId.set(clip.clip_id, clip);
-  }
-
-  for (const localClip of backup.clips) {
-    const existing = byId.get(localClip.clip_id);
-    if (!existing) {
-      const sameLogical = serverClips.some(
-        (sc) =>
-          sc.video_url === localClip.video_url &&
-          sc.mission_number === localClip.mission_number,
-      );
-      if (!sameLogical) {
-        byId.set(localClip.clip_id, localClip);
-      }
-    } else {
-      byId.set(localClip.clip_id, {
-        ...existing,
-        help_prompt: existing.help_prompt || localClip.help_prompt,
-        mission_week: existing.mission_week ?? localClip.mission_week,
-      });
+  const localById = new Map<string, ClipItem>();
+  for (const lc of backup.clips) {
+    if (lc.clip_id && !lc.clip_id.startsWith("local-")) {
+      localById.set(lc.clip_id, lc);
     }
   }
 
-  return Array.from(byId.values()).sort(
-    (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
-  );
+  return serverClips
+    .map((clip) => {
+      const cached = localById.get(clip.clip_id);
+      if (!cached) return clip;
+      return {
+        ...clip,
+        help_prompt: clip.help_prompt || cached.help_prompt,
+        mission_week: clip.mission_week ?? cached.mission_week,
+      };
+    })
+    .sort(
+      (a, b) =>
+        new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+    );
 }
 
 export function mergeKudosWithLocalAwards(
@@ -1162,21 +1178,13 @@ export function mergeWalletWithLocalBackup(
   serverWeeklySupportCount: number,
   mergedMyClips: ClipItem[],
 ): { wallet: WalletSummary; weeklySupportCount: number } {
-  const backup = readLocalBackup(uid);
+  void uid;
 
-  const serverDay = String(
-    serverWallet.bangkok_date || getBangkokDateString(),
-  ).slice(0, 10);
-  const weekSupports = backup.supports.filter((s) => s.week_id === weekId);
-  const todaySupports = backup.supports.filter(
-    (s) => String(s.bangkok_date || "").slice(0, 10) === serverDay,
-  );
-
+  // Single universal DB source of truth: identical counts, Honey, and Points
+  // across Chrome, Safari, iPhone, iPad, and every peer's leaderboard view.
   const weeklySupportCount = Math.max(
     serverWeeklySupportCount,
     serverWallet.weekly_buzz_earned,
-    weekSupports.length,
-    todaySupports.length,
   );
 
   const campaignWeek =
@@ -1196,7 +1204,6 @@ export function mergeWalletWithLocalBackup(
     mergedBacklogSubmitted,
   );
 
-  // Unified DB source of truth: identical points on iPhone, iPad & Desktop
   const unifiedWeeklyPts = serverWallet.weekly_buzz_more;
   const unifiedSeasonPts = Math.max(
     serverWallet.season_buzz_more,
@@ -1205,15 +1212,9 @@ export function mergeWalletWithLocalBackup(
 
   const wallet: WalletSummary = {
     ...serverWallet,
-    daily_buzz_count: Math.max(
-      serverWallet.daily_buzz_count,
-      todaySupports.length,
-    ),
+    daily_buzz_count: serverWallet.daily_buzz_count,
     weekly_buzz_earned: weeklySupportCount,
-    honey_spendable: Math.max(
-      0,
-      serverWallet.honey_spendable - (backup.gachaHoneySpent || 0),
-    ),
+    honey_spendable: Math.max(0, serverWallet.honey_spendable),
     weekly_buzz_more: unifiedWeeklyPts,
     season_buzz_more: unifiedSeasonPts,
     backlog_submitted_this_week: mergedBacklogSubmitted,
@@ -2129,16 +2130,170 @@ export function claimShadowClipsForUser(
 
 
 
+export interface ServerPrestigeMetaInput {
+  pinnedBadgeIds?: string[];
+  claimedAchievementIds?: string[];
+  streakCount?: number;
+  lastCheckInDate?: string | null;
+  gachaHoneySpent?: number;
+  storyShareDays?: string[];
+  dailyQuestClaimDate?: string | null;
+  serverBonusPoints?: number;
+}
+
+/**
+ * Hydrates local cache from authoritative Supabase `_gsa_meta` on login / browser switch
+ * so Chrome, Safari, iPhone, and iPad all show identical streak, pinned badges,
+ * claimed achievements, story share days, and spendable Honey.
+ */
+export function hydrateLocalBackupFromServerMeta(
+  uid: string,
+  meta: ServerPrestigeMetaInput | null | undefined,
+): void {
+  if (typeof window === "undefined" || !uid || !meta) return;
+  const store = readStore();
+  const current = normalizeEntry(store[uid]);
+
+  const serverPinned = Array.isArray(meta.pinnedBadgeIds)
+    ? meta.pinnedBadgeIds.filter((x) => typeof x === "string" && x.trim().length > 0).slice(0, 3)
+    : [];
+  const nextPinned =
+    serverPinned.length > 0 ? serverPinned : current.pinnedBadgeIds;
+
+  const serverClaimed = Array.isArray(meta.claimedAchievementIds)
+    ? meta.claimedAchievementIds.filter((x) => typeof x === "string" && x.trim().length > 0)
+    : [];
+  const nextClaimed = Array.from(
+    new Set([...current.claimedAchievementIds, ...serverClaimed]),
+  ).slice(0, 40);
+
+  const serverLastCheckIn =
+    typeof meta.lastCheckInDate === "string" && meta.lastCheckInDate.length === 10
+      ? meta.lastCheckInDate
+      : null;
+  const nextLastCheckIn =
+    serverLastCheckIn &&
+    (!current.lastCheckInDate || serverLastCheckIn >= current.lastCheckInDate)
+      ? serverLastCheckIn
+      : current.lastCheckInDate;
+
+  const nextStreak = Math.max(
+    current.streakCount || 0,
+    Math.max(0, Math.floor(Number(meta.streakCount ?? 0) || 0)),
+  );
+
+  const nextGachaHoneySpent = Math.max(
+    current.gachaHoneySpent || 0,
+    Math.max(0, Math.floor(Number(meta.gachaHoneySpent ?? 0) || 0)),
+  );
+
+  const serverQuestDate =
+    typeof meta.dailyQuestClaimDate === "string" && meta.dailyQuestClaimDate.length === 10
+      ? meta.dailyQuestClaimDate
+      : null;
+  const nextQuestDate =
+    serverQuestDate &&
+    (!current.dailyQuestClaimDate || serverQuestDate >= current.dailyQuestClaimDate)
+      ? serverQuestDate
+      : current.dailyQuestClaimDate;
+
+  // Purge any legacy fake `local-...` ghost clips from storage
+  const cleanClips = current.clips.filter(
+    (c) => Boolean(c.clip_id) && !c.clip_id.startsWith("local-"),
+  );
+
+  store[uid] = {
+    ...current,
+    clips: cleanClips,
+    pinnedBadgeIds: nextPinned,
+    claimedAchievementIds: nextClaimed,
+    streakCount: nextStreak,
+    lastCheckInDate: nextLastCheckIn,
+    gachaHoneySpent: nextGachaHoneySpent,
+    dailyQuestClaimDate: nextQuestDate,
+    updated_at: new Date().toISOString(),
+  };
+  writeStore(store);
+
+  if (typeof meta.serverBonusPoints === "number" && meta.serverBonusPoints > 0) {
+    setSyncedBonusBaseline(uid, meta.serverBonusPoints);
+  }
+
+  if (Array.isArray(meta.storyShareDays) && meta.storyShareDays.length > 0) {
+    try {
+      const existingRaw = JSON.parse(
+        window.localStorage.getItem(`${STORY_SHARE_DAYS_KEY}:${uid}`) ?? "[]",
+      ) as unknown;
+      const existing = Array.isArray(existingRaw)
+        ? existingRaw.filter((x): x is string => typeof x === "string")
+        : [];
+      const mergedDays = Array.from(
+        new Set([...existing, ...meta.storyShareDays]),
+      )
+        .sort()
+        .slice(-30);
+      window.localStorage.setItem(
+        `${STORY_SHARE_DAYS_KEY}:${uid}`,
+        JSON.stringify(mergedDays),
+      );
+      const today = getBangkokDateString();
+      if (mergedDays.includes(today)) {
+        window.localStorage.setItem(`${STORY_SHARE_BONUS_KEY}:${uid}`, today);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
+}
+
 let bonusSyncInFlight = false;
 let initialGrossSyncedUid: string | null = null;
+let lastMetaDigestByUid: Record<string, string> = {};
 
-/** Pushes local bonus points to the DB (one shared score across every device). */
+/** Pushes local bonus points & habit metadata to Supabase (one universal state across every browser). */
 export async function syncLocalBonusPointsToServer(uid: string): Promise<void> {
   if (typeof window === "undefined" || !uid || bonusSyncInFlight) return;
   const pending = getLocalPendingBonusPoints(uid);
   const gross = getLocalGrossBonusPoints(uid);
+  const backup = readLocalBackup(uid);
+
+  let storyDays: string[] = [];
+  try {
+    const raw = JSON.parse(
+      window.localStorage.getItem(`${STORY_SHARE_DAYS_KEY}:${uid}`) ?? "[]",
+    ) as unknown;
+    if (Array.isArray(raw)) {
+      storyDays = raw.filter((x): x is string => typeof x === "string").slice(-30);
+    }
+  } catch {
+    storyDays = [];
+  }
+
+  const metaPayload = {
+    streakCount: backup.streakCount || 0,
+    lastCheckInDate: backup.lastCheckInDate || undefined,
+    claimedAchievementIds: backup.claimedAchievementIds,
+    gachaHoneySpent: backup.gachaHoneySpent || 0,
+    storyShareDays: storyDays,
+    dailyQuestClaimDate: backup.dailyQuestClaimDate || undefined,
+    ...(backup.pinnedBadgeIds.length > 0
+      ? { pinnedBadgeIds: backup.pinnedBadgeIds }
+      : {}),
+  };
+
+  const digest = JSON.stringify(metaPayload);
+  const hasMetaUpdate =
+    lastMetaDigestByUid[uid] !== digest &&
+    (metaPayload.streakCount > 0 ||
+      Boolean(metaPayload.lastCheckInDate) ||
+      metaPayload.claimedAchievementIds.length > 0 ||
+      metaPayload.gachaHoneySpent > 0 ||
+      metaPayload.storyShareDays.length > 0 ||
+      Boolean(metaPayload.dailyQuestClaimDate) ||
+      Boolean(metaPayload.pinnedBadgeIds));
+
   const needsInitialSync = gross > 0 && initialGrossSyncedUid !== uid;
-  if (pending <= 0 && !needsInitialSync) return;
+  if (pending <= 0 && !needsInitialSync && !hasMetaUpdate) return;
   bonusSyncInFlight = true;
   try {
     const res = await fetch("/api/points/sync", {
@@ -2147,6 +2302,7 @@ export async function syncLocalBonusPointsToServer(uid: string): Promise<void> {
       body: JSON.stringify({
         delta: Math.min(pending, 5000),
         totalBonusPoints: gross,
+        ...metaPayload,
       }),
     });
     const json = (await res.json().catch(() => ({}))) as {
@@ -2155,10 +2311,16 @@ export async function syncLocalBonusPointsToServer(uid: string): Promise<void> {
     };
     if (json.ok) {
       initialGrossSyncedUid = uid;
-      setSyncedBonusBaseline(
-        uid,
-        Math.max(gross - Math.max(0, pending - 5000), Number(json.syncedBonusPoints ?? 0)),
-      );
+      lastMetaDigestByUid[uid] = digest;
+      if (gross > 0 || Number(json.syncedBonusPoints ?? 0) > 0) {
+        setSyncedBonusBaseline(
+          uid,
+          Math.max(
+            gross - Math.max(0, pending - 5000),
+            Number(json.syncedBonusPoints ?? 0),
+          ),
+        );
+      }
     }
   } catch {
     // keep local until next attempt

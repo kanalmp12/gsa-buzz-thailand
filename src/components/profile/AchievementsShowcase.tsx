@@ -2,99 +2,53 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
-  Archive,
-  Award,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  Compass,
-  Crown,
-  Flame,
-  Globe2,
   Lock,
-  Megaphone,
+  Pencil,
   Pin,
-  Radio,
-  Shield,
-  Smile,
-  Sparkles,
-  Swords,
   Trophy,
-  Zap,
 } from "lucide-react";
 import {
   evaluateUserAchievements,
   getRarityBadgeStyle,
-  type AchievementDefinition,
   type EvaluatedAchievement,
 } from "@/lib/achievements";
 import {
-  getPinnedBadgeIds,
   queueAchievementGifts,
   readLocalBackup,
-  togglePinnedBadge,
 } from "@/lib/local-backup";
 import { useLocale } from "@/components/i18n/LocaleContext";
-import { HoneyIcon } from "@/components/icons/PlatformIcons";
 import { useAppShell } from "@/components/shell/AppShellContext";
 import type { AchievementCategory } from "@/types/buzz";
+import {
+  AchievementMedalCrest,
+  AchievementShowcasePill,
+  AchievementSvgIcon,
+  getAchievementCardClass,
+} from "./AchievementBadgeFrame";
 
-export function AchievementSvgIcon({
-  iconKey,
-  unlocked,
-  sizeClass = "h-5 w-5",
-}: {
-  iconKey: AchievementDefinition["iconKey"];
-  unlocked: boolean;
-  sizeClass?: string;
-}) {
-  const cls = unlocked
-    ? `${sizeClass} stroke-[1.9]`
-    : `${sizeClass} text-[#94A3B8] stroke-[1.75]`;
+export { AchievementSvgIcon };
 
-  switch (iconKey) {
-    case "honey":
-      return <HoneyIcon className={sizeClass} />;
-    case "crown":
-      return <Crown className={cls} aria-hidden="true" />;
-    case "globe":
-      return <Globe2 className={cls} aria-hidden="true" />;
-    case "archive":
-      return <Archive className={cls} aria-hidden="true" />;
-    case "sparkles":
-      return <Sparkles className={cls} aria-hidden="true" />;
-    case "trophy":
-      return <Trophy className={cls} aria-hidden="true" />;
-    case "shield":
-      return <Shield className={cls} aria-hidden="true" />;
-    case "flame":
-      return <Flame className={cls} aria-hidden="true" />;
-    case "radio":
-      return <Radio className={cls} aria-hidden="true" />;
-    case "compass":
-      return <Compass className={cls} aria-hidden="true" />;
-    case "award":
-      return <Award className={cls} aria-hidden="true" />;
-    case "megaphone":
-      return <Megaphone className={cls} aria-hidden="true" />;
-    case "swords":
-      return <Swords className={cls} aria-hidden="true" />;
-    case "smile":
-      return <Smile className={cls} aria-hidden="true" />;
-    default:
-      return <Zap className={cls} aria-hidden="true" />;
-  }
+export interface AchievementsShowcaseProps {
+  onOpenCustomize?: () => void;
 }
 
-export function AchievementsShowcase() {
+export function AchievementsShowcase({
+  onOpenCustomize,
+}: AchievementsShowcaseProps = {}) {
   const { locale } = useLocale();
   const isTh = locale === "th";
   const {
     profile,
+    prestige,
     wallet,
     habitState,
     myClips,
     weeklySupportCount,
+    pinnedBadgeIds,
+    togglePinBadge,
     refreshPendingGifts,
     openGiftBoxModal,
     showToast,
@@ -104,7 +58,6 @@ export function AchievementsShowcase() {
   const [categoryFilter, setCategoryFilter] = useState<
     "ALL" | AchievementCategory
   >("ALL");
-  const [pinnedIds, setPinnedIds] = useState<string[]>([]);
   const [localMetrics, setLocalMetrics] = useState({
     feedbackSubmittedCount: 0,
     retroRescuedCount: 0,
@@ -115,16 +68,16 @@ export function AchievementsShowcase() {
 
   useEffect(() => {
     const backup = readLocalBackup(profile.uid);
-    setPinnedIds(getPinnedBadgeIds(profile.uid));
     setLocalMetrics({
       feedbackSubmittedCount: backup.feedbackItems.length,
       retroRescuedCount: backup.retroRescuedCount,
       dethronedKingCount: backup.dethronedKingCount,
-      referralCount: backup.referralCount,
+      referralCount: Math.max(backup.referralCount, prestige.verifiedRecruitCount),
       gachaBadgeIds: backup.gachaUnlockedBadgeIds,
     });
   }, [
     profile.uid,
+    prestige.verifiedRecruitCount,
     wallet.daily_buzz_count,
     wallet.weekly_buzz_more,
     habitState.gachaUnlockedBadgeIds.length,
@@ -191,7 +144,7 @@ export function AchievementsShowcase() {
   // Showcase 3 Pinned Badges (or top 3 unlocked badges if user hasn't pinned yet)
   const showcaseBadges = useMemo(() => {
     const unlockedById = new Map(unlockedList.map((a) => [a.id, a]));
-    const pinnedValid = pinnedIds
+    const pinnedValid = pinnedBadgeIds
       .map((id) => unlockedById.get(id))
       .filter((item): item is EvaluatedAchievement => Boolean(item));
     if (pinnedValid.length >= 3) return pinnedValid.slice(0, 3);
@@ -200,7 +153,7 @@ export function AchievementsShowcase() {
       (a) => !pinnedValid.some((p) => p.id === a.id),
     );
     return [...pinnedValid, ...rest].slice(0, 3);
-  }, [pinnedIds, unlockedList]);
+  }, [pinnedBadgeIds, unlockedList]);
 
   const visibleAchievements = useMemo(
     () =>
@@ -212,9 +165,8 @@ export function AchievementsShowcase() {
 
   const handleTogglePin = (badge: EvaluatedAchievement) => {
     if (!badge.unlocked) return;
-    const wasPinned = pinnedIds.includes(badge.id);
-    const next = togglePinnedBadge(profile.uid, badge.id);
-    setPinnedIds(next);
+    const wasPinned = pinnedBadgeIds.includes(badge.id);
+    const next = togglePinBadge(badge.id);
     showToast(
       wasPinned
         ? isTh
@@ -271,37 +223,49 @@ export function AchievementsShowcase() {
             </div>
             <p className="thai-safe text-xs text-[#475569]">
               {isTh
-                ? "ปลดล็อกทุกเหรียญรับโบนัส +15 ถึง +50 แต้มมหาลัยทันที · ปักหมุดโชว์ได้สูงสุด 3 เหรียญ"
-                : "Every unlocked badge awards +15 to +50 University Pts · Pin up to 3 badges to flex."}
+                ? "ทุกเหรียญมีกรอบและเอฟเฟคตามระดับความแรร์ · ปลดล็อกรับ +15 ถึง +50 แต้มและปักหมุดโชว์ได้สูงสุด 3 เหรียญ"
+                : "Every badge features a rarity-tiered frame · Unlock for +15 to +50 Uni Pts and pin up to 3."}
             </p>
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setExpanded((prev) => !prev)}
-          aria-expanded={expanded}
-          className="taste-btn thai-safe inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[#CBD5E1] bg-[#F8FAFC] px-3.5 text-xs font-semibold text-[#0F172A] hover:bg-[#F1F5F9]"
-        >
-          <span>
-            {expanded
-              ? isTh
-                ? "ย่อเก็บ"
-                : "Collapse"
-              : isTh
-                ? `ดูทั้งหมด (${unlockedCount}/${evaluated.length})`
-                : `View all (${unlockedCount}/${evaluated.length})`}
-          </span>
-          {expanded ? (
-            <ChevronUp className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
-          ) : (
-            <ChevronDown className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
-          )}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {onOpenCustomize ? (
+            <button
+              type="button"
+              onClick={onOpenCustomize}
+              className="taste-btn thai-safe inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-full border border-[#1A73E8]/35 bg-[#E8F0FE] px-3.5 text-xs font-semibold text-[#174EA6] hover:bg-[#D2E3FC]"
+            >
+              <Pencil className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+              <span>{isTh ? "เลือกตราติดโปรไฟล์" : "Pin Badges"}</span>
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => setExpanded((prev) => !prev)}
+            aria-expanded={expanded}
+            className="taste-btn thai-safe inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-full border border-[#CBD5E1] bg-[#F8FAFC] px-3.5 text-xs font-semibold text-[#0F172A] hover:bg-[#F1F5F9]"
+          >
+            <span>
+              {expanded
+                ? isTh
+                  ? "ย่อเก็บ"
+                  : "Collapse"
+                : isTh
+                  ? `ดูทั้งหมด (${unlockedCount}/${evaluated.length})`
+                  : `View all (${unlockedCount}/${evaluated.length})`}
+            </span>
+            {expanded ? (
+              <ChevronUp className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+            )}
+          </button>
+        </div>
       </div>
 
       {/* Compact Pinned Showcase Strip (Always Visible Even When Collapsed) */}
-      <div className="flex flex-col gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
+      <div className="flex flex-col gap-2.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
         <div className="flex items-center justify-between gap-2 text-xs">
           <span className="thai-safe inline-flex items-center gap-1.5 font-semibold text-[#0F172A]">
             <Pin className="h-3.5 w-3.5 text-[#1A73E8] stroke-[2]" aria-hidden="true" />
@@ -312,58 +276,21 @@ export function AchievementsShowcase() {
             </span>
           </span>
           <span className="tabular-nums text-[11px] font-medium text-[#64748B]">
-            {pinnedIds.length}/3 {isTh ? "ปักหมุด" : "pinned"}
+            {pinnedBadgeIds.length}/3 {isTh ? "ปักหมุด" : "pinned"}
           </span>
         </div>
 
         {showcaseBadges.length > 0 ? (
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-            {showcaseBadges.map((badge) => {
-              const rarityStyle = getRarityBadgeStyle(badge.rarity);
-              const isExplicitPin = pinnedIds.includes(badge.id);
-              return (
-                <div
-                  key={`pin-${badge.id}`}
-                  className="flex items-center justify-between gap-2.5 rounded-xl border border-[#E2E8F0] bg-white px-3 py-2.5"
-                >
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <span
-                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border ${
-                        badge.rarity === "MYTHIC"
-                          ? "border-[#FBBC04] bg-[#0F172A] text-[#FBBC04]"
-                          : badge.rarity === "EPIC"
-                            ? "border-[#FBBC04]/50 bg-[#FEF7E0] text-[#9A4A00]"
-                            : "border-[#1A73E8]/30 bg-[#E8F0FE] text-[#1A73E8]"
-                      }`}
-                    >
-                      <AchievementSvgIcon
-                        iconKey={badge.iconKey}
-                        unlocked={true}
-                        sizeClass="h-4 w-4"
-                      />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="thai-safe truncate text-xs font-bold text-[#0F172A]">
-                        {isTh ? badge.titleTh : badge.titleEn}
-                      </p>
-                      <div className="mt-0.5 flex items-center gap-1.5">
-                        <span
-                          className={`rounded-full border px-1.5 py-0.2 text-[10px] font-semibold ${rarityStyle.bg} ${rarityStyle.text} ${rarityStyle.border}`}
-                        >
-                          {isTh ? rarityStyle.labelTh : rarityStyle.labelEn}
-                        </span>
-                        <span className="tabular-nums text-[10px] font-semibold text-[#188038]">
-                          +{badge.uniPoints} pts
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                  {isExplicitPin ? (
-                    <Pin className="h-3.5 w-3.5 shrink-0 text-[#1A73E8]" aria-hidden="true" />
-                  ) : null}
-                </div>
-              );
-            })}
+          <div className="flex flex-wrap items-center gap-2">
+            {showcaseBadges.map((badge) => (
+              <AchievementShowcasePill
+                key={`pin-${badge.id}`}
+                badge={badge}
+                locale={locale}
+                size="md"
+                showRarityDot
+              />
+            ))}
           </div>
         ) : (
           <p className="thai-safe text-xs text-[#64748B]">
@@ -386,7 +313,7 @@ export function AchievementsShowcase() {
                   key={cat.id}
                   type="button"
                   onClick={() => setCategoryFilter(cat.id)}
-                  className={`thai-safe inline-flex min-h-[34px] shrink-0 items-center rounded-full px-3.5 text-xs font-semibold transition-colors ${
+                  className={`thai-safe inline-flex min-h-[34px] shrink-0 cursor-pointer items-center rounded-full px-3.5 text-xs font-semibold transition-colors ${
                     active
                       ? "bg-[#0F172A] text-white"
                       : "border border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:border-[#CBD5E1] hover:text-[#0F172A]"
@@ -398,40 +325,27 @@ export function AchievementsShowcase() {
             })}
           </div>
 
-          {/* Achievements Grid */}
+          {/* Achievements Grid with Rarity Frames */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {visibleAchievements.map((item) => {
               const rarityStyle = getRarityBadgeStyle(item.rarity);
-              const isPinned = pinnedIds.includes(item.id);
+              const isPinned = pinnedBadgeIds.includes(item.id);
               return (
                 <div
                   key={item.id}
-                  className={`flex flex-col justify-between gap-3 rounded-2xl border p-4 transition-all ${
-                    item.unlocked
-                      ? item.rarity === "MYTHIC"
-                        ? "gsa-ace-card-1 border-[#FBBC04]"
-                        : "border-[#CBD5E1] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.04)]"
-                      : "border-[#E2E8F0] bg-[#F8FAFC]/80 opacity-85"
-                  }`}
+                  className={`flex flex-col justify-between gap-3 rounded-2xl p-4 transition-all ${getAchievementCardClass(
+                    item.rarity,
+                    item.unlocked,
+                  )} ${isPinned ? "ring-2 ring-[#1A73E8]/50" : ""}`}
                 >
                   <div className="flex flex-col gap-2.5">
                     <div className="flex items-start justify-between gap-2">
-                      <div
-                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${
-                          item.unlocked
-                            ? item.rarity === "MYTHIC"
-                              ? "border-[#FBBC04] bg-[#0F172A] text-[#FBBC04]"
-                              : item.rarity === "EPIC"
-                                ? "border-[#FBBC04]/50 bg-[#FEF7E0] text-[#9A4A00]"
-                                : "border-[#1A73E8]/30 bg-[#E8F0FE] text-[#1A73E8]"
-                            : "border-[#E2E8F0] bg-white text-[#94A3B8]"
-                        }`}
-                      >
-                        <AchievementSvgIcon
-                          iconKey={item.iconKey}
-                          unlocked={item.unlocked}
-                        />
-                      </div>
+                      <AchievementMedalCrest
+                        iconKey={item.iconKey}
+                        rarity={item.rarity}
+                        unlocked={item.unlocked}
+                        size="md"
+                      />
 
                       <div className="flex flex-col items-end gap-1">
                         <div className="flex items-center gap-1">
@@ -507,7 +421,7 @@ export function AchievementsShowcase() {
                       <button
                         type="button"
                         onClick={() => handleTogglePin(item)}
-                        className={`thai-safe mt-1 inline-flex min-h-[32px] w-full items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                        className={`thai-safe mt-1 inline-flex min-h-[32px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-colors ${
                           isPinned
                             ? "bg-[#1A73E8] text-white hover:bg-[#174EA6]"
                             : "border border-[#CBD5E1] bg-[#F8FAFC] text-[#0F172A] hover:bg-[#E8F0FE] hover:text-[#174EA6]"

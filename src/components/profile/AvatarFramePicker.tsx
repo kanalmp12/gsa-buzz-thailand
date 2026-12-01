@@ -30,10 +30,11 @@ export interface AvatarFramePickerProps {
   equippedFrame: AvatarFrameId;
   unlockStats: AvatarFrameUnlockStats;
   onSelectFrame: (frameId: AvatarFrameId) => void;
+  embedded?: boolean;
 }
 
 /**
- * Collapsible Animated Profile Frame Selector (collapsed by default for quiet chrome).
+ * Collapsible Animated Profile Frame Selector (or directly open when `embedded` inside the Profile Studio modal).
  * Highlights Collector Limited & Exclusive frames (Founding 100, Throne Sovereign, Squad Recruiter)
  * at the top with live progress indicators, followed by progressive community frames.
  */
@@ -43,10 +44,11 @@ export function AvatarFramePicker({
   equippedFrame,
   unlockStats,
   onSelectFrame,
+  embedded = false,
 }: AvatarFramePickerProps) {
   const { locale } = useLocale();
   const isTh = locale === "th";
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(embedded);
 
   const unlockedSet = useMemo(
     () => getUnlockedAvatarFrameIds(unlockStats),
@@ -104,69 +106,77 @@ export function AvatarFramePicker({
     return isTh ? frame.unlockTh : frame.unlockEn;
   };
 
+  const isOpen = embedded || expanded;
+
   return (
     <section
       aria-label={isTh ? "กรอบโปรไฟล์เคลื่อนไหว" : "Animated Profile Frames"}
-      className="rounded-2xl border border-[#E2E8F0] bg-white"
+      className={embedded ? "" : "rounded-2xl border border-[#E2E8F0] bg-white"}
     >
-      {/* Compact 1-Row Collapsible Trigger */}
-      <button
-        type="button"
-        onClick={() => setExpanded((prev) => !prev)}
-        aria-expanded={expanded}
-        className="flex min-h-[64px] w-full cursor-pointer items-center justify-between gap-3 px-5 py-3 text-left transition-colors hover:bg-[#F8FAFC] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#1A73E8]"
-      >
-        <div className="flex min-w-0 items-center gap-3">
-          <UserAvatar
-            src={avatarUrl}
-            name={displayName}
-            size="md"
-            frame={equippedFrame}
-          />
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="thai-safe inline-flex items-center gap-1.5 text-sm font-semibold text-[#0F172A]">
-                <Sparkles
-                  className="h-4 w-4 text-[#64748B] stroke-[1.75]"
-                  aria-hidden="true"
-                />
-                <span>
-                  {isTh ? "กรอบโปรไฟล์เคลื่อนไหว" : "Avatar Frames"}
+      {/* Compact 1-Row Collapsible Trigger (hidden in embedded modal mode) */}
+      {!embedded ? (
+        <button
+          type="button"
+          onClick={() => setExpanded((prev) => !prev)}
+          aria-expanded={expanded}
+          className="flex min-h-[64px] w-full cursor-pointer items-center justify-between gap-3 px-5 py-3 text-left transition-colors hover:bg-[#F8FAFC] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#1A73E8]"
+        >
+          <div className="flex min-w-0 items-center gap-3">
+            <UserAvatar
+              src={avatarUrl}
+              name={displayName}
+              size="md"
+              frame={equippedFrame}
+            />
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="thai-safe inline-flex items-center gap-1.5 text-sm font-semibold text-[#0F172A]">
+                  <Sparkles
+                    className="h-4 w-4 text-[#64748B] stroke-[1.75]"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {isTh ? "กรอบโปรไฟล์เคลื่อนไหว" : "Avatar Frames"}
+                  </span>
                 </span>
-              </span>
-              <span className="tabular-nums rounded-md bg-[#F1F5F9] px-2 py-0.5 text-[11px] font-medium text-[#475569]">
-                {unlockedSet.size}/{AVATAR_FRAMES.length}
-              </span>
-              {unlockStats.foundingSeatNumber ? (
-                <span className="tabular-nums rounded-full bg-[#0F172A] px-2 py-0.5 text-[10px] font-bold text-[#FDE68A]">
-                  Founding #{unlockStats.foundingSeatNumber}
+                <span className="tabular-nums rounded-md bg-[#F1F5F9] px-2 py-0.5 text-[11px] font-medium text-[#475569]">
+                  {unlockedSet.size}/{AVATAR_FRAMES.length}
                 </span>
-              ) : null}
+                {unlockStats.foundingSeatNumber ? (
+                  <span className="tabular-nums rounded-full bg-[#0F172A] px-2 py-0.5 text-[10px] font-bold text-[#FDE68A]">
+                    Founding #{unlockStats.foundingSeatNumber}
+                  </span>
+                ) : null}
+              </div>
+              <p className="thai-safe truncate text-xs text-[#64748B]">
+                {isTh
+                  ? `กำลังใส่: ${activeDef.nameTh} · แตะเพื่อเปลี่ยนกรอบ`
+                  : `Equipped: ${activeDef.nameEn} · Tap to customize`}
+              </p>
             </div>
-            <p className="thai-safe truncate text-xs text-[#64748B]">
-              {isTh
-                ? `กำลังใส่: ${activeDef.nameTh} · แตะเพื่อเปลี่ยนกรอบ`
-                : `Equipped: ${activeDef.nameEn} · Tap to customize`}
-            </p>
           </div>
-        </div>
 
-        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#64748B]">
-          {expanded ? (
-            <ChevronUp className="h-4 w-4 stroke-[1.75]" aria-hidden="true" />
-          ) : (
-            <ChevronDown className="h-4 w-4 stroke-[1.75]" aria-hidden="true" />
-          )}
-        </span>
-      </button>
+          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#64748B]">
+            {expanded ? (
+              <ChevronUp className="h-4 w-4 stroke-[1.75]" aria-hidden="true" />
+            ) : (
+              <ChevronDown className="h-4 w-4 stroke-[1.75]" aria-hidden="true" />
+            )}
+          </span>
+        </button>
+      ) : null}
 
       {/* Expandable Collector + Standard Frame Showcase */}
-      {expanded ? (
-        <div className="flex flex-col gap-5 border-t border-[#F1F5F9] p-5">
+      {isOpen ? (
+        <div
+          className={`flex flex-col gap-5 ${
+            embedded ? "pt-1" : "border-t border-[#F1F5F9] p-5"
+          }`}
+        >
           <p className="thai-safe text-xs text-[#64748B]">
             {isTh
-              ? "กรอบที่เลือกจะแสดงรอบรูปโปรไฟล์ของคุณทุกจุด ทั้งหน้าฟีด คอมเมนต์ บัลลังก์อันดับ และหน้าทำเนียบ"
-              : "Your equipped frame appears across feed cards, comments, podiums, and the cohort directory."}
+              ? "กรอบที่เลือกจะแสดงรอบรูปโปรไฟล์ของคุณทุกจุด ทั้งหน้าฟีด คอมเมนต์ บัลลังก์อันดับ และหน้าทำเนียบ (ซิงก์ทุกเครื่อง)"
+              : "Your equipped frame appears across feed cards, comments, podiums, and the cohort directory (synced across all devices)."}
           </p>
 
           {/* Collector Limited & Exclusive Tier */}

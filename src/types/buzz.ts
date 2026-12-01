@@ -164,6 +164,7 @@ export interface LeaderboardEntry {
   avatar_url: string | null;
   avatar_frame?: string | null;
   founding_seat_number?: number | null;
+  pinned_badge_ids?: string[];
   weekly_honey_earned: number;
   weekly_buzz_more: number;
   weekly_support_count: number;
@@ -254,6 +255,8 @@ export interface DirectoryMember {
   avatar_url: string | null;
   avatar_frame?: string | null;
   founding_seat_number?: number | null;
+  pinned_badge_ids?: string[];
+  streak_count?: number;
   total_supports_all_time: number;
 }
 
@@ -265,6 +268,14 @@ export interface UserPrestigeSummary {
   myUniversityRank: number | null;
   myBossRank: number | null;
   treeFertilizerPoured?: number;
+  pinnedBadgeIds?: string[];
+  claimedAchievementIds?: string[];
+  streakCount?: number;
+  lastCheckInDate?: string | null;
+  gachaHoneySpent?: number;
+  storyShareDays?: string[];
+  dailyQuestClaimDate?: string | null;
+  serverBonusPoints?: number;
 }
 
 export interface LandingActiveAvatar {

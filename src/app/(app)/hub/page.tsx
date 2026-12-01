@@ -109,7 +109,7 @@ export default async function HubPage() {
         .from("clips")
         .select("*")
         .order("created_at", { ascending: false })
-        .limit(80),
+        .limit(300),
       supabase
         .from("supports")
         .select("clip_id")

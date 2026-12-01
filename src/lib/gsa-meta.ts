@@ -17,11 +17,39 @@ export interface GsaUserMeta {
   syncedSupportPoints?: number;
   syncedHoneyEarned?: number;
   equippedFrame?: AvatarFrameId;
+  pinnedBadgeIds?: string[];
+  claimedAchievementIds?: string[];
+  streakCount?: number;
+  lastCheckInDate?: string;
+  gachaHoneySpent?: number;
+  storyShareDays?: string[];
+  dailyQuestClaimDate?: string;
   referredBy?: string;
   treeFertilizerPoured?: number;
   reactions: Record<string, string>;
   peerComments: GsaPeerCommentMeta[];
   updatedAt: string;
+}
+
+function sanitizeIdList(raw: unknown, maxLen: number): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== "string") continue;
+    const clean = item.trim().slice(0, 64);
+    if (!clean || seen.has(clean)) continue;
+    seen.add(clean);
+    out.push(clean);
+    if (out.length >= maxLen) break;
+  }
+  return out;
+}
+
+function sanitizeDateString(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const clean = raw.trim().slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(clean) ? clean : undefined;
 }
 
 export function extractGsaUserMeta(rawSocialLinks: unknown): GsaUserMeta {
@@ -32,6 +60,13 @@ export function extractGsaUserMeta(rawSocialLinks: unknown): GsaUserMeta {
     syncedSupportPoints: 0,
     syncedHoneyEarned: 0,
     equippedFrame: "none",
+    pinnedBadgeIds: [],
+    claimedAchievementIds: [],
+    streakCount: 0,
+    lastCheckInDate: undefined,
+    gachaHoneySpent: 0,
+    storyShareDays: [],
+    dailyQuestClaimDate: undefined,
     referredBy: undefined,
     treeFertilizerPoured: 0,
     reactions: {},
@@ -86,6 +121,18 @@ export function extractGsaUserMeta(rawSocialLinks: unknown): GsaUserMeta {
           Math.floor(Number(rec.syncedHoneyEarned ?? 0) || 0),
         ),
         equippedFrame: sanitizeAvatarFrameId(rec.equippedFrame),
+        pinnedBadgeIds: sanitizeIdList(rec.pinnedBadgeIds, 3),
+        claimedAchievementIds: sanitizeIdList(rec.claimedAchievementIds, 40),
+        streakCount: Math.max(0, Math.floor(Number(rec.streakCount ?? 0) || 0)),
+        lastCheckInDate: sanitizeDateString(rec.lastCheckInDate),
+        gachaHoneySpent: Math.max(
+          0,
+          Math.floor(Number(rec.gachaHoneySpent ?? 0) || 0),
+        ),
+        storyShareDays: sanitizeIdList(rec.storyShareDays, 30).filter((d) =>
+          /^\d{4}-\d{2}-\d{2}$/.test(d),
+        ),
+        dailyQuestClaimDate: sanitizeDateString(rec.dailyQuestClaimDate),
         referredBy: rawReferredBy,
         treeFertilizerPoured: Math.max(
           0,
@@ -141,6 +188,13 @@ export function attachExistingGsaMeta(
     (meta.syncedSupportPoints ?? 0) > 0 ||
     (meta.syncedHoneyEarned ?? 0) > 0 ||
     (meta.equippedFrame && meta.equippedFrame !== "none") ||
+    (meta.pinnedBadgeIds?.length ?? 0) > 0 ||
+    (meta.claimedAchievementIds?.length ?? 0) > 0 ||
+    (meta.streakCount ?? 0) > 0 ||
+    Boolean(meta.lastCheckInDate) ||
+    (meta.gachaHoneySpent ?? 0) > 0 ||
+    (meta.storyShareDays?.length ?? 0) > 0 ||
+    Boolean(meta.dailyQuestClaimDate) ||
     Boolean(meta.referredBy) ||
     (meta.treeFertilizerPoured ?? 0) > 0 ||
     Object.keys(meta.reactions).length > 0 ||

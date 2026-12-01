@@ -31,6 +31,8 @@ export interface AppShellContextValue {
   prestige: UserPrestigeSummary;
   equippedFrame: AvatarFrameId;
   equipFrame: (frameId: AvatarFrameId) => void;
+  pinnedBadgeIds: string[];
+  togglePinBadge: (badgeId: string) => string[];
   myClips: ClipItem[];
   setMyClips: React.Dispatch<React.SetStateAction<ClipItem[]>>;
   weeklySupportCount: number;

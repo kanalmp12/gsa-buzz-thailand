@@ -24,6 +24,7 @@ import {
 } from "@/lib/public-users";
 import { sanitizeSocialLinks } from "@/lib/social";
 import { attachExistingGsaMeta } from "@/lib/gsa-meta";
+import { syncOwnSupportStatsToPublicMeta } from "@/lib/sync-self-stats";
 import type {
   ActionResult,
   ActivateSpotlightResult,
@@ -98,6 +99,16 @@ export async function completeOnboardingAction(input: {
         ? user.user_metadata.picture
         : null;
 
+  const { data: existingOnboardRow } = await supabase
+    .from("users")
+    .select("social_links")
+    .eq("uid", user.id)
+    .maybeSingle();
+  const mergedOnboardLinks = attachExistingGsaMeta(
+    cleanLinks,
+    existingOnboardRow?.social_links,
+  );
+
   const { data, error } = await supabase
     .from("users")
     .upsert(
@@ -108,7 +119,7 @@ export async function completeOnboardingAction(input: {
         nickname,
         university,
         social_handle: primaryHandle,
-        social_links: cleanLinks,
+        social_links: mergedOnboardLinks,
         avatar_url: avatarUrl,
         updated_at: new Date().toISOString(),
       },
@@ -132,6 +143,7 @@ export async function completeOnboardingAction(input: {
   revalidatePath("/community");
   revalidatePath("/inbox");
   revalidatePath("/profile");
+  revalidatePath("/tree");
 
   const profile = data as UserProfile;
   return {
@@ -170,12 +182,24 @@ export async function updateProfileAction(input: {
     return { ok: false, error: "Select or enter your university" };
   }
 
+  // CRITICAL: Fetch existing social_links so updating profile NEVER wipes `_gsa_meta`
+  // (bonus points, equipped frame, pinned badges, streak, synced support stats, fertilizer).
+  const { data: existingUserRow } = await supabase
+    .from("users")
+    .select("social_links")
+    .eq("uid", user.id)
+    .maybeSingle();
+  const preservedSocialLinks = attachExistingGsaMeta(
+    cleanLinks,
+    existingUserRow?.social_links,
+  );
+
   const googleAvatar = extractGoogleAvatarUrl(user);
   const updatePayload: Record<string, unknown> = {
     nickname,
     university,
     social_handle: primaryHandle,
-    social_links: cleanLinks,
+    social_links: preservedSocialLinks,
     updated_at: new Date().toISOString(),
   };
   if (googleAvatar) {
@@ -197,6 +221,7 @@ export async function updateProfileAction(input: {
   revalidatePath("/community");
   revalidatePath("/inbox");
   revalidatePath("/profile");
+  revalidatePath("/tree");
 
   const profile = data as UserProfile;
   return {
@@ -265,6 +290,14 @@ export async function submitMissionClipAction(input: {
     );
   };
 
+  const targetWeek = input.mission_week ?? CURRENT_CAMPAIGN_WEEK;
+  const isBacklogSubmission = targetWeek < CURRENT_CAMPAIGN_WEEK;
+  const videoLinksPayload = cleanUrls.map((u) => ({
+    platform: detectPlatform(u),
+    url: u,
+    normalized_url: u.toLowerCase().replace(/\/+$/, ""),
+  }));
+
   // 1) Try latest 4-arg RPC (migration 005: supports Backlog Vault mission_week + help_prompt)
   let rpcRes = await supabase.rpc("submit_clip_multi", {
     p_video_urls: cleanUrls,
@@ -273,34 +306,30 @@ export async function submitMissionClipAction(input: {
     p_mission_week: input.mission_week ?? null,
   });
 
-  // 2) Fallback to 3-arg RPC (migration 004: supports help_prompt)
-  if (isSchemaError(rpcRes.error)) {
-    rpcRes = await supabase.rpc("submit_clip_multi", {
-      p_video_urls: cleanUrls,
-      p_mission_number: input.mission_number,
-      p_help_prompt: helpPrompt,
-    });
+  // For current-week clips, try older RPC signatures if 4-arg isn't migrated yet
+  if (!isBacklogSubmission) {
+    if (isSchemaError(rpcRes.error)) {
+      rpcRes = await supabase.rpc("submit_clip_multi", {
+        p_video_urls: cleanUrls,
+        p_mission_number: input.mission_number,
+        p_help_prompt: helpPrompt,
+      });
+    }
+    if (isSchemaError(rpcRes.error)) {
+      rpcRes = await supabase.rpc("submit_clip_multi", {
+        p_video_urls: cleanUrls,
+        p_mission_number: input.mission_number,
+      });
+    }
+    if (isSchemaError(rpcRes.error)) {
+      rpcRes = await supabase.rpc("submit_clip", {
+        p_video_url: cleanUrls[0],
+        p_mission_number: input.mission_number,
+      });
+    }
   }
 
-  // 3) Fallback to 2-arg RPC (migration 002: multi-link without help_prompt)
-  if (isSchemaError(rpcRes.error)) {
-    rpcRes = await supabase.rpc("submit_clip_multi", {
-      p_video_urls: cleanUrls,
-      p_mission_number: input.mission_number,
-    });
-  }
-
-  // 4) Fallback to 1-link submit_clip (migration 001)
-  if (isSchemaError(rpcRes.error)) {
-    rpcRes = await supabase.rpc("submit_clip", {
-      p_video_url: cleanUrls[0],
-      p_mission_number: input.mission_number,
-    });
-  }
-
-  // 5) Final fallback: direct base-column INSERT into public.clips so user submissions (including Backlog W1-W6) STILL save to DB
-  const targetWeek = input.mission_week ?? CURRENT_CAMPAIGN_WEEK;
-  const isBacklogSubmission = targetWeek < CURRENT_CAMPAIGN_WEEK;
+  // 5) Direct DB persistence fallback (including Backlog W1-W6 & schema drift) so clips ALWAYS save to Supabase
   let created: ClipItem | null = null;
   if (
     isSchemaError(rpcRes.error) ||
@@ -319,24 +348,41 @@ export async function submitMissionClipAction(input: {
         ? `BACKLOG-W${targetWeek}`
         : getBangkokWeekId();
 
-      const insertRes = await supabase
+      const baseRow = {
+        creator_uid: user.id,
+        creator_name: String(
+          profileRow.nickname ?? user.email?.split("@")[0] ?? "Ambassador",
+        ),
+        creator_gsa_id: String(profileRow.gsa_id ?? "GSATHB0000"),
+        creator_university: String(profileRow.university ?? "GSA Thailand"),
+        week_id: weekId,
+        mission_number: input.mission_number,
+        platform: detectPlatform(primaryUrl),
+        video_url: primaryUrl,
+        normalized_url: normalizedUrl,
+        buzz_count: 0,
+      };
+
+      // Try rich insert first (with video_links, help_prompt, mission_week)
+      let insertRes = await supabase
         .from("clips")
         .insert({
-          creator_uid: user.id,
-          creator_name: String(
-            profileRow.nickname ?? user.email?.split("@")[0] ?? "Ambassador",
-          ),
-          creator_gsa_id: String(profileRow.gsa_id ?? "GSATHB0000"),
-          creator_university: String(profileRow.university ?? "GSA Thailand"),
-          week_id: weekId,
-          mission_number: input.mission_number,
-          platform: detectPlatform(primaryUrl),
-          video_url: primaryUrl,
-          normalized_url: normalizedUrl,
-          buzz_count: 0,
+          ...baseRow,
+          video_links: videoLinksPayload,
+          help_prompt: helpPrompt,
+          mission_week: targetWeek,
         })
         .select("*")
         .single();
+
+      // Fallback to base columns if extended columns are not yet migrated
+      if (insertRes.error && isSchemaError(insertRes.error)) {
+        insertRes = await supabase
+          .from("clips")
+          .insert(baseRow)
+          .select("*")
+          .single();
+      }
 
       if (!insertRes.error && insertRes.data) {
         created = insertRes.data as ClipItem;
@@ -355,17 +401,45 @@ export async function submitMissionClipAction(input: {
     };
   }
 
-  // Preserve client-visible help_prompt and mission_week if fallback RPC didn't return them
+  // Ensure extended fields (video_links, help_prompt, mission_week) are persisted in Supabase
+  // even when an older RPC created the row without those columns.
+  try {
+    const patch: Record<string, unknown> = {};
+    if (helpPrompt && !created.help_prompt) patch.help_prompt = helpPrompt;
+    if (!created.mission_week) patch.mission_week = targetWeek;
+    if (
+      cleanUrls.length > 1 &&
+      (!Array.isArray(created.video_links) || created.video_links.length < cleanUrls.length)
+    ) {
+      patch.video_links = videoLinksPayload;
+    }
+    if (Object.keys(patch).length > 0) {
+      await supabase
+        .from("clips")
+        .update(patch)
+        .eq("clip_id", created.clip_id)
+        .eq("creator_uid", user.id);
+    }
+  } catch {
+    // Non-critical if extended columns are absent
+  }
+
+  // Preserve client-visible fields on return payload
   if (helpPrompt && !created.help_prompt) {
     created.help_prompt = helpPrompt;
   }
   if (!created.mission_week) {
-    created.mission_week = input.mission_week ?? CURRENT_CAMPAIGN_WEEK;
+    created.mission_week = targetWeek;
+  }
+  if (!Array.isArray(created.video_links) || created.video_links.length === 0) {
+    created.video_links = videoLinksPayload;
   }
 
   revalidatePath("/");
   revalidatePath("/hub");
   revalidatePath("/profile");
+  revalidatePath("/community");
+  revalidatePath("/tree");
 
   return { ok: true, data: created };
 }
@@ -569,11 +643,14 @@ export async function confirmBuzzAction(input: {
             // Non-critical if legacy columns differ
           }
 
+          await syncOwnSupportStatsToPublicMeta(supabase, user.id);
+
           revalidatePath("/");
           revalidatePath("/hub");
           revalidatePath("/community");
           revalidatePath("/inbox");
           revalidatePath("/profile");
+          revalidatePath("/tree");
 
           return {
             ok: true,
@@ -602,11 +679,14 @@ export async function confirmBuzzAction(input: {
     return { ok: false, error: error.message };
   }
 
+  await syncOwnSupportStatsToPublicMeta(supabase, user.id);
+
   revalidatePath("/");
   revalidatePath("/hub");
   revalidatePath("/community");
   revalidatePath("/inbox");
   revalidatePath("/profile");
+  revalidatePath("/tree");
 
   const payload = data as Partial<ConfirmBuzzResult>;
   return {

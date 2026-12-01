@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 import { toast } from "@yusufceng1z/ding-react";
 import { M3eCard } from "@m3e/react/card";
 import { M3eFormField, type M3eFormFieldElement } from "@m3e/react/form-field";
@@ -18,12 +18,17 @@ import {
   Lightbulb,
   Lock,
   LogOut,
+  Pencil,
   Plus,
   Share2,
   Sparkles,
   Zap,
 } from "lucide-react";
 import { signOutAction, updateProfileAction } from "@/app/actions";
+import {
+  evaluateUserAchievements,
+  type EvaluatedAchievement,
+} from "@/lib/achievements";
 import {
   getClipVideoLinks,
   getClipWave,
@@ -48,8 +53,12 @@ import { SquadReferralButton } from "@/components/shared/SquadReferralButton";
 import { FrameFlairBadge, UserAvatar } from "@/components/shared/UserAvatar";
 import { useAppShell } from "@/components/shell/AppShellContext";
 import { ThemeModeSegmented } from "@/components/shell/ThemeContext";
+import { AchievementShowcasePill } from "./AchievementBadgeFrame";
 import { AchievementsShowcase } from "./AchievementsShowcase";
-import { AvatarFramePicker } from "./AvatarFramePicker";
+import {
+  ProfileCustomizeModal,
+  type CustomizeStudioTab,
+} from "./ProfileCustomizeModal";
 import { ProfileVideoGallery } from "./ProfileVideoGallery";
 
 export interface ProfileClientProps {
@@ -62,7 +71,7 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
     setProfile,
     prestige,
     equippedFrame,
-    equipFrame,
+    pinnedBadgeIds,
     wallet,
     myClips,
     habitState,
@@ -74,6 +83,84 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
   } = useAppShell();
   const { locale, t } = useLocale();
   const [copiedPortfolio, setCopiedPortfolio] = useState(false);
+  const [customizeOpen, setCustomizeOpen] = useState(false);
+  const [customizeTab, setCustomizeTab] = useState<CustomizeStudioTab>("frames");
+
+  const openCustomizeStudio = (tab: CustomizeStudioTab = "frames") => {
+    setCustomizeTab(tab);
+    setCustomizeOpen(true);
+  };
+
+  const unlockStats = useMemo(
+    () => ({
+      totalSupports: Math.max(
+        wallet.weekly_buzz_earned,
+        wallet.daily_buzz_count,
+        profile.total_supports_all_time ?? 0,
+      ),
+      streakCount: habitState.streakCount,
+      referralCount: Math.max(
+        readLocalBackup(profile.uid).referralCount,
+        prestige.verifiedRecruitCount,
+      ),
+      verifiedRecruitCount: prestige.verifiedRecruitCount,
+      foundingSeatNumber: prestige.foundingSeatNumber,
+      isThroneSovereign: prestige.isThroneSovereign,
+      storyShareDays: Math.max(
+        getStoryShareDayCount(profile.uid),
+        prestige.storyShareDays?.length ?? 0,
+      ),
+      totalHoney: Math.max(wallet.weekly_honey_earned, wallet.honey_spendable),
+      unlockedBadgeCount: Math.max(
+        readLocalBackup(profile.uid).claimedAchievementIds.length,
+        prestige.claimedAchievementIds?.length ?? 0,
+      ),
+    }),
+    [
+      wallet.weekly_buzz_earned,
+      wallet.daily_buzz_count,
+      wallet.weekly_honey_earned,
+      wallet.honey_spendable,
+      profile.total_supports_all_time,
+      profile.uid,
+      habitState.streakCount,
+      prestige.verifiedRecruitCount,
+      prestige.foundingSeatNumber,
+      prestige.isThroneSovereign,
+      prestige.storyShareDays,
+      prestige.claimedAchievementIds,
+    ],
+  );
+
+  const headerShowcaseBadges = useMemo(() => {
+    const backup = readLocalBackup(profile.uid);
+    const evaluated = evaluateUserAchievements({
+      profile,
+      wallet,
+      myClips,
+      weeklySupportCount,
+      feedbackSubmittedCount: backup.feedbackItems.length,
+      retroRescuedCount: backup.retroRescuedCount,
+      dethronedKingCount: backup.dethronedKingCount,
+      referralCount: Math.max(backup.referralCount, prestige.verifiedRecruitCount),
+      gachaBadgeIds: backup.gachaUnlockedBadgeIds,
+    });
+    const unlocked = evaluated.filter((a) => a.unlocked);
+    const unlockedById = new Map(unlocked.map((a) => [a.id, a]));
+    const pinnedValid = pinnedBadgeIds
+      .map((id) => unlockedById.get(id))
+      .filter((x): x is EvaluatedAchievement => Boolean(x));
+    if (pinnedValid.length >= 3) return pinnedValid.slice(0, 3);
+    const rest = unlocked.filter((a) => !pinnedValid.some((p) => p.id === a.id));
+    return [...pinnedValid, ...rest].slice(0, 3);
+  }, [
+    profile,
+    wallet,
+    myClips,
+    weeklySupportCount,
+    prestige.verifiedRecruitCount,
+    pinnedBadgeIds,
+  ]);
 
   const nicknameInputId = useId();
   const socialHandleInputId = useId();
@@ -313,18 +400,38 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
       >
         <div slot="content" className="flex flex-col gap-5">
           <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="flex items-center gap-4">
-              <UserAvatar
-                src={profile.avatar_url}
-                name={profile.nickname || profile.email}
-                size="xl"
-                frame={equippedFrame}
-                seatNumber={prestige.foundingSeatNumber}
-              />
+            <div className="flex items-start gap-4">
+              {/* Profile Avatar with Floating Pencil Customization Trigger */}
+              <div className="relative inline-flex shrink-0">
+                <UserAvatar
+                  src={profile.avatar_url}
+                  name={profile.nickname || profile.email}
+                  size="xl"
+                  frame={equippedFrame}
+                  seatNumber={prestige.foundingSeatNumber}
+                />
+                <button
+                  type="button"
+                  onClick={() => openCustomizeStudio("frames")}
+                  title={
+                    locale === "th"
+                      ? "ตกแต่งกรอบโปรไฟล์และตราความสำเร็จ"
+                      : "Customize avatar frame & showcase badges"
+                  }
+                  aria-label={
+                    locale === "th"
+                      ? "ตกแต่งกรอบโปรไฟล์และตราความสำเร็จ"
+                      : "Customize avatar frame & showcase badges"
+                  }
+                  className="absolute -right-1 -bottom-1 z-30 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border-2 border-white bg-[#0F172A] text-white shadow-md transition-transform hover:scale-110 hover:bg-[#1A73E8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8]"
+                >
+                  <Pencil className="h-3.5 w-3.5 stroke-[2.2]" aria-hidden="true" />
+                </button>
+              </div>
 
-              <div className="flex flex-col gap-1">
+              <div className="flex min-w-0 flex-col gap-1.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="thai-safe text-lg font-medium text-[#1A1A18]">
+                  <span className="thai-safe text-lg font-semibold text-[#1A1A18]">
                     {profile.nickname || t.nav.newMember}
                   </span>
                   <FrameFlairBadge
@@ -347,6 +454,29 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
                   ) : null}
                 </div>
                 <span className="text-xs text-[#575752]">{profile.email}</span>
+
+                {/* Inline Pinned Showcase Achievements (with Rare Animated Frames) + Quick Customize Pill */}
+                <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                  {headerShowcaseBadges.map((b) => (
+                    <AchievementShowcasePill
+                      key={`hdr-ach-${b.id}`}
+                      badge={b}
+                      locale={locale}
+                      size="sm"
+                      showRarityDot
+                    />
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => openCustomizeStudio("badges")}
+                    className="thai-safe inline-flex min-h-[26px] cursor-pointer items-center gap-1 rounded-full border border-dashed border-[#CBD5E1] bg-[#F8FAFC] px-2.5 py-0.5 text-[11px] font-semibold text-[#475569] transition-colors hover:border-[#1A73E8] hover:bg-[#E8F0FE] hover:text-[#174EA6]"
+                  >
+                    <Pencil className="h-3 w-3 stroke-[2]" aria-hidden="true" />
+                    <span>
+                      {locale === "th" ? "แต่งกรอบ & ตรา" : "Style & Badges"}
+                    </span>
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -423,30 +553,18 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
       {/* Playable Video Gallery & Peer Feed Simulator */}
       <ProfileVideoGallery />
 
-      {/* Ambassador Achievements Showcase (16 Badges across 11 Weeks) */}
-      <AvatarFramePicker
-        avatarUrl={profile.avatar_url}
-        displayName={profile.nickname || profile.email}
-        equippedFrame={equippedFrame}
-        unlockStats={{
-          totalSupports: Math.max(
-            wallet.weekly_buzz_earned,
-            wallet.daily_buzz_count,
-            profile.total_supports_all_time ?? 0,
-          ),
-          streakCount: habitState.streakCount,
-          referralCount: readLocalBackup(profile.uid).referralCount,
-          verifiedRecruitCount: prestige.verifiedRecruitCount,
-          foundingSeatNumber: prestige.foundingSeatNumber,
-          isThroneSovereign: prestige.isThroneSovereign,
-          storyShareDays: getStoryShareDayCount(profile.uid),
-          totalHoney: Math.max(wallet.weekly_honey_earned, wallet.honey_spendable),
-          unlockedBadgeCount: readLocalBackup(profile.uid).claimedAchievementIds.length,
-        }}
-        onSelectFrame={equipFrame}
+      {/* Ambassador Achievements Showcase (Framed Medals + Quick Pin Studio Trigger) */}
+      <AchievementsShowcase
+        onOpenCustomize={() => openCustomizeStudio("badges")}
       />
 
-      <AchievementsShowcase />
+      {/* Unified Profile Customization Studio Modal (Avatar Frames + Pinned Achievements) */}
+      <ProfileCustomizeModal
+        open={customizeOpen}
+        initialTab={customizeTab}
+        unlockStats={unlockStats}
+        onClose={() => setCustomizeOpen(false)}
+      />
 
       {/* Weekly Missions Summary */}
       <M3eCard

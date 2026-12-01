@@ -221,12 +221,59 @@ export function BuzzHubClient({
   const [dailySkippedIds, setDailySkippedIds] = useState<string[]>([]);
   const [skippedCount, setSkippedCount] = useState(0);
 
+  // Keep Hub clips, spotlight queue, total buzzes, and supported clip IDs 100% in sync
+  // whenever Next.js router.refresh() delivers fresh Supabase rows (e.g. after submitting a clip).
   useEffect(() => {
-    const localIds = getLocalSupportedClipIds(profile.uid);
+    const skipSet = new Set(skippedIdsRef.current);
+    const serverSupportedSet = new Set(initialSupportedClipIds);
+    supportedIdsRef.current = serverSupportedSet;
+    setSupportedClipIdList(initialSupportedClipIds);
+    setQueue(
+      initialQueue.filter(
+        (c) => !serverSupportedSet.has(c.clip_id) && !skipSet.has(c.clip_id),
+      ),
+    );
+    setWaveClips(initialWaveFeed);
+    setTotalBuzzes(initialTotalBuzzes);
+    setDailyKing(initialDailyKing);
+
+    const rawList =
+      initialSpotlightQueue.length > 0
+        ? initialSpotlightQueue
+        : initialSpotlight
+          ? [initialSpotlight]
+          : [];
+    const seen = new Set<string>();
+    const entries: LocalVipPinEntry[] = [];
+    for (const s of rawList) {
+      if (!s?.clip_id || seen.has(s.clip_id)) continue;
+      seen.add(s.clip_id);
+      entries.push({
+        clip: s,
+        vip_buzz_remaining: Math.max(
+          1,
+          VIP_PIN_GUARANTEED_BUZZES -
+            Math.min(VIP_PIN_GUARANTEED_BUZZES - 1, s.buzz_count ?? 0),
+        ),
+        activated_at: s.created_at,
+      });
+    }
+    setSpotlightQueue(entries);
+  }, [
+    initialQueue,
+    initialWaveFeed,
+    initialSpotlight,
+    initialSpotlightQueue,
+    initialTotalBuzzes,
+    initialDailyKing,
+    initialSupportedClipIds,
+  ]);
+
+  useEffect(() => {
     try {
       const seenKey = `gsa_buzz_guide_seen_v1:${profile.uid}`;
       const hasHelped =
-        localIds.size > 0 ||
+        initialSupportedClipIds.length > 0 ||
         wallet.weekly_buzz_earned > 0 ||
         wallet.daily_buzz_count > 0 ||
         (profile.total_supports_all_time ?? 0) > 0;
@@ -239,10 +286,6 @@ export function BuzzHubClient({
     const savedSkips = getDailySkippedIds(profile.uid);
     const savedVip = getLocalVipPin(profile.uid);
 
-    localIds.forEach((id) => supportedIdsRef.current.add(id));
-    if (localIds.size > 0) {
-      setSupportedClipIdList(Array.from(supportedIdsRef.current));
-    }
     savedSkips.forEach((id) => skippedIdsRef.current.add(id));
     setDailySkippedIds(savedSkips);
     setSkippedCount(savedSkips.length);
@@ -256,16 +299,9 @@ export function BuzzHubClient({
       });
     }
 
-    if (localIds.size > 0 || savedSkips.length > 0) {
+    if (savedSkips.length > 0) {
       const skipSet = new Set(savedSkips);
-      setQueue((prev) =>
-        prev.filter((c) => !localIds.has(c.clip_id) && !skipSet.has(c.clip_id)),
-      );
-      setWaveClips((prev) =>
-        prev.map((c) =>
-          localIds.has(c.clip_id) ? { ...c, is_supported_by_me: true } : c,
-        ),
-      );
+      setQueue((prev) => prev.filter((c) => !skipSet.has(c.clip_id)));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile.uid]);

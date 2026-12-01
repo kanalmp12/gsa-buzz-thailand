@@ -679,22 +679,34 @@ export async function computeUnifiedScoringSnapshot(
         b.honeyEarned - a.honeyEarned,
     );
 
-  const topBosses: LeaderboardEntry[] = sortedUsers.slice(0, 30).map((u, idx) => ({
-    rank: idx + 1,
-    uid: u.uid,
-    gsa_id: u.gsa_id,
-    nickname: u.nickname,
-    university: u.university,
-    social_handle: u.social_handle,
-    social_links: sanitizeSocialLinks(u.social_links, u.social_handle),
-    avatar_url: u.avatar_url,
-    avatar_frame: u.avatar_frame,
-    founding_seat_number: foundingSeatByUid.get(u.uid) ?? null,
-    weekly_honey_earned: u.honeyEarned,
-    weekly_buzz_more: u.totalPoints,
-    weekly_support_count: u.supportCount,
-    is_self: Boolean(currentUserId && u.uid === currentUserId),
-  }));
+  const topBosses: LeaderboardEntry[] = sortedUsers.slice(0, 30).map((u, idx) => {
+    const meta = extractGsaUserMeta(u.social_links);
+    const metaStreak = meta.streakCount ?? 0;
+    const yesterday = new Date(Date.now() - 86400000);
+    const yesterdayBkk = getBangkokDateFromIso(yesterday.toISOString());
+    const effectiveStreak =
+      meta.lastCheckInDate === bangkokDate || meta.lastCheckInDate === yesterdayBkk
+        ? metaStreak
+        : 0;
+    return {
+      rank: idx + 1,
+      uid: u.uid,
+      gsa_id: u.gsa_id,
+      nickname: u.nickname,
+      university: u.university,
+      social_handle: u.social_handle,
+      social_links: sanitizeSocialLinks(u.social_links, u.social_handle),
+      avatar_url: u.avatar_url,
+      avatar_frame: u.avatar_frame,
+      founding_seat_number: foundingSeatByUid.get(u.uid) ?? null,
+      pinned_badge_ids: meta.pinnedBadgeIds ?? [],
+      weekly_honey_earned: u.honeyEarned,
+      weekly_buzz_more: u.totalPoints,
+      weekly_support_count: u.supportCount,
+      streak_count: effectiveStreak,
+      is_self: Boolean(currentUserId && u.uid === currentUserId),
+    };
+  });
 
   // Build Unified University Rankings (aggregating ALL real actions + top contributor avatars)
   const uniMap = new Map<

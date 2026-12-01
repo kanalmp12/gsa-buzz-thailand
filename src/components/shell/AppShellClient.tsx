@@ -33,7 +33,10 @@ import {
   getActivePendingGifts,
   getDailyHabitState,
   getLocalEquippedFrame,
+  getPinnedBadgeIds,
+  hydrateLocalBackupFromServerMeta,
   setLocalEquippedFrame,
+  togglePinnedBadge,
   getPendingShadowClaimSlug,
   getReadKudosIds,
   getShadowBoostClips,
@@ -132,6 +135,9 @@ function AppShellInner({
       ? "none"
       : f;
   });
+  const [pinnedBadgeIds, setPinnedBadgeIds] = useState<string[]>(
+    () => initialPrestige.pinnedBadgeIds ?? [],
+  );
   const [myClips, setMyClips] = useState<ClipItem[]>(initialMyClips);
   const [weeklySupportCount, setWeeklySupportCount] = useState<number>(
     initialWeeklySupportCount,
@@ -167,6 +173,9 @@ function AppShellInner({
   }, []);
 
   useEffect(() => {
+    // 1. Hydrate local cache from Supabase `_gsa_meta` FIRST so every browser starts with identical state
+    hydrateLocalBackupFromServerMeta(initialProfile.uid, initialPrestige);
+
     const referralResult = claimPendingReferralOnLogin(
       initialProfile.uid,
       initialProfile.gsa_id,
@@ -214,7 +223,6 @@ function AppShellInner({
       total_supports_all_time: Math.max(
         initialProfile.total_supports_all_time ?? 0,
         merged.weeklySupportCount,
-        backup.supports.length,
       ),
     });
     setMyClips(mergedClips);
@@ -222,6 +230,10 @@ function AppShellInner({
     setWeeklySupportCount(merged.weeklySupportCount);
     setHabitState(
       getDailyHabitState(initialProfile.uid, merged.wallet.daily_buzz_count),
+    );
+    const serverPinned = initialPrestige.pinnedBadgeIds ?? [];
+    setPinnedBadgeIds(
+      serverPinned.length > 0 ? serverPinned : getPinnedBadgeIds(initialProfile.uid),
     );
     const serverFrame = sanitizeAvatarFrameId(initialProfile.equipped_frame);
     const localFrame = sanitizeAvatarFrameId(getLocalEquippedFrame(initialProfile.uid));
@@ -254,6 +266,7 @@ function AppShellInner({
     initialMyClips,
     initialWallet,
     initialWeeklySupportCount,
+    initialPrestige,
     weekId,
   ]);
 
@@ -304,6 +317,7 @@ function AppShellInner({
       }));
       setPendingGifts(getActivePendingGifts(profile.uid));
       setHabitState(getDailyHabitState(profile.uid, wallet.daily_buzz_count));
+      void syncLocalBonusPointsToServer(profile.uid);
       showToast(
         locale === "th"
           ? `เปิดรับรางวัลทั้งหมดแล้ว (+${res.totalPoints} แต้มมหาลัย${res.totalFreeSpins > 0 ? ` · +${res.totalFreeSpins} สุ่มฟรี` : ""})`
@@ -342,6 +356,7 @@ function AppShellInner({
       season_buzz_more: prev.season_buzz_more + res.pointsAwarded,
     }));
     setHabitState(getDailyHabitState(profile.uid, wallet.daily_buzz_count));
+    void syncLocalBonusPointsToServer(profile.uid);
 
     showToast(
       locale === "th"
@@ -408,13 +423,24 @@ function AppShellInner({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ equippedFrame: frameId }),
-      }).catch(() => {});
+      })
+        .then(() => router.refresh())
+        .catch(() => {});
       showToast(
         locale === "th" ? "เปลี่ยนกรอบโปรไฟล์เรียบร้อย!" : "Profile frame equipped!",
         "success",
       );
     },
-    [locale, profile.uid, showToast],
+    [locale, profile.uid, router, showToast],
+  );
+
+  const togglePinBadge = useCallback(
+    (badgeId: string) => {
+      const next = togglePinnedBadge(profile.uid, badgeId);
+      setPinnedBadgeIds(next);
+      return next;
+    },
+    [profile.uid],
   );
 
   const refreshAppData = useCallback(() => {
@@ -428,6 +454,8 @@ function AppShellInner({
       prestige,
       equippedFrame,
       equipFrame,
+      pinnedBadgeIds,
+      togglePinBadge,
       myClips,
       setMyClips,
       weeklySupportCount,
@@ -456,6 +484,8 @@ function AppShellInner({
       prestige,
       equippedFrame,
       equipFrame,
+      pinnedBadgeIds,
+      togglePinBadge,
       myClips,
       weeklySupportCount,
       wallet,

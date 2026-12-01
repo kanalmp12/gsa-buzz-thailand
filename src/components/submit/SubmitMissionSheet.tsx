@@ -300,44 +300,7 @@ export function SubmitMissionSheet({
         mission_week: targetMissionWeek,
       }).then((result) => {
         if (!result.ok || !result.data) {
-          const msg = result.error ?? t.submitSheet.errorTitle;
-          const isSchemaOrBacklogConstraint =
-            !isCurrentMode ||
-            msg.includes("does not exist") ||
-            msg.includes("PGRST") ||
-            msg.includes("42703") ||
-            msg.includes("42P01") ||
-            msg.includes("Could not find") ||
-            msg.includes("duplicate key") ||
-            msg.includes("clips_creator_uid");
-          if (isSchemaOrBacklogConstraint) {
-            const primaryUrl = validUrls[0];
-            const optimisticClip: ClipItem = {
-              clip_id: `local-${Date.now()}`,
-              creator_uid: profile.uid,
-              creator_name:
-                profile.nickname ?? profile.email.split("@")[0] ?? "Ambassador",
-              creator_gsa_id: profile.gsa_id ?? "GSATHB0000",
-              creator_university: profile.university ?? "GSA Thailand",
-              week_id: isCurrentMode
-                ? getBangkokWeekId()
-                : `BACKLOG-W${targetMissionWeek}`,
-              mission_number: selectedMission,
-              mission_week: targetMissionWeek,
-              platform: detectPlatform(primaryUrl),
-              video_url: primaryUrl,
-              normalized_url: primaryUrl.toLowerCase().replace(/\/+$/, ""),
-              video_links: validUrls.map((u) => ({
-                platform: detectPlatform(u),
-                url: u,
-              })),
-              help_prompt: cleanPrompt,
-              buzz_count: 0,
-              created_at: new Date().toISOString(),
-            };
-            return optimisticClip;
-          }
-          throw new Error(msg);
+          throw new Error(result.error ?? t.submitSheet.errorTitle);
         }
         return result.data;
       });

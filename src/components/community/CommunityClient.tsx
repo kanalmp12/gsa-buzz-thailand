@@ -46,7 +46,7 @@ import {
   HoneyIcon,
   SocialLinkIconRow,
 } from "@/components/icons/PlatformIcons";
-import { AchievementSvgIcon } from "@/components/profile/AchievementsShowcase";
+import { AchievementShowcasePill } from "@/components/profile/AchievementBadgeFrame";
 import { RivalAlertStrip } from "@/components/shared/RivalAlertStrip";
 import { SquadReferralButton } from "@/components/shared/SquadReferralButton";
 import { FrameFlairBadge, UserAvatar } from "@/components/shared/UserAvatar";
@@ -63,7 +63,6 @@ import {
   getBangkokWeekCountdown,
 } from "@/lib/buzz";
 import {
-  getPinnedBadgeIds,
   hasCheeredFriendToday,
   mergeUniversitiesWithLocalPoints,
   recordCheerFriend,
@@ -193,6 +192,7 @@ export function CommunityClient({
     profile,
     prestige,
     equippedFrame,
+    pinnedBadgeIds,
     myClips,
     wallet,
     setWallet,
@@ -255,12 +255,7 @@ export function CommunityClient({
     watchDurationSec: number;
     source: SupportSource;
   } | null>(null);
-  const [myPinnedBadgeIds, setMyPinnedBadgeIds] = useState<string[]>([]);
   const [cheerVersion, setCheerVersion] = useState(0);
-
-  useEffect(() => {
-    setMyPinnedBadgeIds(getPinnedBadgeIds(profile.uid));
-  }, [profile.uid]);
 
   const countdown = useMemo(() => getBangkokWeekCountdown(), []);
   const isDailyCapped = false;
@@ -459,12 +454,31 @@ export function CommunityClient({
     return null;
   };
 
+  const pinnedBadgesByUid = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const m of directory) {
+      if (m.uid && Array.isArray(m.pinned_badge_ids) && m.pinned_badge_ids.length > 0) {
+        map.set(m.uid, m.pinned_badge_ids);
+      }
+    }
+    for (const b of topBosses) {
+      if (b.uid && Array.isArray(b.pinned_badge_ids) && b.pinned_badge_ids.length > 0) {
+        map.set(b.uid, b.pinned_badge_ids);
+      }
+    }
+    if (profile.uid && pinnedBadgeIds.length > 0) {
+      map.set(profile.uid, pinnedBadgeIds);
+    }
+    return map;
+  }, [directory, topBosses, profile.uid, pinnedBadgeIds]);
+
   const resolveMemberBadges = (
     uid: string,
     stats: { totalSupports: number; weeklyPoints?: number; weeklyHoney?: number },
   ): AchievementDefinition[] => {
-    if (uid === profile.uid && myPinnedBadgeIds.length > 0) {
-      const pinned = myPinnedBadgeIds
+    const serverPinned = pinnedBadgesByUid.get(uid);
+    if (serverPinned && serverPinned.length > 0) {
+      const pinned = serverPinned
         .map((id) => getAchievementById(id))
         .filter((b): b is AchievementDefinition => Boolean(b));
       if (pinned.length > 0) return pinned.slice(0, 3);
@@ -1718,22 +1732,15 @@ export function CommunityClient({
                           </div>
 
                           {badges.length > 0 ? (
-                            <div className="flex flex-wrap items-center gap-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
                               {badges.map((b) => (
-                                <span
+                                <AchievementShowcasePill
                                   key={b.id}
-                                  title={isTh ? b.titleTh : b.titleEn}
-                                  className="inline-flex items-center gap-1 rounded-full border border-[#E2E8F0] bg-white px-2 py-0.5 text-[10px] font-semibold text-[#0F172A]"
-                                >
-                                  <AchievementSvgIcon
-                                    iconKey={b.iconKey}
-                                    unlocked={true}
-                                    sizeClass="h-3 w-3"
-                                  />
-                                  <span className="thai-safe max-w-[11ch] truncate">
-                                    {isTh ? b.titleTh : b.titleEn}
-                                  </span>
-                                </span>
+                                  badge={b}
+                                  locale={locale}
+                                  size="xs"
+                                  maxChars={13}
+                                />
                               ))}
                             </div>
                           ) : null}
@@ -1881,18 +1888,14 @@ export function CommunityClient({
                                         <span>{rowStreak}</span>
                                       </span>
                                     ) : null}
-                                    {badges.slice(0, 2).map((b) => (
-                                      <span
+                                    {badges.slice(0, 3).map((b) => (
+                                      <AchievementShowcasePill
                                         key={b.id}
-                                        title={isTh ? b.titleTh : b.titleEn}
-                                        className="inline-flex items-center gap-0.5 rounded-full bg-[#F1F5F9] px-1.5 py-0.5 text-[10px] font-medium text-[#475569]"
-                                      >
-                                        <AchievementSvgIcon
-                                          iconKey={b.iconKey}
-                                          unlocked={true}
-                                          sizeClass="h-2.5 w-2.5"
-                                        />
-                                      </span>
+                                        badge={b}
+                                        locale={locale}
+                                        size="xs"
+                                        iconOnly
+                                      />
                                     ))}
                                   </div>
                                   <p className="tabular-nums truncate text-xs text-[#64748B]">
@@ -2509,22 +2512,15 @@ export function CommunityClient({
                         </div>
 
                         {badges.length > 0 ? (
-                          <div className="flex flex-wrap items-center gap-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             {badges.slice(0, 3).map((b) => (
-                              <span
+                              <AchievementShowcasePill
                                 key={b.id}
-                                title={isTh ? b.titleTh : b.titleEn}
-                                className="inline-flex items-center gap-1 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 text-[10px] font-semibold text-[#334155]"
-                              >
-                                <AchievementSvgIcon
-                                  iconKey={b.iconKey}
-                                  unlocked={true}
-                                  sizeClass="h-3 w-3"
-                                />
-                                <span className="thai-safe max-w-[10ch] truncate">
-                                  {isTh ? b.titleTh : b.titleEn}
-                                </span>
-                              </span>
+                                badge={b}
+                                locale={locale}
+                                size="xs"
+                                maxChars={11}
+                              />
                             ))}
                           </div>
                         ) : null}
@@ -2705,19 +2701,13 @@ export function CommunityClient({
                     </span>
                     <div className="flex flex-wrap gap-2">
                       {modalBadges.map((b) => (
-                        <span
+                        <AchievementShowcasePill
                           key={b.id}
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-xs font-semibold text-[#0F172A]"
-                        >
-                          <AchievementSvgIcon
-                            iconKey={b.iconKey}
-                            unlocked={true}
-                            sizeClass="h-3.5 w-3.5"
-                          />
-                          <span className="thai-safe">
-                            {isTh ? b.titleTh : b.titleEn}
-                          </span>
-                        </span>
+                          badge={b}
+                          locale={locale}
+                          size="md"
+                          showRarityDot
+                        />
                       ))}
                     </div>
                   </div>

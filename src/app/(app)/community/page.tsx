@@ -71,6 +71,7 @@ export default async function CommunityPage() {
     const uid = String(row.uid ?? "");
     const legacyHandle =
       typeof row.social_handle === "string" ? row.social_handle : null;
+    const meta = extractGsaUserMeta(row.social_links);
     return {
       uid,
       gsa_id: String(row.gsa_id ?? ""),
@@ -79,8 +80,10 @@ export default async function CommunityPage() {
       social_handle: legacyHandle,
       social_links: sanitizeSocialLinks(row.social_links, legacyHandle),
       avatar_url: typeof row.avatar_url === "string" ? row.avatar_url : null,
-      avatar_frame: extractGsaUserMeta(row.social_links).equippedFrame ?? "none",
+      avatar_frame: meta.equippedFrame ?? "none",
       founding_seat_number: seatByUid.get(uid) ?? null,
+      pinned_badge_ids: meta.pinnedBadgeIds ?? [],
+      streak_count: meta.streakCount ?? 0,
       total_supports_all_time: Number(row.total_supports_all_time ?? 0),
     };
   });

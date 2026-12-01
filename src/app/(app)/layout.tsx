@@ -203,6 +203,14 @@ export default async function AuthenticatedAppLayout({
     myUniversityRank,
     myBossRank,
     treeFertilizerPoured: userMeta.treeFertilizerPoured ?? 0,
+    pinnedBadgeIds: userMeta.pinnedBadgeIds ?? [],
+    claimedAchievementIds: userMeta.claimedAchievementIds ?? [],
+    streakCount: userMeta.streakCount ?? 0,
+    lastCheckInDate: userMeta.lastCheckInDate ?? null,
+    gachaHoneySpent: userMeta.gachaHoneySpent ?? 0,
+    storyShareDays: userMeta.storyShareDays ?? [],
+    dailyQuestClaimDate: userMeta.dailyQuestClaimDate ?? null,
+    serverBonusPoints: userMeta.bonusPoints ?? 0,
   };
 
   const rawEquipped = userMeta.equippedFrame ?? "none";
@@ -210,6 +218,21 @@ export default async function AuthenticatedAppLayout({
     rawEquipped === "throne-sovereign" && !isThroneSovereign
       ? "none"
       : rawEquipped;
+
+  const grossWeeklyHoney = Math.max(
+    Number(rawWalletRow?.weekly_honey_earned ?? 0),
+    rawProfile?.weekly_honey_earned ?? 0,
+    unifiedUserHoney,
+  );
+  const grossSpendableHoney = Math.max(
+    Number(rawWalletRow?.honey_spendable ?? 0),
+    rawProfile?.honey_spendable ?? 0,
+    grossWeeklyHoney,
+  );
+  const serverSpendableHoney = Math.max(
+    0,
+    grossSpendableHoney - (userMeta.gachaHoneySpent ?? 0),
+  );
 
   const safeProfile: UserProfile = {
     uid: rawProfile?.uid ?? user.id,
@@ -237,18 +260,9 @@ export default async function AuthenticatedAppLayout({
       rawProfile?.weekly_buzz_earned ?? 0,
       unifiedUserSupports,
     ),
-    weekly_honey_earned: Math.max(
-      rawProfile?.weekly_honey_earned ?? 0,
-      unifiedUserHoney,
-    ),
-    honey_spendable: Math.max(
-      rawProfile?.honey_spendable ?? 0,
-      unifiedUserHoney,
-    ),
-    weekly_buzz_more: Math.max(
-      rawProfile?.weekly_buzz_more ?? 0,
-      unifiedUserPts,
-    ),
+    weekly_honey_earned: grossWeeklyHoney,
+    honey_spendable: serverSpendableHoney,
+    weekly_buzz_more: unifiedUserPts,
     season_buzz_more: Math.max(
       rawProfile?.season_buzz_more ?? 0,
       unifiedUserPts,
@@ -290,21 +304,13 @@ export default async function AuthenticatedAppLayout({
     ),
     daily_buzz_limit: DAILY_BUZZ_CAP,
     weekly_buzz_earned: resolvedWeeklyBuzz,
-    weekly_honey_earned: Math.max(
-      Number(rawWalletRow?.weekly_honey_earned ?? 0),
-      safeProfile.weekly_honey_earned ?? 0,
-    ),
-    honey_spendable: Math.max(
-      Number(rawWalletRow?.honey_spendable ?? 0),
-      safeProfile.honey_spendable ?? 0,
-    ),
+    weekly_honey_earned: grossWeeklyHoney,
+    honey_spendable: serverSpendableHoney,
     same_uni_honey_this_week: Number(
       rawWalletRow?.same_uni_honey_this_week ?? 0,
     ),
-    weekly_buzz_more: Math.max(
-      Number(rawWalletRow?.weekly_buzz_more ?? 0),
-      unifiedUserPts,
-    ),
+    // Single universal score identical across Hub, Profile, League & every browser
+    weekly_buzz_more: unifiedUserPts,
     season_buzz_more: Math.max(
       Number(rawWalletRow?.season_buzz_more ?? 0),
       unifiedUserPts,
