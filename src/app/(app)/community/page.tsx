@@ -53,11 +53,26 @@ export default async function CommunityPage() {
     rawDirectory = [];
   }
 
+  const seatByUid = new Map<string, number>();
+  [...rawDirectory]
+    .filter((r) => Boolean(r.uid))
+    .sort((a, b) => {
+      const aTime = Date.parse(String(a.created_at ?? "")) || Number.MAX_SAFE_INTEGER;
+      const bTime = Date.parse(String(b.created_at ?? "")) || Number.MAX_SAFE_INTEGER;
+      return aTime - bTime;
+    })
+    .slice(0, 100)
+    .forEach((r, idx) => {
+      const uid = String(r.uid ?? "");
+      if (uid) seatByUid.set(uid, idx + 1);
+    });
+
   const directory: DirectoryMember[] = rawDirectory.map((row) => {
+    const uid = String(row.uid ?? "");
     const legacyHandle =
       typeof row.social_handle === "string" ? row.social_handle : null;
     return {
-      uid: String(row.uid ?? ""),
+      uid,
       gsa_id: String(row.gsa_id ?? ""),
       nickname: String(row.nickname ?? ""),
       university: String(row.university ?? ""),
@@ -65,6 +80,7 @@ export default async function CommunityPage() {
       social_links: sanitizeSocialLinks(row.social_links, legacyHandle),
       avatar_url: typeof row.avatar_url === "string" ? row.avatar_url : null,
       avatar_frame: extractGsaUserMeta(row.social_links).equippedFrame ?? "none",
+      founding_seat_number: seatByUid.get(uid) ?? null,
       total_supports_all_time: Number(row.total_supports_all_time ?? 0),
     };
   });

@@ -22,8 +22,67 @@ export const MAX_DAILY_SKIPS = 2;
 export const MIN_WATCH_DURATION_SEC = 25;
 export const SPOTLIGHT_COST_HONEY = 5;
 export const VIP_PIN_GUARANTEED_BUZZES = 10;
+export const BUZZ_PIN_COOLDOWN_HOURS = 24;
 export const SPOTLIGHT_DURATION_MINUTES = 15;
 export const MAX_HELP_PROMPT_LENGTH = 150;
+
+export interface BuzzPinBountyTier {
+  tier: "EARLY_BIRD" | "SPEED_BOOST" | "FINISHER";
+  bonusPoints: number;
+  totalPoints: number;
+  labelTh: string;
+  labelEn: string;
+  shortTh: string;
+  shortEn: string;
+}
+
+/**
+ * Early-Bird Speed Bounty for Buzz Pin clips:
+ * Rewards faster helpers with overflow points so pinned clips finish quickly and never stall.
+ * - First 3 helpers (8..10 remaining): +20 pts (2x overflow!)
+ * - Helpers 4..7 (4..7 remaining): +15 pts (+5 bonus)
+ * - Final 3 helpers (1..3 remaining): +13 pts (+3 finisher bonus)
+ */
+export function getBuzzPinBountyTier(
+  remainingSlots: number,
+  totalQuota = VIP_PIN_GUARANTEED_BUZZES,
+): BuzzPinBountyTier {
+  const safeRem = Math.max(1, Math.min(totalQuota, Math.floor(remainingSlots)));
+  const earlyThreshold = Math.max(1, totalQuota - 2); // e.g., 8..10 for 10-quota, 3..5 for 5-quota
+  const midThreshold = Math.max(1, Math.ceil(totalQuota * 0.4)); // e.g., 4..7 for 10-quota
+
+  if (safeRem >= earlyThreshold) {
+    return {
+      tier: "EARLY_BIRD",
+      bonusPoints: 10,
+      totalPoints: BUZZ_MORE_STANDARD_POINTS + 10,
+      labelTh: "กดไว 3 คนแรก · แต้มล้น +20 PTS (2×)",
+      labelEn: "Top 3 Fast · +20 PTS Overflow (2×)",
+      shortTh: "กดไว +20 PTS",
+      shortEn: "Fast +20 PTS",
+    };
+  }
+  if (safeRem >= midThreshold) {
+    return {
+      tier: "SPEED_BOOST",
+      bonusPoints: 5,
+      totalPoints: BUZZ_MORE_STANDARD_POINTS + 5,
+      labelTh: "โบนัส Buzz Pin · +15 PTS (+5 โบนัส)",
+      labelEn: "Buzz Pin Bonus · +15 PTS (+5 bonus)",
+      shortTh: "โบนัส +15 PTS",
+      shortEn: "Bonus +15 PTS",
+    };
+  }
+  return {
+    tier: "FINISHER",
+    bonusPoints: 3,
+    totalPoints: BUZZ_MORE_STANDARD_POINTS + 3,
+    labelTh: "โบนัสปิดจ็อบ · +13 PTS (+3 โบนัส)",
+    labelEn: "Finisher Bonus · +13 PTS (+3 bonus)",
+    shortTh: "ปิดจ็อบ +13 PTS",
+    shortEn: "Finish +13 PTS",
+  };
+}
 
 export function isBountyClip(clip: Pick<ClipItem, "buzz_count">): boolean {
   return Number(clip.buzz_count ?? 0) <= 2;

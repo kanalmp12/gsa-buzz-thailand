@@ -5,7 +5,6 @@ import Link from "next/link";
 import { M3eCard } from "@m3e/react/card";
 import { M3eFilterChip, M3eFilterChipSet } from "@m3e/react/chips";
 import { M3eHeading } from "@m3e/react/heading";
-import { M3eList, M3eListItem } from "@m3e/react/list";
 import { M3eSearchBar } from "@m3e/react/search";
 import { M3eTab, M3eTabPanel, M3eTabs } from "@m3e/react/tabs";
 import type { M3eFilterChipSetElement } from "@m3e/web/chips";
@@ -410,6 +409,24 @@ export function CommunityClient({
     return map;
   }, [directory, topBosses, profile.uid, equippedFrame]);
 
+  const seatByUid = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const m of directory) {
+      if (m.uid && typeof m.founding_seat_number === "number") {
+        map.set(m.uid, m.founding_seat_number);
+      }
+    }
+    for (const b of topBosses) {
+      if (b.uid && typeof b.founding_seat_number === "number") {
+        map.set(b.uid, b.founding_seat_number);
+      }
+    }
+    if (profile.uid && typeof prestige.foundingSeatNumber === "number") {
+      map.set(profile.uid, prestige.foundingSeatNumber);
+    }
+    return map;
+  }, [directory, topBosses, profile.uid, prestige.foundingSeatNumber]);
+
   const resolveFrame = (
     uid: string | null | undefined,
     direct?: string | null,
@@ -417,6 +434,17 @@ export function CommunityClient({
     if (uid && uid === profile.uid) return equippedFrame;
     if (direct && direct !== "none") return direct as AvatarFrameId;
     return (uid ? frameByUid.get(uid) : undefined) ?? "none";
+  };
+
+  const resolveSeatNumber = (
+    uid: string | null | undefined,
+    direct?: number | null,
+  ): number | null => {
+    if (typeof direct === "number" && direct >= 1 && direct <= 100) return direct;
+    if (uid && uid === profile.uid && typeof prestige.foundingSeatNumber === "number") {
+      return prestige.foundingSeatNumber;
+    }
+    return (uid ? seatByUid.get(uid) : null) ?? null;
   };
 
   const resolveAvatarUrl = (
@@ -1130,6 +1158,10 @@ export function CommunityClient({
                                                     c.uid,
                                                     c.avatar_frame,
                                                   )}
+                                                  seatNumber={resolveSeatNumber(
+                                                    c.uid,
+                                                    c.founding_seat_number,
+                                                  )}
                                                   className="ring-2 ring-white"
                                                 />
                                               ))}
@@ -1306,6 +1338,10 @@ export function CommunityClient({
                                                   frame={resolveFrame(
                                                     c.uid,
                                                     c.avatar_frame,
+                                                  )}
+                                                  seatNumber={resolveSeatNumber(
+                                                    c.uid,
+                                                    c.founding_seat_number,
                                                   )}
                                                   className="ring-2 ring-white"
                                                 />
@@ -1635,7 +1671,10 @@ export function CommunityClient({
                               name={entry.nickname}
                               size="lg"
                               frame={resolvedFrameId}
-                              seatNumber={entry.is_self ? prestige.foundingSeatNumber : null}
+                              seatNumber={resolveSeatNumber(
+                                entry.uid,
+                                entry.founding_seat_number,
+                              )}
                               highlight={isChampion ? "gold" : entry.is_self ? "blue" : "none"}
                             />
                             <div className="min-w-0">
@@ -1645,7 +1684,10 @@ export function CommunityClient({
                                 </p>
                                 <FrameFlairBadge
                                   frame={resolvedFrameId}
-                                  seatNumber={entry.is_self ? prestige.foundingSeatNumber : null}
+                                  seatNumber={resolveSeatNumber(
+                                    entry.uid,
+                                    entry.founding_seat_number,
+                                  )}
                                   locale={locale}
                                 />
                                 {(() => {
@@ -1729,7 +1771,7 @@ export function CommunityClient({
                       <div className="px-3 py-2 text-xs font-medium text-[#64748B]">
                         {t.community.ranks4To10}
                       </div>
-                      <M3eList variant="segmented">
+                      <ul className="divide-y divide-[#F1F5F9]" role="list">
                         {ranksFourToTenBosses.map((entry) => {
                           const compactUni =
                             formatUniversityCompact(entry.university, locale) ||
@@ -1742,86 +1784,138 @@ export function CommunityClient({
                           const rowStreak = entry.is_self
                             ? habitState.streakCount
                             : (entry.streak_count ?? 0);
+                          const resolvedFrameId = resolveFrame(
+                            entry.uid,
+                            entry.avatar_frame,
+                          );
+                          const seatNum = resolveSeatNumber(
+                            entry.uid,
+                            entry.founding_seat_number,
+                          );
+                          const matchedDirMember = directory.find(
+                            (m) => m.uid === entry.uid,
+                          );
+                          const delta = bossRankDeltas[entry.uid] ?? 0;
+                          const offsetPx =
+                            delta !== 0
+                              ? Math.max(-132, Math.min(132, delta * 44))
+                              : 0;
+                          const rowStyle: React.CSSProperties | undefined =
+                            delta !== 0 && flipPhase === "offset"
+                              ? {
+                                  transform: `translateY(${offsetPx}px)`,
+                                  transition: "none",
+                                }
+                              : delta !== 0 && flipPhase === "settling"
+                                ? {
+                                    transform: "translateY(0px)",
+                                    transition:
+                                      "transform 850ms cubic-bezier(0.22, 1, 0.36, 1)",
+                                  }
+                                : undefined;
 
                           return (
-                            <M3eListItem
+                            <li
                               key={entry.uid}
-                              style={
-                                entry.is_self
-                                  ? ({
-                                      "--m3e-segmented-list-item-container-color":
-                                        "var(--accent-blue-soft)",
-                                    } as React.CSSProperties)
-                                  : ({
-                                      "--m3e-segmented-list-item-container-color":
-                                        "var(--surface-card)",
-                                    } as React.CSSProperties)
-                              }
+                              style={rowStyle}
+                              onClick={() => {
+                                if (matchedDirMember) {
+                                  void handleOpenMemberProfile(matchedDirMember);
+                                }
+                              }}
+                              className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 transition-colors ${
+                                matchedDirMember
+                                  ? "cursor-pointer hover:bg-[#F8FAFC]"
+                                  : ""
+                              } ${entry.is_self ? "bg-[#EFF6FF]" : "bg-white"} ${
+                                delta > 0 ? "gsa-rank-climb-flash" : ""
+                              }`}
                             >
-                              <div
-                                slot="leading"
-                                className="flex items-center gap-3"
-                              >
-                                <span className="tabular-nums w-6 text-center text-sm font-semibold text-[#475569]">
-                                  #{entry.rank}
-                                </span>
-                                <UserAvatar
-                                  src={resolveAvatarUrl(entry.uid, entry.avatar_url)}
-                                  name={entry.nickname}
-                                  size="md"
-                                  frame={resolveFrame(entry.uid, entry.avatar_frame)}
-                                  highlight={entry.is_self ? "blue" : "none"}
-                                />
+                              <div className="flex min-w-0 flex-1 items-center gap-3.5">
+                                <div className="flex w-10 shrink-0 flex-col items-center gap-0.5">
+                                  <span className="tabular-nums text-sm font-bold text-[#475569]">
+                                    #{entry.rank}
+                                  </span>
+                                  {delta !== 0 ? (
+                                    <span
+                                      className={`tabular-nums rounded-full px-1 py-0.5 text-[9px] font-bold leading-none ${
+                                        delta > 0
+                                          ? "bg-[#E6F4EA] text-[#137333]"
+                                          : "bg-[#FCE8E6] text-[#C5221F]"
+                                      }`}
+                                    >
+                                      {delta > 0 ? `▲${delta}` : `▼${Math.abs(delta)}`}
+                                    </span>
+                                  ) : null}
+                                </div>
+
+                                <div className="py-1">
+                                  <UserAvatar
+                                    src={resolveAvatarUrl(entry.uid, entry.avatar_url)}
+                                    name={entry.nickname}
+                                    size="md"
+                                    frame={resolvedFrameId}
+                                    seatNumber={seatNum}
+                                    highlight={entry.is_self ? "blue" : "none"}
+                                  />
+                                </div>
+
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="thai-safe truncate text-sm font-bold text-[#0F172A]">
+                                      {entry.nickname}
+                                    </span>
+                                    {entry.is_self ? (
+                                      <span className="rounded-full bg-[#1A73E8] px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                                        {t.community.youBadge}
+                                      </span>
+                                    ) : null}
+                                    <FrameFlairBadge
+                                      frame={resolvedFrameId}
+                                      seatNumber={seatNum}
+                                      locale={locale}
+                                    />
+                                    {rowStreak > 0 ? (
+                                      <span className="tabular-nums inline-flex items-center gap-0.5 rounded-md bg-[#FCE8E6] px-1.5 py-0.5 text-[10px] font-semibold text-[#C5221F]">
+                                        <Flame className="h-2.5 w-2.5 stroke-[2.2]" aria-hidden="true" />
+                                        <span>{rowStreak}</span>
+                                      </span>
+                                    ) : null}
+                                    {badges.slice(0, 2).map((b) => (
+                                      <span
+                                        key={b.id}
+                                        title={isTh ? b.titleTh : b.titleEn}
+                                        className="inline-flex items-center gap-0.5 rounded-full bg-[#F1F5F9] px-1.5 py-0.5 text-[10px] font-medium text-[#475569]"
+                                      >
+                                        <AchievementSvgIcon
+                                          iconKey={b.iconKey}
+                                          unlocked={true}
+                                          sizeClass="h-2.5 w-2.5"
+                                        />
+                                      </span>
+                                    ))}
+                                  </div>
+                                  <p className="tabular-nums truncate text-xs text-[#64748B]">
+                                    {entry.gsa_id}
+                                    {compactUni ? ` · ${compactUni}` : ""}
+                                  </p>
+                                </div>
                               </div>
 
-                              <span className="thai-safe inline-flex flex-wrap items-center gap-1.5 font-semibold text-[#0F172A]">
-                                <span>
-                                  {entry.nickname}
-                                  {entry.is_self ? ` (${t.community.youBadge})` : ""}
-                                </span>
-                                {rowStreak > 0 ? (
-                                  <span className="tabular-nums inline-flex items-center gap-0.5 rounded-md bg-[#FCE8E6] px-1.5 py-0.5 text-[10px] font-semibold text-[#C5221F]">
-                                    <Flame className="h-2.5 w-2.5 stroke-[2.2]" aria-hidden="true" />
-                                    <span>{rowStreak}</span>
-                                  </span>
-                                ) : null}
-                                {badges.slice(0, 2).map((b) => (
-                                  <span
-                                    key={b.id}
-                                    title={isTh ? b.titleTh : b.titleEn}
-                                    className="inline-flex items-center gap-0.5 rounded-full bg-[#F1F5F9] px-1.5 py-0.5 text-[10px] font-medium text-[#475569]"
-                                  >
-                                    <AchievementSvgIcon
-                                      iconKey={b.iconKey}
-                                      unlocked={true}
-                                      sizeClass="h-2.5 w-2.5"
-                                    />
-                                  </span>
-                                ))}
-                              </span>
-
-                              <span slot="supporting-text" className="tabular-nums">
-                                {entry.gsa_id}
-                                {compactUni ? ` · ${compactUni}` : ""}
-                              </span>
-
-                              <div
-                                slot="trailing"
-                                className="flex flex-wrap items-center justify-end gap-2"
-                              >
+                              <div className="flex shrink-0 items-center gap-2">
                                 <span className="tabular-nums inline-flex items-center gap-1 rounded-lg bg-[#FEF7E0] px-2.5 py-1 text-xs font-semibold text-[#B45309]">
                                   <HoneyIcon className="h-3 w-3" />
                                   <span>{entry.weekly_honey_earned}</span>
                                 </span>
                                 <span className="tabular-nums inline-flex items-center gap-1 rounded-lg bg-[#E8F0FE] px-2.5 py-1 text-xs font-semibold text-[#1A73E8]">
                                   <BuzzBoltIcon className="h-3 w-3" />
-                                  <span>{entry.weekly_buzz_more}</span>
+                                  <span>{entry.weekly_buzz_more.toLocaleString()}</span>
                                 </span>
                               </div>
-                            </M3eListItem>
+                            </li>
                           );
                         })}
-                      </M3eList>
+                      </ul>
                     </div>
                   ) : null}
 
@@ -1831,10 +1925,34 @@ export function CommunityClient({
                         <span className="tabular-nums rounded-lg bg-white px-3 py-1 text-sm font-semibold">
                           #{selfOutsideTopTen.rank}
                         </span>
+                        <UserAvatar
+                          src={resolveAvatarUrl(
+                            selfOutsideTopTen.uid,
+                            selfOutsideTopTen.avatar_url,
+                          )}
+                          name={selfOutsideTopTen.nickname}
+                          size="md"
+                          frame={equippedFrame}
+                          seatNumber={resolveSeatNumber(
+                            selfOutsideTopTen.uid,
+                            selfOutsideTopTen.founding_seat_number,
+                          )}
+                          highlight="blue"
+                        />
                         <div className="min-w-0">
-                          <p className="thai-safe truncate text-sm font-semibold">
-                            {selfOutsideTopTen.nickname} ({t.community.youBadge})
-                          </p>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="thai-safe truncate text-sm font-semibold">
+                              {selfOutsideTopTen.nickname} ({t.community.youBadge})
+                            </p>
+                            <FrameFlairBadge
+                              frame={equippedFrame}
+                              seatNumber={resolveSeatNumber(
+                                selfOutsideTopTen.uid,
+                                selfOutsideTopTen.founding_seat_number,
+                              )}
+                              locale={locale}
+                            />
+                          </div>
                           <p className="tabular-nums text-xs opacity-85">
                             {selfOutsideTopTen.gsa_id}
                           </p>
@@ -1926,6 +2044,8 @@ export function CommunityClient({
                       const uniDisplay =
                         formatUniversityDisplay(row.top_university, locale) ||
                         row.top_university;
+                      const bossFrame = resolveFrame(row.boss_user_id);
+                      const bossSeat = resolveSeatNumber(row.boss_user_id);
                       return (
                         <tr key={row.week_number}>
                           <td className="tabular-nums px-4 py-3 font-bold text-[#B45309]">
@@ -1940,12 +2060,21 @@ export function CommunityClient({
                                 )}
                                 name={row.boss_nickname}
                                 size="sm"
+                                frame={bossFrame}
+                                seatNumber={bossSeat}
                                 highlight="gold"
                               />
                               <div className="min-w-0">
-                                <p className="thai-safe truncate font-semibold text-[#0F172A]">
-                                  {row.boss_nickname}
-                                </p>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <p className="thai-safe truncate font-semibold text-[#0F172A]">
+                                    {row.boss_nickname}
+                                  </p>
+                                  <FrameFlairBadge
+                                    frame={bossFrame}
+                                    seatNumber={bossSeat}
+                                    locale={locale}
+                                  />
+                                </div>
                                 {row.boss_gsa_id || row.boss_university ? (
                                   <p className="tabular-nums truncate text-xs text-[#64748B]">
                                     {[row.boss_gsa_id, row.boss_university]
@@ -2325,13 +2454,25 @@ export function CommunityClient({
                             size="lg"
                             highlight={isSelfMember ? "blue" : "none"}
                             frame={resolveFrame(member.uid, member.avatar_frame)}
+                            seatNumber={resolveSeatNumber(
+                              member.uid,
+                              member.founding_seat_number,
+                            )}
                           />
 
                           <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
                               <p className="thai-safe truncate text-sm font-bold text-[#0F172A]">
                                 {member.nickname}
                               </p>
+                              <FrameFlairBadge
+                                frame={resolveFrame(member.uid, member.avatar_frame)}
+                                seatNumber={resolveSeatNumber(
+                                  member.uid,
+                                  member.founding_seat_number,
+                                )}
+                                locale={locale}
+                              />
                               {isSelfMember ? (
                                 <span className="shrink-0 rounded-full bg-[#1A73E8] px-1.5 py-0.5 text-[10px] font-semibold text-white">
                                   {t.community.youBadge}
@@ -2432,6 +2573,11 @@ export function CommunityClient({
         const modalBadges = resolveMemberBadges(modalMember.uid, {
           totalSupports: modalMember.total_supports_all_time,
         });
+        const modalFrame = resolveFrame(modalMember.uid, modalMember.avatar_frame);
+        const modalSeat = resolveSeatNumber(
+          modalMember.uid,
+          modalMember.founding_seat_number,
+        );
 
         return (
           <div
@@ -2456,6 +2602,8 @@ export function CommunityClient({
                     }
                     name={modalMember.nickname}
                     size="xl"
+                    frame={modalFrame}
+                    seatNumber={modalSeat}
                     highlight={modalIsSelf ? "blue" : "gold"}
                   />
                   <div className="min-w-0">
@@ -2463,6 +2611,11 @@ export function CommunityClient({
                       <h2 className="thai-safe truncate text-lg font-bold text-[#0F172A]">
                         {modalMember.nickname}
                       </h2>
+                      <FrameFlairBadge
+                        frame={modalFrame}
+                        seatNumber={modalSeat}
+                        locale={locale}
+                      />
                       <span className="tabular-nums rounded-md bg-[#E8F0FE] px-2 py-0.5 text-xs font-semibold text-[#174EA6]">
                         {modalMember.gsa_id}
                       </span>

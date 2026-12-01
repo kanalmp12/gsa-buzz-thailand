@@ -200,6 +200,21 @@ export async function computeUnifiedScoringSnapshot(
   const usersMap = new Map<string, UserAgg>();
   let myUniversity = "";
 
+  // Compute deterministic Founding 100 seat numbers (1..100) by chronological join order
+  const foundingSeatByUid = new Map<string, number>();
+  [...usersRows]
+    .filter((r) => Boolean(r.uid))
+    .sort((a, b) => {
+      const aTime = Date.parse(String(a.created_at ?? "")) || Number.MAX_SAFE_INTEGER;
+      const bTime = Date.parse(String(b.created_at ?? "")) || Number.MAX_SAFE_INTEGER;
+      return aTime - bTime;
+    })
+    .slice(0, 100)
+    .forEach((r, idx) => {
+      const uid = String(r.uid ?? "");
+      if (uid) foundingSeatByUid.set(uid, idx + 1);
+    });
+
   for (const row of usersRows) {
     const uid = String(row.uid ?? "");
     if (!uid) continue;
@@ -493,6 +508,7 @@ export async function computeUnifiedScoringSnapshot(
     social_links: sanitizeSocialLinks(u.social_links, u.social_handle),
     avatar_url: u.avatar_url,
     avatar_frame: u.avatar_frame,
+    founding_seat_number: foundingSeatByUid.get(u.uid) ?? null,
     weekly_honey_earned: u.honeyEarned,
     weekly_buzz_more: u.totalPoints,
     weekly_support_count: u.supportCount,
@@ -706,6 +722,7 @@ export async function computeUnifiedScoringSnapshot(
             nickname: c.nickname,
             avatar_url: c.avatar_url,
             avatar_frame: c.avatar_frame,
+            founding_seat_number: foundingSeatByUid.get(c.uid) ?? null,
           })),
         is_my_university: isMyUniMatch(u.university),
       };

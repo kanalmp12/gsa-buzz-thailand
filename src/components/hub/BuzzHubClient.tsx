@@ -18,13 +18,17 @@ import {
   Crown,
   ExternalLink,
   Eye,
+  Flame,
+  HelpCircle,
   Lightbulb,
   Lock,
   Mail,
   MessageSquareQuote,
+  Pin,
   Plus,
   RefreshCw,
   Share2,
+  ShieldCheck,
   SkipForward,
   Sparkles,
   Target,
@@ -32,6 +36,7 @@ import {
   TreePine,
   Trophy,
   Users,
+  X,
   Zap,
 } from "lucide-react";
 import {
@@ -46,11 +51,13 @@ import { RivalAlertStrip } from "@/components/shared/RivalAlertStrip";
 import { UserAvatar } from "@/components/shared/UserAvatar";
 import { useAppShell } from "@/components/shell/AppShellContext";
 import {
+  BUZZ_PIN_COOLDOWN_HOURS,
   MAX_DAILY_SKIPS,
   MIN_WATCH_DURATION_SEC,
   SPOTLIGHT_COST_HONEY,
   VIP_PIN_GUARANTEED_BUZZES,
   formatRelativeBangkok,
+  getBuzzPinBountyTier,
   getClipVideoLinks,
   getClipWave,
   getWaveMeta,
@@ -63,6 +70,7 @@ import {
   activateLocalVipPin,
   consumeGachaBoostOnBuzz,
   decrementLocalVipPin,
+  getBuzzPinCooldownStatus,
   getDailySkippedIds,
   getLocalSupportedClipIds,
   getLocalUniversityBonus,
@@ -100,6 +108,7 @@ import { TicketStatusBar } from "./TicketStatusBar";
 export interface BuzzHubClientProps {
   initialQueue: ClipItem[];
   initialSpotlight: SpotlightClipItem | null;
+  initialSpotlightQueue?: SpotlightClipItem[];
   initialWaveFeed: WaveClipItem[];
   initialRecentKudos: SupportKudosItem[];
   initialTotalBuzzes?: number;
@@ -117,6 +126,7 @@ type WaveFilterValue = "ALL" | "1" | "2" | "3" | "4";
 export function BuzzHubClient({
   initialQueue,
   initialSpotlight,
+  initialSpotlightQueue = [],
   initialWaveFeed,
   initialRecentKudos,
   initialTotalBuzzes = 0,
@@ -152,14 +162,33 @@ export function BuzzHubClient({
 
   const [queue, setQueue] = useState<ClipItem[]>(initialQueue);
   const [totalBuzzes, setTotalBuzzes] = useState<number>(initialTotalBuzzes);
-  const [vipPin, setVipPin] = useState<LocalVipPinEntry | null>(() =>
-    initialSpotlight
-      ? {
-          clip: initialSpotlight,
-          vip_buzz_remaining: VIP_PIN_GUARANTEED_BUZZES,
-          activated_at: initialSpotlight.created_at,
-        }
-      : null,
+  const [spotlightQueue, setSpotlightQueue] = useState<LocalVipPinEntry[]>(() => {
+    const rawList =
+      initialSpotlightQueue.length > 0
+        ? initialSpotlightQueue
+        : initialSpotlight
+          ? [initialSpotlight]
+          : [];
+    const seen = new Set<string>();
+    const entries: LocalVipPinEntry[] = [];
+    for (const s of rawList) {
+      if (!s?.clip_id || seen.has(s.clip_id)) continue;
+      seen.add(s.clip_id);
+      entries.push({
+        clip: s,
+        vip_buzz_remaining: Math.max(
+          1,
+          VIP_PIN_GUARANTEED_BUZZES - Math.min(VIP_PIN_GUARANTEED_BUZZES - 1, s.buzz_count ?? 0),
+        ),
+        activated_at: s.created_at,
+      });
+    }
+    return entries;
+  });
+  const [buzzPinInfoOpen, setBuzzPinInfoOpen] = useState(false);
+  const [cooldownTick, setCooldownTick] = useState(0);
+  const [supportedClipIdList, setSupportedClipIdList] = useState<string[]>(
+    initialSupportedClipIds,
   );
   const [dailyKing, setDailyKing] = useState<DailyKingInfo | null>(
     initialDailyKing,
@@ -182,7 +211,7 @@ export function BuzzHubClient({
   const [quickStartDismissed, setQuickStartDismissed] = useState(false);
   const focusStageRef = useRef<HTMLElement | null>(null);
 
-  // Inline 2-step confirmation for Guaranteed 10-Buzz VIP Pin activation
+  // Inline 2-step confirmation for Fair 10-Buzz Pin activation
   const [confirmSpotlightClipId, setConfirmSpotlightClipId] = useState<
     string | null
   >(null);
@@ -212,12 +241,20 @@ export function BuzzHubClient({
     const savedVip = getLocalVipPin(profile.uid);
 
     localIds.forEach((id) => supportedIdsRef.current.add(id));
+    if (localIds.size > 0) {
+      setSupportedClipIdList(Array.from(supportedIdsRef.current));
+    }
     savedSkips.forEach((id) => skippedIdsRef.current.add(id));
     setDailySkippedIds(savedSkips);
     setSkippedCount(savedSkips.length);
 
-    if (savedVip && !vipPin) {
-      setVipPin(savedVip);
+    if (savedVip) {
+      setSpotlightQueue((prev) => {
+        if (prev.some((p) => p.clip.clip_id === savedVip.clip.clip_id)) {
+          return prev;
+        }
+        return [savedVip, ...prev];
+      });
     }
 
     if (localIds.size > 0 || savedSkips.length > 0) {
@@ -233,6 +270,41 @@ export function BuzzHubClient({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile.uid]);
+
+  const supportedSet = useMemo(
+    () => new Set(supportedClipIdList),
+    [supportedClipIdList],
+  );
+
+  // Strict Fair Rotation Queue:
+  // 1) NEVER show user's own pinned clip on their top Buzz Pin feed slot
+  // 2) NEVER show any clip the user has already supported
+  // 3) Cap visible UI strictly to 1 slot so main Wave 1 feed is NEVER buried
+  const peerBuzzPinQueue = useMemo(
+    () =>
+      spotlightQueue.filter(
+        (p) =>
+          p.vip_buzz_remaining > 0 &&
+          p.clip.creator_uid !== profile.uid &&
+          !supportedSet.has(p.clip.clip_id),
+      ),
+    [spotlightQueue, profile.uid, supportedSet],
+  );
+
+  const activePeerBuzzPin = peerBuzzPinQueue[0] ?? null;
+
+  const myActiveBuzzPin = useMemo(
+    () =>
+      spotlightQueue.find(
+        (p) => p.vip_buzz_remaining > 0 && p.clip.creator_uid === profile.uid,
+      ) ?? null,
+    [spotlightQueue, profile.uid],
+  );
+
+  const pinCooldown = useMemo(() => {
+    void cooldownTick;
+    return getBuzzPinCooldownStatus(profile.uid);
+  }, [profile.uid, cooldownTick]);
 
   // Unlimited daily grind — never capped at 6/day
   const isDailyCapped = false;
@@ -334,12 +406,35 @@ export function BuzzHubClient({
     result: ConfirmBuzzSuccessPayload,
   ) => {
     supportedIdsRef.current.add(confirmedClip.clip_id);
+    setSupportedClipIdList(Array.from(supportedIdsRef.current));
     skippedIdsRef.current.delete(confirmedClip.clip_id);
 
+    const matchedBuzzPin =
+      peerBuzzPinQueue.find((p) => p.clip.clip_id === confirmedClip.clip_id) ??
+      null;
+    const buzzPinTier = matchedBuzzPin
+      ? getBuzzPinBountyTier(matchedBuzzPin.vip_buzz_remaining)
+      : null;
+
     const isBounty = isBountyClip(confirmedClip);
-    const baseAwardedPts = result.buzz_more_awarded || (isBounty ? 15 : 10);
+    const baseFromServer = result.buzz_more_awarded || (isBounty ? 15 : 10);
+    const baseAwardedPts = buzzPinTier
+      ? Math.max(baseFromServer, buzzPinTier.totalPoints)
+      : baseFromServer;
     const gachaBoost = consumeGachaBoostOnBuzz(profile.uid);
     const awardedPts = gachaBoost.boosted ? baseAwardedPts * 2 : baseAwardedPts;
+
+    // Persist Buzz Pin overflow bonus points to server leaderboard too (zero-migration sync)
+    if (buzzPinTier && buzzPinTier.bonusPoints > 0) {
+      const bonusDelta = Math.max(0, awardedPts - baseFromServer);
+      if (bonusDelta > 0) {
+        fetch("/api/points/sync", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ delta: bonusDelta }),
+        }).catch(() => {});
+      }
+    }
 
     const postedMessage = (result.kudos_message ?? "").trim();
     const nowIso = new Date().toISOString();
@@ -402,9 +497,17 @@ export function BuzzHubClient({
       });
     }
 
-    if (vipPin && vipPin.clip.clip_id === confirmedClip.clip_id) {
-      const nextVip = decrementLocalVipPin(profile.uid, confirmedClip.clip_id);
-      setVipPin(nextVip);
+    if (matchedBuzzPin) {
+      decrementLocalVipPin(profile.uid, confirmedClip.clip_id);
+      setSpotlightQueue((prev) =>
+        prev
+          .map((p) =>
+            p.clip.clip_id === confirmedClip.clip_id
+              ? { ...p, vip_buzz_remaining: Math.max(0, p.vip_buzz_remaining - 1) }
+              : p,
+          )
+          .filter((p) => p.vip_buzz_remaining > 0),
+      );
     }
 
     if (confirmedClip.is_shadow_boost) {
@@ -491,11 +594,15 @@ export function BuzzHubClient({
         ? ` · กาชาบูสต์ x2 (เหลือ ${gachaBoost.remaining})`
         : ` · Gacha 2x (${gachaBoost.remaining} left)`
       : "";
-    const buzzMoreBadge = isBounty
-      ? `+${awardedPts} pts (2x Bounty)${boostSuffix}`
-      : result.is_retro_bonus
-        ? `+${awardedPts} pts (1.5x Retro)${boostSuffix}`
-        : `+${awardedPts} pts${boostSuffix}`;
+    const buzzMoreBadge = buzzPinTier
+      ? isTh
+        ? `+${awardedPts} pts (โบนัสกดไว Buzz Pin!)${boostSuffix}`
+        : `+${awardedPts} pts (Buzz Pin Speed Bonus!)${boostSuffix}`
+      : isBounty
+        ? `+${awardedPts} pts (2x Bounty)${boostSuffix}`
+        : result.is_retro_bonus
+          ? `+${awardedPts} pts (1.5x Retro)${boostSuffix}`
+          : `+${awardedPts} pts${boostSuffix}`;
 
     if (result.unlocked_tickets > prevUnlocked) {
       const unlockedMission = Math.min(
@@ -528,20 +635,60 @@ export function BuzzHubClient({
   };
 
   const handleUseFreeGachaVipPin = (clip: ClipItem) => {
+    if (myActiveBuzzPin) {
+      showToast(
+        isTh
+          ? "คุณมีคลิปที่กำลังปักหมุด Buzz Pin อยู่แล้ว (กติกาแฟร์ปักได้ทีละ 1 คลิป)"
+          : "You already have an active Buzz Pin (fair limit: 1 clip at a time)",
+        "warning",
+      );
+      return;
+    }
+    if (!pinCooldown.canPin) {
+      showToast(
+        isTh
+          ? `ติด Cooldown แฟร์เพลย์ · ปักหมุด Buzz Pin รอบถัดไปได้ในอีก ${pinCooldown.hoursRemaining} ชม. ${pinCooldown.minutesRemaining} นาที`
+          : `Fair-play cooldown active · next Buzz Pin available in ${pinCooldown.hoursRemaining}h ${pinCooldown.minutesRemaining}m`,
+        "warning",
+      );
+      return;
+    }
     const activated = activateFreeGachaVipPin(profile.uid, clip);
     if (!activated) return;
-    setVipPin(activated);
+    setSpotlightQueue((prev) => [
+      activated,
+      ...prev.filter((p) => p.clip.clip_id !== activated.clip.clip_id),
+    ]);
+    setCooldownTick((n) => n + 1);
     refreshHabitState();
     showToast(
       isTh
-        ? "ใช้บัตรปักหมุด VIP ฟรีสำเร็จ · ปักหมุดบนสุดจนครบ 5 Buzz จริง"
-        : "Free VIP Pin active · Pinned on top for 5 verified Buzzes",
+        ? "เปิด Buzz Pin ฟรีสำเร็จ! เพื่อนที่มากดช่วยก่อนจะได้โบนัสแต้มล้น (ซ่อนจากหน้าฟีดตัวเองอัตโนมัติ)"
+        : "Free Buzz Pin active! Fast helpers earn overflow bonus points (hidden from your own feed).",
       "success",
     );
   };
 
   const handleActivateSpotlight = async (clip: ClipItem) => {
     if (activatingClipId) return;
+    if (myActiveBuzzPin) {
+      showToast(
+        isTh
+          ? "คุณมีคลิปที่กำลังปักหมุด Buzz Pin อยู่แล้ว (ปักได้ทีละ 1 คลิปเพื่อความแฟร์)"
+          : "You already have an active Buzz Pin (max 1 active clip per ambassador)",
+        "warning",
+      );
+      return;
+    }
+    if (!pinCooldown.canPin) {
+      showToast(
+        isTh
+          ? `กติกาแฟร์เพลย์ 1 ครั้ง/${BUZZ_PIN_COOLDOWN_HOURS} ชม. · ปักหมุดรอบถัดไปได้ในอีก ${pinCooldown.hoursRemaining} ชม. ${pinCooldown.minutesRemaining} นาที`
+          : `Fair-play limit (1 per ${BUZZ_PIN_COOLDOWN_HOURS}h) · available in ${pinCooldown.hoursRemaining}h ${pinCooldown.minutesRemaining}m`,
+        "warning",
+      );
+      return;
+    }
     if (wallet.honey_spendable < SPOTLIGHT_COST_HONEY) {
       showToast(t.hub.spotlightNeedHoney, "warning");
       return;
@@ -549,8 +696,8 @@ export function BuzzHubClient({
     setActivatingClipId(clip.clip_id);
     const toastId = toast.loading(
       isTh
-        ? "กำลังปักหมุด VIP การันตี 10 Buzz..."
-        : "Activating Guaranteed 10-Buzz VIP Pin...",
+        ? "กำลังเปิด Buzz Pin การันตี 10 Buzz..."
+        : "Activating Fair 10-Buzz Pin...",
     );
 
     let nextSpendable = Math.max(0, wallet.honey_spendable - SPOTLIGHT_COST_HONEY);
@@ -560,14 +707,18 @@ export function BuzzHubClient({
         nextSpendable = res.data.honey_spendable;
       }
     } catch {
-      // Fall back smoothly to local Guaranteed 10-Buzz VIP Pin
+      // Fall back smoothly to local Guaranteed 10-Buzz Pin
     }
 
     setActivatingClipId(null);
     setConfirmSpotlightClipId(null);
 
     const localPin = activateLocalVipPin(profile.uid, clip);
-    setVipPin(localPin);
+    setSpotlightQueue((prev) => [
+      localPin,
+      ...prev.filter((p) => p.clip.clip_id !== localPin.clip.clip_id),
+    ]);
+    setCooldownTick((n) => n + 1);
     setWallet((prev) => ({
       ...prev,
       honey_spendable: nextSpendable,
@@ -576,8 +727,8 @@ export function BuzzHubClient({
     toast.update(toastId, {
       type: "success",
       title: isTh
-        ? "เปิดใช้งาน VIP Pin สำเร็จ · ปักหมุดบนสุดจนครบ 10 Buzz จริง"
-        : "VIP Pin active · Pinned at the top until 10 verified Buzzes",
+        ? "เปิด Buzz Pin สำเร็จ! เพื่อนที่กดช่วย 3 คนแรกจะได้ +20 PTS โบนัสแต้มล้น (ซ่อนจากฟีดตัวเองอัตโนมัติ)"
+        : "Buzz Pin active! First 3 fast helpers earn +20 PTS overflow bonus (hidden from your own feed).",
       duration: 5500,
     });
     refreshAppData();
@@ -741,18 +892,25 @@ export function BuzzHubClient({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [queue, mergedWaveClips, dailySkippedIds, profile.uid, topUniLower]);
 
-  const activeFocusClip = focusQueueList[0] ?? null;
-  const upNextPreviewClips = focusQueueList.slice(1, 5);
+  const activePeerPinClipId = activePeerBuzzPin?.clip.clip_id ?? null;
+  const dedupedFocusQueue = useMemo(
+    () =>
+      activePeerPinClipId
+        ? focusQueueList.filter((c) => c.clip_id !== activePeerPinClipId)
+        : focusQueueList,
+    [focusQueueList, activePeerPinClipId],
+  );
+  const activeFocusClip = dedupedFocusQueue[0] ?? null;
+  const upNextPreviewClips = dedupedFocusQueue.slice(1, 5);
 
   const completedHistoryClips = useMemo(
     () =>
       mergedWaveClips.filter(
-        (c) => c.is_supported_by_me || supportedIdsRef.current.has(c.clip_id),
+        (c) => c.is_supported_by_me || supportedSet.has(c.clip_id),
       ),
-    [mergedWaveClips],
+    [mergedWaveClips, supportedSet],
   );
 
-  const hasActiveSpotlight = Boolean(vipPin && vipPin.vip_buzz_remaining > 0);
   const localUniBonus = getLocalUniversityBonus(profile.uid, profile.university);
   const myUniCompact = formatUniversityCompact(profile.university, locale);
   const liveUniStanding = useMemo(() => {
@@ -900,39 +1058,172 @@ export function BuzzHubClient({
         </section>
       ) : null}
 
-      {/* Optional Guaranteed 10-Buzz VIP Pin Slot (Only when active) */}
-      {hasActiveSpotlight && vipPin ? (
-        <section aria-label="Guaranteed 10-Buzz VIP Pin">
-          <div className="flex flex-col gap-3 rounded-2xl border border-[#FBBC04] bg-[#FFFBEB] p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FBBC04] px-3 py-1 text-xs font-bold text-[#451A03]">
-                <Sparkles className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
-                <span className="thai-safe">
-                  {isTh ? "VIP Pin · การันตี 10 Buzz จริง" : "VIP Pin · Guaranteed 10 Buzzes"}
-                </span>
-              </span>
-              <span className="tabular-nums rounded-full bg-[#0F172A] px-3 py-1 text-xs font-semibold text-[#FBBC04]">
-                {isTh
-                  ? `เหลืออีก ${vipPin.vip_buzz_remaining}/${VIP_PIN_GUARANTEED_BUZZES} Buzz`
-                  : `${vipPin.vip_buzz_remaining}/${VIP_PIN_GUARANTEED_BUZZES} Buzzes remaining`}
-              </span>
-            </div>
+      {/* Slim Owner-Only Status Strip (When YOU have an active Buzz Pin — never blocks your own feed!) */}
+      {myActiveBuzzPin ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#FBBC04]/60 bg-[#FEF7E0] px-4 py-2.5 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#FBBC04] text-[#451A03]">
+              <Pin className="h-3.5 w-3.5 stroke-[2.2]" aria-hidden="true" />
+            </span>
+            <p className="thai-safe font-semibold text-[#0F172A]">
+              {isTh
+                ? `Buzz Pin ของคุณกำลังวิ่งอยู่ให้เพื่อนกดรับโบนัส (เหลืออีก ${myActiveBuzzPin.vip_buzz_remaining}/${VIP_PIN_GUARANTEED_BUZZES} Buzz)`
+                : `Your Buzz Pin is live for peers (${myActiveBuzzPin.vip_buzz_remaining}/${VIP_PIN_GUARANTEED_BUZZES} Buzzes left)`}
+            </p>
+            <span className="thai-safe text-[11px] text-[#9A4A00]">
+              {isTh
+                ? "· ซ่อนจากหน้าฟีดตัวเองอัตโนมัติ"
+                : "· Automatically hidden from your own feed"}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setBuzzPinInfoOpen((prev) => !prev)}
+            className="thai-safe inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#FBBC04]/70 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#9A4A00] hover:bg-[#FFFBEB]"
+          >
+            <HelpCircle className="h-3 w-3 stroke-[2]" aria-hidden="true" />
+            <span>{isTh ? "กติกา Buzz Pin" : "How it works"}</span>
+          </button>
+        </div>
+      ) : null}
 
-            <div className="max-w-lg">
-              <ClipQueueCard
-                clip={vipPin.clip}
-                source="QUEUE"
-                currentCampaignWeek={wallet.current_campaign_week}
-                myUniversity={profile.university}
-                dailyCapReached={isDailyCapped}
-                isPriorityUniversity={isPriorityUniClip(vipPin.clip)}
-                vipRemaining={vipPin.vip_buzz_remaining}
-                alreadySupported={supportedIdsRef.current.has(vipPin.clip.clip_id)}
-                isOwnClip={vipPin.clip.creator_uid === profile.uid}
-                defaultShowPlayer={true}
-                onConfirmClick={handleOpenConfirmDrawer}
-                onWatchRequiredHint={() => showToast(t.hub.watchRequiredHint, "warning")}
-              />
+      {/* Strict 1-Slot Fair Buzz Pin Bonus Stage (Peer clips only, auto-hides own & already-supported clips!) */}
+      {activePeerBuzzPin ? (() => {
+        const pinTier = getBuzzPinBountyTier(activePeerBuzzPin.vip_buzz_remaining);
+        const queuedExtras = Math.max(0, peerBuzzPinQueue.length - 1);
+        return (
+          <section aria-label={isTh ? "Buzz Pin โบนัสแต้มล้น" : "Buzz Pin Speed Bonus"}>
+            <div className="flex flex-col gap-3 rounded-2xl border border-[#FBBC04] bg-[#FFFBEB] p-4 shadow-[0_6px_24px_-14px_rgba(245,158,11,0.38)]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FBBC04] px-3 py-1 text-xs font-extrabold text-[#451A03]">
+                    <Pin className="h-3.5 w-3.5 stroke-[2.2]" aria-hidden="true" />
+                    <span className="thai-safe">
+                      {isTh ? "Buzz Pin · แลกด้วย 5 Honey" : "Buzz Pin · Earned with 5 Honey"}
+                    </span>
+                  </span>
+                  <span className="tabular-nums inline-flex items-center gap-1 rounded-full bg-[#0F172A] px-3 py-1 text-xs font-bold text-[#FDE68A]">
+                    <Flame className="h-3.5 w-3.5 text-[#FBBC04] stroke-[2.2]" aria-hidden="true" />
+                    <span className="thai-safe">
+                      {isTh ? pinTier.labelTh : pinTier.labelEn}
+                    </span>
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="tabular-nums rounded-full border border-[#FBBC04]/60 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#9A4A00]">
+                    {isTh
+                      ? `เหลือโบนัส ${activePeerBuzzPin.vip_buzz_remaining}/${VIP_PIN_GUARANTEED_BUZZES} ที่`
+                      : `${activePeerBuzzPin.vip_buzz_remaining}/${VIP_PIN_GUARANTEED_BUZZES} spots left`}
+                    {queuedExtras > 0
+                      ? isTh
+                        ? ` · คิวรอ +${queuedExtras}`
+                        : ` · +${queuedExtras} queued`
+                      : ""}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setBuzzPinInfoOpen((prev) => !prev)}
+                    aria-expanded={buzzPinInfoOpen}
+                    className="thai-safe inline-flex min-h-[28px] cursor-pointer items-center gap-1 rounded-full border border-[#CBD5E1] bg-white px-2.5 text-[11px] font-semibold text-[#0F172A] transition-colors hover:bg-[#F8FAFC]"
+                  >
+                    <HelpCircle className="h-3.5 w-3.5 text-[#1A73E8] stroke-[2]" aria-hidden="true" />
+                    <span>{isTh ? "คืออะไร / หายังไง?" : "What is this?"}</span>
+                  </button>
+                </div>
+              </div>
+
+              <p className="thai-safe text-xs text-[#9A4A00]">
+                {isTh
+                  ? "เพื่อนคนนี้คอมเมนต์ช่วยเพื่อนจนได้ Honey ครบ 5 หยดมาแลกปักหมุด · ยิ่งกดช่วยเร็ว ยิ่งได้แต้มล้นพิเศษ (20 → 15 → 13 PTS) และคลิปนี้จะหายจากหน้าคุณทันทีหลังช่วยเสร็จ"
+                  : "Earned fairly with 5 Honey from helping peers · Faster helpers claim overflow bonus points (20 → 15 → 13 PTS), and this slot clears immediately once supported."}
+              </p>
+
+              <div className="max-w-lg">
+                <ClipQueueCard
+                  clip={activePeerBuzzPin.clip}
+                  source="QUEUE"
+                  currentCampaignWeek={wallet.current_campaign_week}
+                  myUniversity={profile.university}
+                  dailyCapReached={isDailyCapped}
+                  isPriorityUniversity={isPriorityUniClip(activePeerBuzzPin.clip)}
+                  vipRemaining={activePeerBuzzPin.vip_buzz_remaining}
+                  alreadySupported={false}
+                  isOwnClip={false}
+                  defaultShowPlayer={true}
+                  onConfirmClick={handleOpenConfirmDrawer}
+                  onWatchRequiredHint={() => showToast(t.hub.watchRequiredHint, "warning")}
+                />
+              </div>
+            </div>
+          </section>
+        );
+      })() : null}
+
+      {/* Transparent "Buzz Pin คืออะไร / หายังไง?" Explainer Panel */}
+      {buzzPinInfoOpen ? (
+        <section
+          aria-label={isTh ? "กติกา Buzz Pin แฟร์เพลย์" : "Buzz Pin Fair-Play Rules"}
+          className="gsa-card-rise flex flex-col gap-3 rounded-2xl border border-[#CBD5E1] bg-white p-4 shadow-[0_6px_24px_-12px_rgba(15,23,42,0.14)]"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#FEF7E0] text-[#B45309]">
+                <ShieldCheck className="h-4 w-4 stroke-[2.2]" aria-hidden="true" />
+              </span>
+              <div>
+                <h2 className="thai-safe text-sm font-bold text-[#0F172A]">
+                  {isTh
+                    ? "Buzz Pin คืออะไร? หายังไง? ทำไมถึงแฟร์ 100%"
+                    : "What is Buzz Pin & Why It’s 100% Fair"}
+                </h2>
+                <p className="thai-safe text-xs text-[#64748B]">
+                  {isTh
+                    ? "ไม่มีเติมเงิน ไม่มีเส้นสาย — ระบบช่วยกันที่ยิ่งกดช่วยเร็ว แต้มยิ่งล้น!"
+                    : "Zero pay-to-win — earned strictly by helping peers, with speed-bounty rewards for helpers."}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setBuzzPinInfoOpen(false)}
+              aria-label={isTh ? "ปิดคำอธิบาย" : "Close"}
+              className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:text-[#0F172A]"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+            <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+              <p className="thai-safe text-xs font-bold text-[#0F172A]">
+                {isTh ? "1. หายังไง? (ต้องช่วยเพื่อนก่อน)" : "1. How to earn it"}
+              </p>
+              <p className="thai-safe mt-1 text-xs leading-relaxed text-[#475569]">
+                {isTh
+                  ? "ดูคลิปและคอมเมนต์ช่วยเพื่อนให้ได้ประโยชน์จริง จนเจ้าของคลิปแจก Honey ครบ 5 หยด (หรือสุ่มได้บัตรจากเควสต์/กาชา) แล้วกดปักหมุดในส่วน 'คลิปของฉัน'"
+                  : "Leave helpful feedback on peer clips to earn 5 spendable Honey (or win a free ticket from quests/gacha), then activate from 'My Clips'."}
+              </p>
+            </div>
+            <div className="rounded-xl border border-[#FBBC04]/50 bg-[#FFFBEB] p-3">
+              <p className="thai-safe text-xs font-bold text-[#9A4A00]">
+                {isTh ? "2. ยิ่งกดช่วยเร็ว แต้มยิ่งล้น!" : "2. Faster helpers earn more!"}
+              </p>
+              <p className="thai-safe mt-1 text-xs leading-relaxed text-[#475569]">
+                {isTh
+                  ? "3 คนแรกที่กดช่วยรับ +20 PTS (2×), คนที่ 4–7 รับ +15 PTS, คนที่ 8–10 รับ +13 PTS (สูงกว่าฟีดปกติ +10 PTS) เพื่อนได้ยอดครบไว คุณก็แซงลีคไวขึ้น!"
+                  : "First 3 helpers earn +20 PTS (2×), helpers 4–7 earn +15 PTS, and finishers 8–10 earn +13 PTS — higher than the standard +10 PTS feed."}
+              </p>
+            </div>
+            <div className="rounded-xl border border-[#34A853]/35 bg-[#F0FDF4] p-3">
+              <p className="thai-safe text-xs font-bold text-[#137333]">
+                {isTh ? "3. ไม่กลบฟีดหลัก & กันผูกขาด" : "3. Protected main feed"}
+              </p>
+              <p className="thai-safe mt-1 text-xs leading-relaxed text-[#475569]">
+                {isTh
+                  ? `หน้าแรกโชว์ Buzz Pin สูงสุดแค่ 1 ช่องเสมอ (หมุนเวียนทีละคลิป), ซ่อนคลิปตัวเองและคลิปที่ช่วยไปแล้วทันที และจำกัด 1 ครั้ง/${BUZZ_PIN_COOLDOWN_HOURS} ชม. ต่อคน`
+                  : `Always capped at 1 slot (fair rotation queue), hides your own and already-supported clips immediately, and limits each person to 1 pin per ${BUZZ_PIN_COOLDOWN_HOURS}h.`}
+              </p>
             </div>
           </div>
         </section>
@@ -1463,7 +1754,10 @@ export function BuzzHubClient({
                   const canAffordSpotlight =
                     wallet.honey_spendable >= SPOTLIGHT_COST_HONEY;
                   const isThisClipSpotlight =
-                    hasActiveSpotlight && vipPin?.clip.clip_id === clip.clip_id;
+                    Boolean(myActiveBuzzPin) &&
+                    myActiveBuzzPin?.clip.clip_id === clip.clip_id;
+                  const pinBlockedByFairPlay =
+                    Boolean(myActiveBuzzPin) || !pinCooldown.canPin;
                   const isConfirming = confirmSpotlightClipId === clip.clip_id;
 
                   const progressMax =
@@ -1529,28 +1823,38 @@ export function BuzzHubClient({
                         </div>
                       ) : null}
 
-                      {/* Honey Budget Status + Spotlight Burn Action */}
+                      {/* Honey Budget Status + Fair Buzz Pin Burn Action */}
                       <div className="flex flex-col items-start gap-2 rounded-lg border border-[#FBBC04]/35 bg-[#FEF7E0]/60 px-3 py-2.5 text-xs text-[#291F00]">
-                        <span className="tabular-nums inline-flex items-center gap-1.5 font-medium">
-                          <HoneyIcon className="h-3.5 w-3.5" />
-                          <span className="inline-flex items-center gap-0.5">
-                            <Crown className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
-                            <span>{bestRem}/1 (+3)</span>
+                        <div className="flex w-full flex-wrap items-center justify-between gap-2">
+                          <span className="tabular-nums inline-flex items-center gap-1.5 font-medium">
+                            <HoneyIcon className="h-3.5 w-3.5" />
+                            <span className="inline-flex items-center gap-0.5">
+                              <Crown className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+                              <span>{bestRem}/1 (+3)</span>
+                            </span>
+                            <span>·</span>
+                            <span className="inline-flex items-center gap-0.5">
+                              <Lightbulb className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+                              <span>{tipRem}/2 (+1)</span>
+                            </span>
                           </span>
-                          <span>·</span>
-                          <span className="inline-flex items-center gap-0.5">
-                            <Lightbulb className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
-                            <span>{tipRem}/2 (+1)</span>
-                          </span>
-                        </span>
+                          <button
+                            type="button"
+                            onClick={() => setBuzzPinInfoOpen(true)}
+                            className="thai-safe inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-[#9A4A00] hover:underline"
+                          >
+                            <HelpCircle className="h-3 w-3 stroke-[2]" aria-hidden="true" />
+                            <span>{isTh ? "Buzz Pin คืออะไร?" : "What is Buzz Pin?"}</span>
+                          </button>
+                        </div>
 
-                        {isThisClipSpotlight && vipPin ? (
-                          <span className="tabular-nums inline-flex items-center gap-1 rounded-md bg-[#FBBC04] px-2 py-0.5 font-semibold text-[#291F00]">
-                            <Sparkles className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+                        {isThisClipSpotlight && myActiveBuzzPin ? (
+                          <span className="tabular-nums inline-flex items-center gap-1.5 rounded-md bg-[#FBBC04] px-2.5 py-1 font-bold text-[#451A03]">
+                            <Pin className="h-3.5 w-3.5 stroke-[2.2]" aria-hidden="true" />
                             <span>
                               {isTh
-                                ? `VIP Pin · เหลือ ${vipPin.vip_buzz_remaining}/10 Buzz`
-                                : `VIP Pin · ${vipPin.vip_buzz_remaining}/10 left`}
+                                ? `กำลังปัก Buzz Pin · เหลือ ${myActiveBuzzPin.vip_buzz_remaining}/${VIP_PIN_GUARANTEED_BUZZES} Buzz`
+                                : `Buzz Pin Live · ${myActiveBuzzPin.vip_buzz_remaining}/${VIP_PIN_GUARANTEED_BUZZES} left`}
                             </span>
                           </span>
                         ) : isConfirming ? (
@@ -1559,49 +1863,57 @@ export function BuzzHubClient({
                               type="button"
                               disabled={activatingClipId === clip.clip_id}
                               onClick={() => void handleActivateSpotlight(clip)}
-                              className="thai-safe inline-flex min-h-[32px] items-center rounded-lg bg-[#291F00] px-2.5 py-1 text-xs font-semibold text-[#FEF7E0] hover:bg-[#3F3000] disabled:opacity-60"
+                              className="thai-safe inline-flex min-h-[32px] cursor-pointer items-center rounded-lg bg-[#291F00] px-2.5 py-1 text-xs font-semibold text-[#FEF7E0] hover:bg-[#3F3000] disabled:opacity-60"
                             >
                               {isTh
-                                ? "ยืนยันใช้ 5 Honey (การันตี 10 Buzz)"
-                                : "Confirm 5 Honey (10 Buzzes)"}
+                                ? "ยืนยันใช้ 5 Honey เปิด Buzz Pin"
+                                : "Confirm 5 Honey Buzz Pin"}
                             </button>
                             <button
                               type="button"
                               onClick={() => setConfirmSpotlightClipId(null)}
-                              className="thai-safe inline-flex min-h-[32px] items-center rounded-lg border border-[rgba(26,26,24,0.14)] bg-white px-2.5 py-1 text-xs font-medium text-[#575752]"
+                              className="thai-safe inline-flex min-h-[32px] cursor-pointer items-center rounded-lg border border-[rgba(26,26,24,0.14)] bg-white px-2.5 py-1 text-xs font-medium text-[#575752]"
                             >
                               {t.submitSheet.cancel}
                             </button>
                           </div>
                         ) : (
                           <div className="flex flex-wrap items-center gap-2">
-                            {habitState.gachaVipFreeTickets > 0 && !hasActiveSpotlight ? (
+                            {habitState.gachaVipFreeTickets > 0 && !pinBlockedByFairPlay ? (
                               <button
                                 type="button"
                                 onClick={() => handleUseFreeGachaVipPin(clip)}
-                                className="thai-safe inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-[#0F172A] px-2.5 py-1 text-xs font-semibold text-[#FBBC04] transition-colors hover:bg-[#1E293B]"
+                                className="thai-safe inline-flex min-h-[32px] cursor-pointer items-center gap-1 rounded-lg bg-[#0F172A] px-2.5 py-1 text-xs font-semibold text-[#FBBC04] transition-colors hover:bg-[#1E293B]"
                               >
                                 <Ticket className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
                                 <span>
                                   {isTh
-                                    ? `ใช้บัตร VIP ฟรี (5 Buzz) ×${habitState.gachaVipFreeTickets}`
-                                    : `Use Free 5-Buzz VIP Pin ×${habitState.gachaVipFreeTickets}`}
+                                    ? `ใช้บัตร Buzz Pin ฟรี (5 Buzz) ×${habitState.gachaVipFreeTickets}`
+                                    : `Use Free 5-Buzz Pin ×${habitState.gachaVipFreeTickets}`}
                                 </span>
                               </button>
                             ) : null}
                             <button
                               type="button"
-                              disabled={!canAffordSpotlight || hasActiveSpotlight}
+                              disabled={!canAffordSpotlight || pinBlockedByFairPlay}
                               onClick={() => setConfirmSpotlightClipId(clip.clip_id)}
-                              className="thai-safe inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-[#FBBC04] px-2.5 py-1 text-xs font-semibold text-[#291F00] transition-colors hover:bg-[#F2B400] disabled:cursor-not-allowed disabled:bg-[#E6E6E1] disabled:text-[#7A7A74]"
+                              className="thai-safe inline-flex min-h-[32px] cursor-pointer items-center gap-1 rounded-lg bg-[#FBBC04] px-2.5 py-1 text-xs font-semibold text-[#451A03] transition-colors hover:bg-[#F2B400] disabled:cursor-not-allowed disabled:bg-[#E6E6E1] disabled:text-[#7A7A74]"
                             >
-                              <Sparkles className="h-3.5 w-3.5 stroke-[1.75]" aria-hidden="true" />
+                              <Pin className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
                               <span>
-                                {canAffordSpotlight
+                                {!pinCooldown.canPin
                                   ? isTh
-                                    ? "ปักหมุด VIP การันตี 10 Buzz (5 Honey)"
-                                    : "VIP 10-Buzz Pin (5 Honey)"
-                                  : t.hub.spotlightNeedHoney}
+                                    ? `ติดคูลดาวน์แฟร์เพลย์ (อีก ${pinCooldown.hoursRemaining} ชม.)`
+                                    : `Fair-play cooldown (${pinCooldown.hoursRemaining}h left)`
+                                  : myActiveBuzzPin
+                                    ? isTh
+                                      ? "มีคลิปกำลังปัก Buzz Pin อยู่แล้ว"
+                                      : "Another clip is already pinned"
+                                    : canAffordSpotlight
+                                      ? isTh
+                                        ? "เปิด Buzz Pin แต้มล้น 10 Buzz (5 Honey)"
+                                        : "Activate 10-Buzz Pin (5 Honey)"
+                                      : t.hub.spotlightNeedHoney}
                               </span>
                             </button>
                           </div>
@@ -1611,8 +1923,8 @@ export function BuzzHubClient({
                       {isConfirming ? (
                         <p className="thai-safe text-xs text-[#8A5300]">
                           {isTh
-                            ? "ใช้ 5 Honey ปักหมุดคลิปนี้ไว้ด้านบนสุดจนกว่าจะมีเพื่อน 10 คนดูและส่ง Buzz จริง (ไม่จำกัดเวลา)"
-                            : "Spend 5 Honey to pin this clip on top until 10 real peers complete a verified Buzz."}
+                            ? `ใช้ 5 Honey เปิด Buzz Pin — เพื่อนที่กดช่วย 3 คนแรกจะได้ +20 PTS โบนัสแต้มล้นให้ครบ 10 Buzz ไวขึ้น (ซ่อนจากฟีดตัวเองอัตโนมัติ · กติกาแฟร์ 1 ครั้ง/${BUZZ_PIN_COOLDOWN_HOURS} ชม.)`
+                            : `Spend 5 Honey to activate Buzz Pin — fast helpers earn up to +20 PTS overflow bonus so your clip reaches 10 Buzzes quickly (hidden from your own feed · 1 per ${BUZZ_PIN_COOLDOWN_HOURS}h).`}
                         </p>
                       ) : null}
 

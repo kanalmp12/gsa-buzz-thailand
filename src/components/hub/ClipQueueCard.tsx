@@ -7,6 +7,7 @@ import {
   Clock,
   Copy,
   ExternalLink,
+  Flame,
   Gift,
   Globe2,
   Heart,
@@ -27,6 +28,7 @@ import {
   CURRENT_CAMPAIGN_WEEK,
   MIN_WATCH_DURATION_SEC,
   formatRelativeBangkok,
+  getBuzzPinBountyTier,
   getClipVideoLinks,
   getClipWave,
   getWaveMeta,
@@ -277,7 +279,14 @@ export function ClipQueueCard({
   const baseBuzzPoints = isRetroBonus
     ? BUZZ_MORE_RETRO_POINTS
     : BUZZ_MORE_STANDARD_POINTS;
-  const buzzMorePoints = isBounty ? baseBuzzPoints + 5 : baseBuzzPoints;
+  const buzzPinTier =
+    vipRemaining !== null && vipRemaining > 0
+      ? getBuzzPinBountyTier(vipRemaining)
+      : null;
+  const standardOrBountyPoints = isBounty ? baseBuzzPoints + 5 : baseBuzzPoints;
+  const buzzMorePoints = buzzPinTier
+    ? Math.max(standardOrBountyPoints, buzzPinTier.totalPoints)
+    : standardOrBountyPoints;
 
   // Unlimited daily grind — ignore legacy dailyCapReached
   const effectiveCapReached = false && dailyCapReached;
@@ -408,15 +417,12 @@ export function ClipQueueCard({
         </div>
 
         <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-          {vipRemaining !== null && vipRemaining > 0 ? (
-            <span className="tabular-nums inline-flex items-center gap-1 rounded-full bg-[#0F172A] px-2.5 py-1 text-[11px] font-semibold text-[#FBBC04]">
-              <span>
-                {isTh ? `VIP เหลือ ${vipRemaining}/10` : `VIP ${vipRemaining}/10 left`}
-              </span>
+          {buzzPinTier ? (
+            <span className="tabular-nums inline-flex items-center gap-1 rounded-full bg-[#FBBC04] px-2.5 py-1 text-[11px] font-extrabold text-[#451A03] shadow-xs">
+              <Flame className="h-3 w-3 shrink-0 stroke-[2.4]" aria-hidden="true" />
+              <span>{isTh ? buzzPinTier.shortTh : buzzPinTier.shortEn}</span>
             </span>
-          ) : null}
-
-          {isBounty ? (
+          ) : isBounty ? (
             <span className="tabular-nums inline-flex items-center gap-1 rounded-full bg-[#FEF7E0] px-2.5 py-1 text-[11px] font-semibold text-[#9A4A00] ring-1 ring-[#FBBC04]/60">
               <Target className="h-3 w-3 shrink-0 stroke-[2.2]" aria-hidden="true" />
               <span>Bounty · +{buzzMorePoints} pts</span>
@@ -433,7 +439,6 @@ export function ClipQueueCard({
               <span>+{buzzMorePoints} pts</span>
             </span>
           )}
-
         </div>
       </div>
 
@@ -794,12 +799,20 @@ export function ClipQueueCard({
                           ? "ทดลองคอมเมนต์"
                           : "Test comment"
                         : isWatchUnlocked
-                          ? isTh
-                            ? "ยืนยัน & ส่ง Buzz"
-                            : "Verify & Buzz"
-                          : isTh
-                            ? "แตะคลิปด้านบนก่อน แล้วส่ง Buzz"
-                            : "Tap the clip first, then send Buzz"}
+                          ? buzzPinTier
+                            ? isTh
+                              ? `ยืนยัน & รับ +${buzzMorePoints} PTS (โบนัส Buzz Pin!)`
+                              : `Verify & Claim +${buzzMorePoints} PTS (Buzz Pin!)`
+                            : isTh
+                              ? "ยืนยัน & ส่ง Buzz"
+                              : "Verify & Buzz"
+                          : buzzPinTier
+                            ? isTh
+                              ? `แตะคลิปด้านบนก่อน เพื่อรับ +${buzzMorePoints} PTS`
+                              : `Tap clip first to claim +${buzzMorePoints} PTS`
+                            : isTh
+                              ? "แตะคลิปด้านบนก่อน แล้วส่ง Buzz"
+                              : "Tap the clip first, then send Buzz"}
                     </span>
                   </>
                 )}

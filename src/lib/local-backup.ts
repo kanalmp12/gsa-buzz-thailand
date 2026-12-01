@@ -915,10 +915,60 @@ export function recordDailySkip(uid: string, clipId: string): string[] {
   return nextIds;
 }
 
-// Guaranteed 10-Buzz VIP Pin (replaces 15-min Spotlight)
+const BUZZ_PIN_COOLDOWN_KEY_PREFIX = "gsa_buzz_pin_last_v1:";
+const BUZZ_PIN_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+
+export function getBuzzPinCooldownStatus(uid: string): {
+  canPin: boolean;
+  hoursRemaining: number;
+  minutesRemaining: number;
+} {
+  if (typeof window === "undefined" || !uid) {
+    return { canPin: true, hoursRemaining: 0, minutesRemaining: 0 };
+  }
+  try {
+    const raw = window.localStorage.getItem(`${BUZZ_PIN_COOLDOWN_KEY_PREFIX}${uid}`);
+    if (!raw) return { canPin: true, hoursRemaining: 0, minutesRemaining: 0 };
+    const ts = Date.parse(raw);
+    if (!Number.isFinite(ts)) {
+      return { canPin: true, hoursRemaining: 0, minutesRemaining: 0 };
+    }
+    const elapsed = Date.now() - ts;
+    if (elapsed >= BUZZ_PIN_COOLDOWN_MS) {
+      return { canPin: true, hoursRemaining: 0, minutesRemaining: 0 };
+    }
+    const remMs = BUZZ_PIN_COOLDOWN_MS - elapsed;
+    return {
+      canPin: false,
+      hoursRemaining: Math.floor(remMs / (60 * 60 * 1000)),
+      minutesRemaining: Math.ceil((remMs % (60 * 60 * 1000)) / (60 * 1000)),
+    };
+  } catch {
+    return { canPin: true, hoursRemaining: 0, minutesRemaining: 0 };
+  }
+}
+
+export function recordBuzzPinTimestamp(uid: string): void {
+  if (typeof window === "undefined" || !uid) return;
+  try {
+    window.localStorage.setItem(
+      `${BUZZ_PIN_COOLDOWN_KEY_PREFIX}${uid}`,
+      new Date().toISOString(),
+    );
+  } catch {
+    // ignore storage limits
+  }
+}
+
+// Guaranteed 10-Buzz Pin (Fair Honey Spotlight)
 export function getLocalVipPin(uid: string): LocalVipPinEntry | null {
   const backup = readLocalBackup(uid);
   if (!backup.vipPin || backup.vipPin.vip_buzz_remaining <= 0) return null;
+  // Auto-expire stale local pin after 48 hours so nothing stalls forever
+  const activatedMs = Date.parse(backup.vipPin.activated_at);
+  if (Number.isFinite(activatedMs) && Date.now() - activatedMs > 48 * 60 * 60 * 1000) {
+    return null;
+  }
   return backup.vipPin;
 }
 
@@ -940,6 +990,7 @@ export function activateLocalVipPin(
       updated_at: new Date().toISOString(),
     };
     writeStore(store);
+    recordBuzzPinTimestamp(uid);
   }
   return entry;
 }
@@ -1540,6 +1591,7 @@ export function activateFreeGachaVipPin(
     updated_at: new Date().toISOString(),
   };
   writeStore(store);
+  recordBuzzPinTimestamp(uid);
   return entry;
 }
 

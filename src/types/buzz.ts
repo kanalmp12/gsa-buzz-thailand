@@ -163,6 +163,7 @@ export interface LeaderboardEntry {
   social_links: SocialLinkItem[];
   avatar_url: string | null;
   avatar_frame?: string | null;
+  founding_seat_number?: number | null;
   weekly_honey_earned: number;
   weekly_buzz_more: number;
   weekly_support_count: number;
@@ -175,6 +176,7 @@ export interface UniversityContributorAvatar {
   nickname: string;
   avatar_url: string | null;
   avatar_frame?: string | null;
+  founding_seat_number?: number | null;
 }
 
 export interface UniversityRankingEntry {
@@ -251,6 +253,7 @@ export interface DirectoryMember {
   social_links: SocialLinkItem[];
   avatar_url: string | null;
   avatar_frame?: string | null;
+  founding_seat_number?: number | null;
   total_supports_all_time: number;
 }
 

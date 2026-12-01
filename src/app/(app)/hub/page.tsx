@@ -85,6 +85,7 @@ export default async function HubPage() {
 
   let initialQueue: ClipItem[] = [];
   let initialSpotlight: SpotlightClipItem | null = null;
+  let initialSpotlightQueue: SpotlightClipItem[] = [];
   let initialWaveFeed: WaveClipItem[] = [];
   let initialTotalBuzzes = 0;
   let initialUniversityStanding: UniversityStanding | null = null;
@@ -165,18 +166,42 @@ export default async function HubPage() {
         }
       : null;
 
-    // Spotlight / VIP Pin (safe null if RPC not yet migrated)
+    // Active Buzz Pin Queue (all active pins for Fair Rotation — client caps visible UI to 1 slot!)
+    const spotlightById = new Map<string, SpotlightClipItem>();
     if (!spotlightRes.error && Array.isArray(spotlightRes.data)) {
-      const spotlightList = spotlightRes.data as SpotlightClipItem[];
-      const spot = spotlightList[0] ?? null;
-      initialSpotlight = spot
-        ? {
-            ...spot,
-            creator_avatar_url:
-              snapshot.userAvatarByUid[spot.creator_uid] ?? null,
-          }
-        : null;
+      for (const spot of spotlightRes.data as SpotlightClipItem[]) {
+        if (!spot?.clip_id) continue;
+        spotlightById.set(spot.clip_id, {
+          ...spot,
+          creator_avatar_url:
+            snapshot.userAvatarByUid[spot.creator_uid] ?? null,
+          creator_frame:
+            snapshot.userFrameByUid[spot.creator_uid] ?? "none",
+        });
+      }
     }
+    const nowMs = Date.now();
+    for (const c of allClips) {
+      if (spotlightById.has(c.clip_id)) continue;
+      if (c.spotlight_expires_at) {
+        const expMs = Date.parse(c.spotlight_expires_at);
+        if (Number.isFinite(expMs) && expMs > nowMs) {
+          spotlightById.set(c.clip_id, {
+            ...c,
+            spotlight_expires_at: c.spotlight_expires_at,
+            is_supported_by_me: supportedSet.has(c.clip_id),
+            is_own_clip: c.creator_uid === user.id,
+          });
+        }
+      }
+    }
+    initialSpotlightQueue = Array.from(spotlightById.values()).sort((a, b) => {
+      // Closest to completing quota / oldest active first so each pin finishes quickly
+      const bDiff = (b.buzz_count ?? 0) - (a.buzz_count ?? 0);
+      if (bDiff !== 0) return bDiff;
+      return Date.parse(a.created_at) - Date.parse(b.created_at);
+    });
+    initialSpotlight = initialSpotlightQueue[0] ?? null;
 
     // Build wave feed with accurate `is_supported_by_me` and `is_own_clip`
     initialWaveFeed = allClips.map((c) => {
@@ -296,6 +321,7 @@ export default async function HubPage() {
     <BuzzHubLoader
       initialQueue={initialQueue}
       initialSpotlight={initialSpotlight}
+      initialSpotlightQueue={initialSpotlightQueue}
       initialWaveFeed={initialWaveFeed}
       initialRecentKudos={initialRecentKudos}
       initialTotalBuzzes={initialTotalBuzzes}
