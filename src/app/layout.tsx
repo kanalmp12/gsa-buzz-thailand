@@ -5,6 +5,7 @@ import { LocaleProvider } from "@/components/i18n/LocaleContext";
 import { BuzzSkulletProvider } from "@/components/shared/SkulletSkeletons";
 import { DingToaster } from "@/components/shell/DingToaster";
 import { SsgoiProvider } from "@/components/shell/SsgoiProvider";
+import { ThemeProvider } from "@/components/shell/ThemeContext";
 import { getServerLocale } from "@/lib/i18n-server";
 import "./globals.css";
 
@@ -32,8 +33,13 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#F7F7F5",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#F8FAFC" },
+    { media: "(prefers-color-scheme: dark)", color: "#0B1120" },
+  ],
 };
+
+const COLOR_SCHEME_INIT_SCRIPT = `(function(){try{var s=localStorage.getItem("color-scheme");var c=(s==="light"||s==="dark")?s:"light dark";var m=document.querySelector('meta[name="color-scheme"]');if(m)m.content=c;var d=(s==="dark")||(s!=="light"&&window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.dataset.theme=d?"dark":"light";document.documentElement.dataset.themePreference=(s==="light"||s==="dark")?s:"system";}catch(e){}})();`;
 
 export default async function RootLayout({
   children,
@@ -45,22 +51,29 @@ export default async function RootLayout({
   return (
     <html
       lang={initialLocale}
+      suppressHydrationWarning
       className={`${plusJakarta.variable} ${notoSansThai.variable}`}
     >
       <head>
+        <meta name="color-scheme" content="light dark" />
+        <script
+          dangerouslySetInnerHTML={{ __html: COLOR_SCHEME_INIT_SCRIPT }}
+        />
         <meta name="text-scale" content="scale" />
       </head>
-      <body className="min-h-dvh bg-[#F7F7F5] text-[#1A1A18] antialiased selection:bg-[#D2E3FC] selection:text-[#174EA6]">
-        <LocaleProvider initialLocale={initialLocale}>
-          <BuzzSkulletProvider>
-            <div className="relative z-0 min-h-dvh overflow-x-clip">
-              <SsgoiProvider>
-                <SsgoiLayoutBoundary>{children}</SsgoiLayoutBoundary>
-              </SsgoiProvider>
-            </div>
-            <DingToaster />
-          </BuzzSkulletProvider>
-        </LocaleProvider>
+      <body className="min-h-dvh bg-[var(--surface-canvas)] text-[var(--ink-primary)] antialiased selection:bg-[var(--accent-blue-soft)] selection:text-[var(--accent-blue-ink)]">
+        <ThemeProvider>
+          <LocaleProvider initialLocale={initialLocale}>
+            <BuzzSkulletProvider>
+              <div className="relative z-0 min-h-dvh overflow-x-clip">
+                <SsgoiProvider>
+                  <SsgoiLayoutBoundary>{children}</SsgoiLayoutBoundary>
+                </SsgoiProvider>
+              </div>
+              <DingToaster />
+            </BuzzSkulletProvider>
+          </LocaleProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

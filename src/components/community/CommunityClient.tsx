@@ -855,8 +855,8 @@ export function CommunityClient({
                   className="w-full"
                   style={
                     {
-                      "--m3e-outlined-card-container-color": "#FFFFFF",
-                      "--m3e-outlined-card-outline-color": "#E2E8F0",
+                      "--m3e-outlined-card-container-color": "var(--surface-card)",
+                      "--m3e-outlined-card-outline-color": "var(--border-hairline)",
                     } as React.CSSProperties
                   }
                 >
@@ -1061,11 +1061,11 @@ export function CommunityClient({
                                 entry.is_self
                                   ? ({
                                       "--m3e-segmented-list-item-container-color":
-                                        "#E8F0FE",
+                                        "var(--accent-blue-soft)",
                                     } as React.CSSProperties)
                                   : ({
                                       "--m3e-segmented-list-item-container-color":
-                                        "#FFFFFF",
+                                        "var(--surface-card)",
                                     } as React.CSSProperties)
                               }
                             >
@@ -1569,8 +1569,8 @@ export function CommunityClient({
                 className="w-full"
                 style={
                   {
-                    "--m3e-outlined-card-container-color": "#FFFFFF",
-                    "--m3e-outlined-card-outline-color": "#E2E8F0",
+                    "--m3e-outlined-card-container-color": "var(--surface-card)",
+                    "--m3e-outlined-card-outline-color": "var(--border-hairline)",
                   } as React.CSSProperties
                 }
               >

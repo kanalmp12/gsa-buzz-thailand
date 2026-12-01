@@ -18,6 +18,7 @@ import { setPendingReferralCode } from "@/lib/local-backup";
 import type { WeekCountdown } from "@/lib/buzz";
 import type { LandingStats } from "@/types/buzz";
 import { useLocale, LocaleSwitcher } from "@/components/i18n/LocaleContext";
+import { ThemeToggleCompact } from "@/components/shell/ThemeContext";
 import { CommunityBuzzTree } from "@/components/shared/CommunityBuzzTree";
 
 interface GoogleCredentialResponse {
@@ -466,6 +467,7 @@ export function LandingClient({
               </Link>
             </nav>
 
+            <ThemeToggleCompact />
             <LocaleSwitcher compact />
 
             {/* Guaranteed visible Continue with Google button */}

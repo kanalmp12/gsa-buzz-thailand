@@ -3,15 +3,22 @@
 import type { ReactNode } from "react";
 import { Skeleton, SkulletProvider } from "skullet/react";
 import { useLocale } from "@/components/i18n/LocaleContext";
+import { useTheme } from "@/components/shell/ThemeContext";
 
 export function BuzzSkulletProvider({ children }: { children: ReactNode }) {
+  const { resolvedTheme } = useTheme();
+
   return (
     <SkulletProvider
-      mode="light"
+      mode={resolvedTheme}
       theme={{
         light: {
           base: "#EAEAE3",
           highlight: "#F6F6F2",
+        },
+        dark: {
+          base: "#1E293B",
+          highlight: "#334155",
         },
         radius: "8px",
         animation: "shimmer",

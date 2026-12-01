@@ -3,14 +3,16 @@
 import { useEffect } from "react";
 import { Toaster, toast } from "@yusufceng1z/ding-react";
 import { useLocale } from "@/components/i18n/LocaleContext";
+import { useTheme } from "@/components/shell/ThemeContext";
 
 export function DingToaster() {
   const { locale } = useLocale();
+  const { resolvedTheme } = useTheme();
 
   useEffect(() => {
     toast.configure({
       position: "top-center",
-      theme: "light",
+      theme: resolvedTheme,
       labels:
         locale === "th"
           ? {
@@ -22,7 +24,7 @@ export function DingToaster() {
               dismiss: "Dismiss notification",
             },
     });
-  }, [locale]);
+  }, [locale, resolvedTheme]);
 
   // Promote Ding's viewport into the browser Top Layer whenever a toast is active
   // so floating toasts remain visible above <M3eDialog> (showModal) and <M3eBottomSheet>.
@@ -57,7 +59,7 @@ export function DingToaster() {
   return (
     <Toaster
       position="top-center"
-      theme="light"
+      theme={resolvedTheme}
       labels={
         locale === "th"
           ? {
