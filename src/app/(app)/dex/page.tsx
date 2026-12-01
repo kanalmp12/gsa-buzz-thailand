@@ -16,14 +16,39 @@ import {
 } from "@/lib/mystery-dex";
 import { fetchAllPublicUsers } from "@/lib/public-users";
 import { computeUnifiedScoringSnapshot } from "@/lib/scoring";
+import { THAI_UNIVERSITY_CATALOG, findUniversityEntry } from "@/lib/universities";
 import {
   MysteryDexClient,
+  type CampusRollCallItem,
   type CampusSosSummary,
+  type ChainRecruitPreview,
   type MysteryDexSlot,
   type MysteryScoutLeader,
+  type RecentUnlockItem,
 } from "@/components/dex/MysteryDexClient";
 
 export const dynamic = "force-dynamic";
+
+const SPOTLIGHT_CAMPUS_ABBRS = [
+  "CU",
+  "TU",
+  "KU",
+  "MU",
+  "CMU",
+  "KKU",
+  "PSU",
+  "KMUTT",
+  "KMUTNB",
+  "KMITL",
+  "SUT",
+  "SWU",
+  "BUU",
+  "SU",
+  "MFU",
+  "RMUTL",
+  "BU",
+  "ABAC",
+] as const;
 
 function getBangkokDateFromIso(iso: string | null | undefined): string {
   if (!iso) return "";
@@ -147,7 +172,8 @@ export default async function MysteryDexPage() {
   );
   const dailyWantedSet = new Set(dailyWantedIds);
 
-  // Tally verified scout credits symmetrically
+  // Build recruitment graph (Gen 1 + Gen 2 chains) + Scout Leaderboard
+  const directRecruitsByScoutGsa = new Map<string, JoinedUserRecord[]>();
   const scoutStatsMap = new Map<
     string,
     {
@@ -169,6 +195,10 @@ export default async function MysteryDexPage() {
     if (!refId || refId === member.gsaId) continue;
     const scout = joinedByGsaId.get(refId);
     if (!scout || scout.uid === member.uid) continue;
+
+    const list = directRecruitsByScoutGsa.get(scout.gsaId) ?? [];
+    list.push(member);
+    directRecruitsByScoutGsa.set(scout.gsaId, list);
 
     const isBounty = isDailyWantedCode(member.gsaId, member.referredDate);
     const pts =
@@ -202,7 +232,100 @@ export default async function MysteryDexPage() {
     .slice(0, 10)
     .map((s, idx) => ({ ...s, rank: idx + 1 }));
 
+  const myRecord = Array.from(joinedByGsaId.values()).find(
+    (m) => m.uid === user.id,
+  );
   const myScout = scoutStatsMap.get(user.id);
+
+  // My real Gen-1 recruits and Gen-2 chain ripple count
+  const myDirectRecruitRecords = myRecord
+    ? (directRecruitsByScoutGsa.get(myRecord.gsaId) ?? [])
+    : [];
+  const myDirectRecruits: ChainRecruitPreview[] = myDirectRecruitRecords.map(
+    (rec) => ({
+      gsaId: rec.gsaId,
+      nickname: rec.nickname,
+      university: rec.university,
+      avatarUrl: rec.avatarUrl,
+      avatarFrame: rec.avatarFrame,
+      childCount: (directRecruitsByScoutGsa.get(rec.gsaId) ?? []).length,
+    }),
+  );
+  const myChainSecondGenCount = myDirectRecruits.reduce(
+    (sum, r) => sum + r.childCount,
+    0,
+  );
+
+  // Live Recent Unlocks Feed (latest 8 verified ambassadors with discovery credits)
+  const recentUnlocks: RecentUnlockItem[] = Array.from(joinedByGsaId.values())
+    .sort((a, b) => {
+      const ta = Date.parse(a.createdAt ?? "") || 0;
+      const tb = Date.parse(b.createdAt ?? "") || 0;
+      return tb - ta;
+    })
+    .slice(0, 8)
+    .map((m) => {
+      const scout =
+        m.referredBy && m.referredBy !== m.gsaId
+          ? (joinedByGsaId.get(m.referredBy) ?? null)
+          : null;
+      return {
+        gsaId: m.gsaId,
+        nickname: m.nickname,
+        university: m.university,
+        avatarUrl: m.avatarUrl,
+        avatarFrame: m.avatarFrame,
+        foundingSeatNumber: m.foundingSeatNumber,
+        discoveredByNickname: scout?.nickname ?? null,
+        discoveredByGsaId: scout?.gsaId ?? null,
+        isBountyUnlock: Boolean(
+          scout && isDailyWantedCode(m.gsaId, m.referredDate),
+        ),
+        unlockedToday: unlockedTodayGsaIds.has(m.gsaId),
+      };
+    });
+
+  // Campus Roll Call (Active Campuses + Unclaimed Major Campuses at 0 members)
+  const activeCampusCountByKey = new Map<
+    string,
+    { label: string; abbr: string; count: number }
+  >();
+  const joinedAbbrSet = new Set<string>();
+
+  for (const m of joinedByGsaId.values()) {
+    const rawUni = m.university.trim();
+    if (!rawUni) continue;
+    const matched = findUniversityEntry(rawUni);
+    const key = matched ? matched.abbrEn.toUpperCase() : rawUni.toLowerCase();
+    if (matched) joinedAbbrSet.add(matched.abbrEn.toUpperCase());
+    const prev = activeCampusCountByKey.get(key) ?? {
+      label: matched ? matched.nameTh : rawUni,
+      abbr: matched ? matched.abbrTh : rawUni.slice(0, 12),
+      count: 0,
+    };
+    prev.count += 1;
+    activeCampusCountByKey.set(key, prev);
+  }
+
+  const activeCampuses: CampusRollCallItem[] = Array.from(
+    activeCampusCountByKey.values(),
+  )
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+    .slice(0, 12);
+
+  const unclaimedMajorCampuses: Array<{ abbrTh: string; abbrEn: string; nameTh: string }> = [];
+  for (const abbr of SPOTLIGHT_CAMPUS_ABBRS) {
+    if (joinedAbbrSet.has(abbr)) continue;
+    const entry = THAI_UNIVERSITY_CATALOG.find((u) => u.abbrEn === abbr);
+    if (entry) {
+      unclaimedMajorCampuses.push({
+        abbrTh: entry.abbrTh,
+        abbrEn: entry.abbrEn,
+        nameTh: entry.nameTh,
+      });
+    }
+    if (unclaimedMajorCampuses.length >= 10) break;
+  }
 
   // Live Campus SOS data for competitive scarcity recruitment
   let campusSos: CampusSosSummary | null = null;
@@ -247,7 +370,7 @@ export default async function MysteryDexPage() {
 
     const validScout =
       joined.referredBy && joined.referredBy !== joined.gsaId
-        ? joinedByGsaId.get(joined.referredBy) ?? null
+        ? (joinedByGsaId.get(joined.referredBy) ?? null)
         : null;
     const isBountyUnlock = Boolean(
       validScout && isDailyWantedCode(joined.gsaId, joined.referredDate),
@@ -276,6 +399,11 @@ export default async function MysteryDexPage() {
       slots={slots}
       dailyWantedIds={dailyWantedIds}
       topScouts={topScouts}
+      recentUnlocks={recentUnlocks}
+      myDirectRecruits={myDirectRecruits}
+      myChainSecondGenCount={myChainSecondGenCount}
+      activeCampuses={activeCampuses}
+      unclaimedMajorCampuses={unclaimedMajorCampuses}
       myRecruitCount={myScout?.recruitCount ?? 0}
       myScoutPoints={myScout?.pointsEarned ?? 0}
       bangkokDate={bangkokDate}
