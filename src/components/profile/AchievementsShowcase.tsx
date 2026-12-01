@@ -409,7 +409,7 @@ export function AchievementsShowcase() {
                   className={`flex flex-col justify-between gap-3 rounded-2xl border p-4 transition-all ${
                     item.unlocked
                       ? item.rarity === "MYTHIC"
-                        ? "border-[#FBBC04] bg-gradient-to-br from-[#FFFDF5] via-white to-[#FEF7E0]/50 shadow-[0_2px_10px_rgba(251,188,4,0.12)]"
+                        ? "gsa-ace-card-1 border-[#FBBC04]"
                         : "border-[#CBD5E1] bg-white shadow-[0_1px_3px_rgba(15,23,42,0.04)]"
                       : "border-[#E2E8F0] bg-[#F8FAFC]/80 opacity-85"
                   }`}

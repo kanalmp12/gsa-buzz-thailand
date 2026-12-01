@@ -1,13 +1,8 @@
 @import "tailwindcss";
 @import "skullet/styles.css";
 
-/* Tailwind v4 dark variant: follows <meta name="color-scheme"> override or OS preference */
-@custom-variant dark (
-  :root:has(> head > meta[name="color-scheme"][content="dark"]) &,
-  @media (prefers-color-scheme: dark) {
-    :root:not(:has(> head > meta[name="color-scheme"][content="light"])) &
-  }
-);
+/* Tailwind v4 dark variant: follows data-theme="dark" (set synchronously for both manual & system dark) or <meta name="color-scheme"> */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *, :root:has(> head > meta[name="color-scheme"][content="dark"]) *));
 
 :root {
   color-scheme: light dark;
@@ -598,6 +593,8 @@ m3e-linear-progress-indicator {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  aspect-ratio: 1 / 1;
+  flex-shrink: 0;
   border-radius: 9999px;
   padding: 2.5px;
   isolation: isolate;
@@ -957,12 +954,53 @@ dialog.gsa-dialog[open]:where(:not([data-closing]))::backdrop {
 }
 
 /* =========================================================================
+   Light-Mode White Editorial Championship Throne & Aces
+   (Clean Ivory/White in Light Mode; Dark Mode overrides to Obsidian Gold below)
+   ========================================================================= */
+.gsa-throne-stage {
+  background: linear-gradient(180deg, #ffffff 0%, #fcfcfd 100%);
+  border-color: #e2e8f0;
+}
+
+.gsa-throne-pedestal-1 {
+  background: linear-gradient(180deg, #fffdf4 0%, #fef7e0 100%);
+  border-color: rgba(245, 158, 11, 0.65);
+  box-shadow: 0 10px 26px -14px rgba(217, 119, 6, 0.32);
+}
+
+.gsa-throne-pedestal-2 {
+  background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%);
+  border-color: #cbd5e1;
+}
+
+.gsa-throne-pedestal-3 {
+  background: linear-gradient(180deg, #ffffff 0%, #fff7ed 100%);
+  border-color: #fdba74;
+}
+
+.gsa-ace-card-1 {
+  background: linear-gradient(160deg, #ffffff 0%, #fffdf2 58%, #fef7e0 100%);
+  border-color: rgba(245, 158, 11, 0.7);
+  box-shadow: 0 12px 28px -16px rgba(217, 119, 6, 0.28);
+}
+
+.gsa-ace-card-2 {
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+  border-color: #cbd5e1;
+}
+
+.gsa-ace-card-3 {
+  background: linear-gradient(180deg, #ffffff 0%, #fff7ed 100%);
+  border-color: #fdba74;
+}
+
+/* =========================================================================
    Dark Mode Semantic Adaptation Layer for Legacy Arbitrary Tailwind Utilities
-   Ensures all 47 components & modals render with WCAG AA contrast in Dark Mode
+   Ensures all components & modals render with WCAG AA contrast in Dark Mode
    while preserving intentional dark-ink-on-yellow (#FBBC04) badges.
    ========================================================================= */
 :root:where([data-theme="dark"], :has(> head > meta[name="color-scheme"][content="dark"])) {
-  /* Surfaces */
+  /* Primary Card Surfaces */
   & .bg-white,
   & .bg-\[\#FFFFFF\],
   & .bg-\[\#ffffff\],
@@ -973,19 +1011,33 @@ dialog.gsa-dialog[open]:where(:not([data-closing]))::backdrop {
     background-color: var(--surface-card);
   }
 
+  /* Canvas & Soft Light Surfaces */
   & .bg-\[\#F8FAFC\],
   & .bg-\[\#f8fafc\],
+  & .bg-\[\#F8FAFC\]\/80,
   & .bg-\[\#F7F7F5\],
+  & .bg-\[\#F7F7F8\],
   & .bg-\[\#FAF9F6\],
   & .bg-\[\#FAFAFA\],
-  & .bg-\[\#F8F9FA\] {
+  & .bg-\[\#F8F9FA\],
+  & .bg-\[\#FAFCFB\],
+  & .bg-\[\#FAFCFF\],
+  & .bg-\[\#FBF8F1\],
+  & .bg-\[\#F5F5F5\] {
     background-color: var(--surface-canvas);
   }
 
+  /* Subtle Elevated / Pill Surfaces */
   & .bg-\[\#F1F5F9\],
   & .bg-\[\#f1f5f9\],
   & .bg-\[\#F1F1EE\],
+  & .bg-\[\#F2F2F4\],
   & .bg-\[\#EAEAE3\],
+  & .bg-\[\#ECECE8\],
+  & .bg-\[\#EFEFEA\],
+  & .bg-\[\#E6E6E1\],
+  & .bg-\[\#E6E6E8\],
+  & .bg-\[\#DCDCE0\],
   & .bg-\[\#E2E8F0\],
   & .bg-\[\#F4F4F0\] {
     background-color: var(--surface-subtle);
@@ -994,25 +1046,56 @@ dialog.gsa-dialog[open]:where(:not([data-closing]))::backdrop {
   /* Soft Semantic Tints */
   & .bg-\[\#E8F0FE\],
   & .bg-\[\#F0F7FF\],
+  & .bg-\[\#EFF6FF\],
   & .bg-\[\#D2E3FC\] {
     background-color: var(--accent-blue-soft);
   }
 
   & .bg-\[\#FEF7E0\],
   & .bg-\[\#FFFBEB\],
+  & .bg-\[\#FEF3C7\],
+  & .bg-\[\#FFEDD5\],
+  & .bg-\[\#FEF7E0\]\/40,
+  & .bg-\[\#FEF7E0\]\/55,
+  & .bg-\[\#FEF7E0\]\/60,
   & .bg-\[\#FEF7E0\]\/65,
+  & .bg-\[\#FEF7E0\]\/70,
   & .bg-\[\#FFF7ED\] {
     background-color: var(--accent-amber-soft);
   }
 
   & .bg-\[\#E6F4EA\],
-  & .bg-\[\#ECFDF5\] {
+  & .bg-\[\#ECFDF5\],
+  & .bg-\[\#F0FDF4\],
+  & .bg-\[\#F2FBF5\],
+  & .bg-\[\#F4FBF6\],
+  & .bg-\[\#F6FBF8\],
+  & .bg-\[\#CEEAD6\],
+  & .bg-\[\#D8EFE0\] {
     background-color: var(--accent-green-soft);
   }
 
   & .bg-\[\#FCE8E6\],
+  & .bg-\[\#FCE8E6\]\/35,
+  & .bg-\[\#FEF6F5\],
   & .bg-\[\#FEF2F2\] {
     background-color: var(--accent-red-soft);
+  }
+
+  /* Elevate solid dark buttons so they stay distinct on dark cards */
+  & button.bg-\[\#0F172A\],
+  & a.bg-\[\#0F172A\],
+  & button.bg-\[\#111315\],
+  & a.bg-\[\#111315\] {
+    background-color: #1e293b;
+    box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.32);
+  }
+
+  & button.bg-\[\#0F172A\]:hover,
+  & a.bg-\[\#0F172A\]:hover,
+  & button.bg-\[\#111315\]:hover,
+  & a.bg-\[\#111315\]:hover {
+    background-color: #334155;
   }
 
   /* Hover surfaces */
@@ -1020,6 +1103,7 @@ dialog.gsa-dialog[open]:where(:not([data-closing]))::backdrop {
   & .hover\:bg-\[\#F1F5F9\]:hover,
   & .hover\:bg-\[\#F1F1EE\]:hover,
   & .hover\:bg-\[\#F7F7F5\]:hover,
+  & .hover\:bg-\[\#FAF9F6\]:hover,
   & .hover\:bg-white:hover {
     background-color: var(--surface-muted);
   }
@@ -1043,17 +1127,21 @@ dialog.gsa-dialog[open]:where(:not([data-closing]))::backdrop {
   & .text-\[\#111315\],
   & .text-\[\#161823\],
   & .text-\[\#1F1F1F\],
+  & .text-\[\#1E293B\],
+  & .text-\[\#291F00\],
   & .text-\[\#334155\] {
     color: var(--ink-primary);
   }
 
   & .text-\[\#475569\],
-  & .text-\[\#575752\] {
+  & .text-\[\#575752\],
+  & .text-\[\#6B6D76\] {
     color: var(--ink-secondary);
   }
 
   & .text-\[\#64748B\],
-  & .text-\[\#7A7A74\] {
+  & .text-\[\#7A7A74\],
+  & .text-\[\#8A8B91\] {
     color: var(--ink-muted);
   }
 
@@ -1065,6 +1153,7 @@ dialog.gsa-dialog[open]:where(:not([data-closing]))::backdrop {
   & .text-\[\#9A4A00\],
   & .text-\[\#B45309\],
   & .text-\[\#78350F\],
+  & .text-\[\#7C2D12\],
   & .text-\[\#92400E\],
   & .text-\[\#9A3412\],
   & .text-\[\#8A5300\],
@@ -1084,9 +1173,15 @@ dialog.gsa-dialog[open]:where(:not([data-closing]))::backdrop {
     color: var(--accent-red-ink);
   }
 
-  /* Accessibility guard: keep dark ink on solid bright yellow (#FBBC04) badges/buttons */
+  /* Accessibility guard: keep dark ink on solid bright yellow/gold/peach badges & buttons */
   & .bg-\[\#FBBC04\],
   & .bg-\[\#FBBC04\] *,
+  & .bg-\[\#F5B400\],
+  & .bg-\[\#F5B400\] *,
+  & .bg-\[\#F2B400\],
+  & .bg-\[\#F2B400\] *,
+  & .bg-\[\#FDE68A\],
+  & .bg-\[\#FDE68A\] *,
   & .bg-\[\#FED7AA\],
   & .bg-\[\#FED7AA\] * {
     color: #451a03;
@@ -1094,11 +1189,15 @@ dialog.gsa-dialog[open]:where(:not([data-closing]))::backdrop {
 
   /* Borders & Dividers */
   & .border-\[\#E2E8F0\],
+  & .border-\[\#E2E8F0\]\/70,
   & .border-\[\#F1F5F9\],
+  & .border-\[\#BBF7D0\],
+  & .border-\[\#0F172A\]\/10,
   & .border-\[rgba\(26\,26\,24\,0\.08\)\],
   & .border-\[rgba\(26\,26\,24\,0\.1\)\],
   & .border-\[rgba\(26\,26\,24\,0\.12\)\],
   & .border-black\/10,
+  & .border-black\/8,
   & .border-black\/5 {
     border-color: var(--border-hairline);
   }
@@ -1161,47 +1260,6 @@ dialog.gsa-dialog[open]:where(:not([data-closing]))::backdrop {
   }
 }
 
-/* =========================================================================
-   Phase A.2: Light-Mode White Editorial Championship Throne & Aces
-   (Clean Ivory/White in Light Mode; Dark Mode transitions to Obsidian Gold above)
-   ========================================================================= */
-.gsa-throne-stage {
-  background: linear-gradient(180deg, #ffffff 0%, #fcfcfd 100%);
-  border-color: #e2e8f0;
-}
-
-.gsa-throne-pedestal-1 {
-  background: linear-gradient(180deg, #fffdf4 0%, #fef7e0 100%);
-  border-color: rgba(245, 158, 11, 0.65);
-  box-shadow: 0 10px 26px -14px rgba(217, 119, 6, 0.32);
-}
-
-.gsa-throne-pedestal-2 {
-  background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%);
-  border-color: #cbd5e1;
-}
-
-.gsa-throne-pedestal-3 {
-  background: linear-gradient(180deg, #ffffff 0%, #fff7ed 100%);
-  border-color: #fdba74;
-}
-
-.gsa-ace-card-1 {
-  background: linear-gradient(160deg, #ffffff 0%, #fffdf2 58%, #fef7e0 100%);
-  border-color: rgba(245, 158, 11, 0.7);
-  box-shadow: 0 12px 28px -16px rgba(217, 119, 6, 0.28);
-}
-
-.gsa-ace-card-2 {
-  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
-  border-color: #cbd5e1;
-}
-
-.gsa-ace-card-3 {
-  background: linear-gradient(180deg, #ffffff 0%, #fff7ed 100%);
-  border-color: #fdba74;
-}
-
 /* Collector Frame Shimmer Sweep & Micro-Sparkles */
 @keyframes gsa-shimmer-sweep {
   0% {
@@ -1254,8 +1312,8 @@ dialog.gsa-dialog[open]:where(:not([data-closing]))::backdrop {
   }
 }
 
+/* NOTE: Do NOT set position: relative here — allows both relative & absolute pills to shimmer cleanly */
 .gsa-flair-shimmer {
-  position: relative;
   overflow: hidden;
 }
 

@@ -314,62 +314,142 @@ export async function renderEditorialStoryCard(
 
   // =========================================================================
   // VIRAL TOP 10 LEADERBOARD + TOP 3 PODIUM POSTER MODE
+  // (With overlapping up-to-3 member avatar stacks + "+N" / "และอีก N คน")
   // =========================================================================
   if (payload.leaderboardRows && payload.leaderboardRows.length >= 2) {
     const rows = payload.leaderboardRows.slice(0, 10);
     const top3 = rows.slice(0, 3);
     const restRows = rows.slice(3, 10);
 
-    const top3Images = await Promise.all(
-      top3.map((r) =>
-        r.avatarUrl ? loadProxiedImage(r.avatarUrl) : Promise.resolve(null),
-      ),
-    );
+    type LoadedAvatar = { name: string; img: HTMLImageElement | null };
+
+    const loadRowAvatars = async (
+      row: (typeof rows)[number],
+    ): Promise<LoadedAvatar[]> => {
+      const sourceList =
+        row.memberAvatars && row.memberAvatars.length > 0
+          ? row.memberAvatars.slice(0, 3)
+          : [{ name: row.name, avatarUrl: row.avatarUrl ?? null }];
+      return Promise.all(
+        sourceList.map(async (item) => ({
+          name: item.name || row.name,
+          img: item.avatarUrl ? await loadProxiedImage(item.avatarUrl) : null,
+        })),
+      );
+    };
+
+    const allRowAvatars = await Promise.all(rows.map(loadRowAvatars));
+
+    const drawCircularAvatar = (
+      cx: number,
+      cy: number,
+      r: number,
+      ringColor: string,
+      ringWidth: number,
+      fallbackBg: string,
+      fallbackInk: string,
+      item: LoadedAvatar,
+    ) => {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, r + ringWidth, 0, Math.PI * 2);
+      ctx.fillStyle = ringColor;
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.clip();
+      if (item.img) {
+        const scale = Math.max(
+          (r * 2) / Math.max(1, item.img.width),
+          (r * 2) / Math.max(1, item.img.height),
+        );
+        const dw = item.img.width * scale;
+        const dh = item.img.height * scale;
+        ctx.drawImage(item.img, cx - dw / 2, cy - dh / 2, dw, dh);
+      } else {
+        ctx.fillStyle = fallbackBg;
+        ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+        ctx.fillStyle = fallbackInk;
+        ctx.font = `800 ${Math.max(13, Math.round(r * 0.72))}px ${FONT_STACK}`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(getInitials(item.name), cx, cy + 1);
+      }
+      ctx.restore();
+    };
+
+    const drawOverflowCircle = (
+      cx: number,
+      cy: number,
+      r: number,
+      ringColor: string,
+      ringWidth: number,
+      extraCount: number,
+    ) => {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, r + ringWidth, 0, Math.PI * 2);
+      ctx.fillStyle = ringColor;
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fillStyle = isDark ? "#1E293B" : "#0F172A";
+      ctx.fill();
+
+      ctx.fillStyle = "#FDE68A";
+      ctx.font = `800 ${Math.max(13, Math.round(r * 0.66))}px ${FONT_STACK}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(`+${extraCount}`, cx, cy + 1);
+      ctx.restore();
+    };
 
     const eyText = payload.eyebrow.toUpperCase();
     ctx.font = `700 22px ${FONT_STACK}`;
     const eyW = Math.min(WIDTH - 220, ctx.measureText(eyText).width + 52);
     ctx.fillStyle = accentPillBg;
-    drawRoundedRect(ctx, (WIDTH - eyW) / 2, 232, eyW, 46, 23);
+    drawRoundedRect(ctx, (WIDTH - eyW) / 2, 230, eyW, 46, 23);
     ctx.fill();
     ctx.fillStyle = accent;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(eyText, WIDTH / 2, 256);
+    ctx.fillText(eyText, WIDTH / 2, 254);
 
     ctx.fillStyle = ink;
-    ctx.font = `800 42px ${FONT_STACK}`;
+    ctx.font = `800 40px ${FONT_STACK}`;
     const titleLines = wrapTextLines(ctx, payload.headline, WIDTH - 180, 2);
     titleLines.forEach((line, i) => {
-      ctx.fillText(line, WIDTH / 2, 322 + i * 50);
+      ctx.fillText(line, WIDTH / 2, 318 + i * 48);
     });
 
     ctx.fillStyle = muted;
-    ctx.font = `500 24px ${FONT_STACK}`;
+    ctx.font = `500 23px ${FONT_STACK}`;
     ctx.fillText(
       payload.subline.slice(0, 62),
       WIDTH / 2,
-      titleLines.length > 1 ? 416 : 372,
+      titleLines.length > 1 ? 410 : 368,
     );
 
     // 3-Step Podium | #2 | #1 | #3 |
-    const podiumBaseY = 796;
+    const podiumBaseY = 804;
     const slots = [
       {
         idx: 1,
-        x: 112,
-        w: 266,
-        h: 196,
+        x: 110,
+        w: 268,
+        h: 214,
         medalBg: isDark ? "#334155" : "#E2E8F0",
         medalInk: isDark ? "#F8FAFC" : "#0F172A",
         pedBg: isDark ? "rgba(255,255,255,0.06)" : "#F8FAFC",
-        pedBorder: isDark ? "rgba(148,163,184,0.3)" : "#CBD5E1",
+        pedBorder: isDark ? "rgba(148,163,184,0.34)" : "#CBD5E1",
       },
       {
         idx: 0,
-        x: 398,
-        w: 284,
-        h: 254,
+        x: 396,
+        w: 288,
+        h: 264,
         medalBg: "#FBBC04",
         medalInk: "#451A03",
         pedBg: isDark ? "rgba(251,188,4,0.16)" : "#FFFDF2",
@@ -378,12 +458,12 @@ export async function renderEditorialStoryCard(
       {
         idx: 2,
         x: 702,
-        w: 266,
-        h: 162,
+        w: 268,
+        h: 190,
         medalBg: isDark ? "#9A3412" : "#FED7AA",
         medalInk: isDark ? "#FFEDD5" : "#7C2D12",
         pedBg: isDark ? "rgba(217,119,6,0.10)" : "#FFF7ED",
-        pedBorder: isDark ? "rgba(217,119,6,0.4)" : "#FDBA74",
+        pedBorder: isDark ? "rgba(217,119,6,0.42)" : "#FDBA74",
       },
     ];
 
@@ -400,68 +480,106 @@ export async function renderEditorialStoryCard(
       ctx.lineWidth = entry.isHighlight ? 4 : s.idx === 0 ? 3 : 2;
       ctx.stroke();
 
-      const avR = s.idx === 0 ? 52 : 42;
-      const avY = topY - avR - 14;
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(cx, avY, avR + 5, 0, Math.PI * 2);
-      ctx.fillStyle = s.idx === 0 ? "#FBBC04" : s.pedBorder;
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(cx, avY, avR, 0, Math.PI * 2);
-      ctx.clip();
-      const img = top3Images[s.idx];
-      if (img) {
-        const aspect = img.width / Math.max(1, img.height);
-        const dw = aspect > 1 ? avR * 2 * aspect : avR * 2;
-        const dh = aspect > 1 ? avR * 2 : (avR * 2) / Math.max(0.1, aspect);
-        ctx.drawImage(img, cx - dw / 2, avY - dh / 2, dw, dh);
-      } else {
-        ctx.fillStyle = s.medalBg;
-        ctx.fillRect(cx - avR, avY - avR, avR * 2, avR * 2);
-        ctx.fillStyle = s.medalInk;
-        ctx.font = `800 ${s.idx === 0 ? 30 : 24}px ${FONT_STACK}`;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(getInitials(entry.name), cx, avY + 2);
-      }
-      ctx.restore();
+      // Overlapping Avatar Stack (up to 3 people + "+N" overflow bubble) above each pedestal
+      const avatars = allRowAvatars[s.idx] ?? [];
+      const totalCount = entry.memberCount ?? avatars.length;
+      const extraCount = Math.max(0, totalCount - 3);
+      const isStack = avatars.length > 1 || extraCount > 0;
+      const ringSepColor = isDark ? "#0D1526" : "#FFFFFF";
 
+      if (isStack) {
+        const avR = s.idx === 0 ? 36 : 30;
+        const step = Math.round(avR * 1.28);
+        const circlesCount = avatars.length + (extraCount > 0 ? 1 : 0);
+        const totalSpan = (circlesCount - 1) * step;
+        const startX = cx - totalSpan / 2;
+        const avY = topY - avR - 14;
+
+        avatars.forEach((av, avIdx) => {
+          drawCircularAvatar(
+            startX + avIdx * step,
+            avY,
+            avR,
+            s.idx === 0 && avIdx === 0 ? "#FBBC04" : ringSepColor,
+            4,
+            s.medalBg,
+            s.medalInk,
+            av,
+          );
+        });
+        if (extraCount > 0) {
+          drawOverflowCircle(
+            startX + avatars.length * step,
+            avY,
+            avR,
+            ringSepColor,
+            4,
+            extraCount,
+          );
+        }
+      } else {
+        const avR = s.idx === 0 ? 50 : 40;
+        const avY = topY - avR - 14;
+        const single = avatars[0] ?? { name: entry.name, img: null };
+        drawCircularAvatar(
+          cx,
+          avY,
+          avR,
+          s.idx === 0 ? "#FBBC04" : s.pedBorder,
+          5,
+          s.medalBg,
+          s.medalInk,
+          single,
+        );
+      }
+
+      // Rank pill
       ctx.fillStyle = s.medalBg;
-      drawRoundedRect(ctx, cx - 34, topY + 18, 68, 34, 17);
+      drawRoundedRect(ctx, cx - 34, topY + 16, 68, 32, 16);
       ctx.fill();
       ctx.fillStyle = s.medalInk;
-      ctx.font = `800 20px ${FONT_STACK}`;
+      ctx.font = `800 19px ${FONT_STACK}`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(`#${entry.rank}`, cx, topY + 36);
+      ctx.fillText(`#${entry.rank}`, cx, topY + 33);
 
+      // Name (single clean line with guaranteed room above score)
       ctx.fillStyle = ink;
       ctx.font = `700 ${s.idx === 0 ? 24 : 21}px ${FONT_STACK}`;
+      const maxNameChars = s.idx === 0 ? 15 : 14;
       const nameText =
-        entry.name.length > 15 ? `${entry.name.slice(0, 14)}…` : entry.name;
-      ctx.fillText(nameText, cx, topY + 86);
+        entry.name.length > maxNameChars
+          ? `${entry.name.slice(0, maxNameChars - 1)}…`
+          : entry.name;
+      ctx.fillText(nameText, cx, topY + 78);
 
-      if (entry.subtitle) {
+      // Subtitle (explicitly shows "และอีก N คน" when > 3)
+      const subDisplay =
+        extraCount > 0
+          ? `และอีก ${extraCount} คน`
+          : entry.subtitle
+            ? entry.subtitle.split(" · ")[0]
+            : "";
+      if (subDisplay) {
         ctx.fillStyle = muted;
-        ctx.font = `500 17px ${FONT_STACK}`;
-        const subText =
-          entry.subtitle.length > 18
-            ? `${entry.subtitle.slice(0, 17)}…`
-            : entry.subtitle;
-        ctx.fillText(subText, cx, topY + 116);
+        ctx.font = `600 17px ${FONT_STACK}`;
+        const cleanSub =
+          subDisplay.length > 18 ? `${subDisplay.slice(0, 17)}…` : subDisplay;
+        ctx.fillText(cleanSub, cx, topY + 110);
       }
 
+      // Score anchored cleanly at bottom of pedestal
       ctx.fillStyle = s.idx === 0 ? accent : ink;
       ctx.font = `800 ${s.idx === 0 ? 32 : 26}px ${FONT_STACK}`;
       ctx.fillText(
         `${entry.score.toLocaleString()} PTS`,
         cx,
-        podiumBaseY - 26,
+        podiumBaseY - 28,
       );
     }
 
-    const listTopY = 828;
+    // Ranks #4–#10 List with Overlapping Mini Member Avatars + "+N"
+    const listTopY = 834;
     const rowH = 98;
     const listX = 108;
     const listW = WIDTH - 216;
@@ -469,52 +587,104 @@ export async function renderEditorialStoryCard(
     restRows.forEach((entry, idx) => {
       const y = listTopY + idx * (rowH + 10);
       const isMe = Boolean(entry.isHighlight);
-
-      ctx.fillStyle = isMe
+      const rowAvatars = allRowAvatars[idx + 3] ?? [];
+      const totalCount = entry.memberCount ?? rowAvatars.length;
+      const extraCount = Math.max(0, totalCount - 3);
+      const rowBg = isMe
         ? isDark
           ? "rgba(26, 115, 232, 0.25)"
           : "#EFF6FF"
         : cardBg;
+
+      ctx.fillStyle = rowBg;
       drawRoundedRect(ctx, listX, y, listW, rowH, 24);
       ctx.fill();
       ctx.strokeStyle = isMe ? "#1A73E8" : cardBorder;
       ctx.lineWidth = isMe ? 3 : 2;
       ctx.stroke();
 
+      // Rank label
       ctx.fillStyle = isMe ? "#1A73E8" : muted;
-      ctx.font = `800 28px ${FONT_STACK}`;
+      ctx.font = `800 26px ${FONT_STACK}`;
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
-      ctx.fillText(`#${entry.rank}`, listX + 28, y + rowH / 2);
+      ctx.fillText(`#${entry.rank}`, listX + 24, y + rowH / 2);
 
+      // Overlapping Mini Avatar Stack (up to 3 circles + "+N" overflow circle)
+      const avR = 20;
+      const avStep = 26;
+      const stackStartX = listX + 106;
+      const avCenterY = y + rowH / 2;
+      const ringColor = isDark ? "#111827" : "#FFFFFF";
+      const avFallbackBg = isDark ? "#1E293B" : "#E8F0FE";
+      const avFallbackInk = isDark ? "#93C5FD" : "#174EA6";
+
+      rowAvatars.forEach((av, avIdx) => {
+        drawCircularAvatar(
+          stackStartX + avIdx * avStep,
+          avCenterY,
+          avR,
+          ringColor,
+          3,
+          avFallbackBg,
+          avFallbackInk,
+          av,
+        );
+      });
+      if (extraCount > 0) {
+        drawOverflowCircle(
+          stackStartX + rowAvatars.length * avStep,
+          avCenterY,
+          avR,
+          ringColor,
+          3,
+          extraCount,
+        );
+      }
+
+      const drawnCircles = rowAvatars.length + (extraCount > 0 ? 1 : 0);
+      const stackRightEdge =
+        drawnCircles > 0
+          ? stackStartX + (drawnCircles - 1) * avStep + avR + 18
+          : listX + 100;
+
+      // Name + Subtitle
+      const maxTextW = listX + listW - (isMe ? 276 : 168) - stackRightEdge;
       ctx.fillStyle = ink;
-      ctx.font = `700 26px ${FONT_STACK}`;
-      const cleanName =
-        entry.name.length > 24 ? `${entry.name.slice(0, 23)}…` : entry.name;
+      ctx.font = `700 24px ${FONT_STACK}`;
+      ctx.textAlign = "left";
+      let cleanName = entry.name;
+      while (cleanName.length > 4 && ctx.measureText(cleanName).width > maxTextW) {
+        cleanName = `${cleanName.slice(0, -2)}…`;
+      }
       ctx.fillText(
         cleanName,
-        listX + 108,
-        entry.subtitle ? y + 36 : y + rowH / 2,
+        stackRightEdge,
+        entry.subtitle || extraCount > 0 ? y + 36 : y + rowH / 2,
       );
 
-      if (entry.subtitle) {
+      const rowSub =
+        extraCount > 0
+          ? `และอีก ${extraCount} คน`
+          : entry.subtitle || "";
+      if (rowSub) {
         ctx.fillStyle = muted;
-        ctx.font = `500 19px ${FONT_STACK}`;
-        const cleanSub =
-          entry.subtitle.length > 30
-            ? `${entry.subtitle.slice(0, 29)}…`
-            : entry.subtitle;
-        ctx.fillText(cleanSub, listX + 108, y + 68);
+        ctx.font = `500 18px ${FONT_STACK}`;
+        let cleanSub = rowSub;
+        while (cleanSub.length > 4 && ctx.measureText(cleanSub).width > maxTextW) {
+          cleanSub = `${cleanSub.slice(0, -2)}…`;
+        }
+        ctx.fillText(cleanSub, stackRightEdge, y + 66);
       }
 
       if (isMe) {
         ctx.fillStyle = "#1A73E8";
-        drawRoundedRect(ctx, listX + listW - 268, y + 31, 84, 36, 18);
+        drawRoundedRect(ctx, listX + listW - 252, y + 31, 80, 36, 18);
         ctx.fill();
         ctx.fillStyle = "#FFFFFF";
-        ctx.font = `800 17px ${FONT_STACK}`;
+        ctx.font = `800 16px ${FONT_STACK}`;
         ctx.textAlign = "center";
-        ctx.fillText("YOU", listX + listW - 226, y + 50);
+        ctx.fillText("YOU", listX + listW - 212, y + 50);
       }
 
       ctx.fillStyle = isMe ? "#1A73E8" : ink;
@@ -522,12 +692,12 @@ export async function renderEditorialStoryCard(
       ctx.textAlign = "right";
       ctx.fillText(
         `${entry.score.toLocaleString()}`,
-        listX + listW - 28,
+        listX + listW - 26,
         y + rowH / 2,
       );
     });
 
-    const footerY = 1660;
+    const footerY = 1664;
     ctx.fillStyle = accentPillBg;
     drawRoundedRect(ctx, 108, footerY, WIDTH - 216, 114, 30);
     ctx.fill();
@@ -768,7 +938,7 @@ export async function renderEditorialStoryCard(
   const footerY = 1612;
   ctx.fillStyle = ink;
   ctx.font = `700 32px ${FONT_STACK}`;
-  ctx.fillText("มาร่วมดันฟีด & รดน้ำ Buzz Tree 10,000 ไปด้วยกัน", WIDTH / 2, footerY);
+  ctx.fillText("มาร่วมดันฟีด & ใส่ปุ๋ยต้นไม้ Buzz Tree ไปด้วยกัน", WIDTH / 2, footerY);
 
   const shareUrlText = payload.shareUrl || "gsa-buzz-thailand.vercel.app";
   ctx.font = `600 26px ${FONT_STACK}`;

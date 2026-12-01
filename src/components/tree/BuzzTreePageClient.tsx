@@ -290,21 +290,25 @@ export function BuzzTreePageClient({
         onShareStory={handleShareTreeWithTop10}
       />
 
-      {/* Progressive 7-Stage Growth Roadmap */}
+      {/* Progressive Stage-by-Stage Growth Roadmap (Only shows current & immediate next goal — never 10,000!) */}
       <section className="flex flex-col gap-3 rounded-2xl border border-[#E2E8F0] bg-white p-5">
         <div className="flex items-center justify-between gap-2">
           <h2 className="thai-safe text-sm font-bold text-[#0F172A]">
             {isTh
-              ? "เส้นทางเติบโตทีละขั้น (100 → 250 → 500 → ...)"
-              : "Progressive Growth Milestones"}
+              ? "เส้นทางเติบโตทีละขั้น"
+              : "Step-by-Step Growth"}
           </h2>
           <span className="tabular-nums text-xs font-semibold text-[#188038]">
-            Lv.{currentStage.level}/7
+            {isTh
+              ? `ขั้นปัจจุบัน Lv.${currentStage.level} · เป้า ${(currentStage.nextAt ?? 10000).toLocaleString()}`
+              : `Current Lv.${currentStage.level} · Goal ${(currentStage.nextAt ?? 10000).toLocaleString()}`}
           </span>
         </div>
 
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-          {TREE_STAGES.map((st) => {
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+          {TREE_STAGES.filter(
+            (st) => st.level <= Math.min(TREE_STAGES.length, currentStage.level + 1),
+          ).map((st) => {
             const target = st.nextAt ?? 10000;
             const unlocked = totalTreePower >= st.min;
             const completed = totalTreePower >= target;
@@ -317,12 +321,15 @@ export function BuzzTreePageClient({
                     ? "border-[#34A853] bg-[#F0FDF4]"
                     : completed
                       ? "border-[#BBF7D0] bg-[#FAFCFB]"
-                      : "border-[#E2E8F0] bg-[#F8FAFC] opacity-75"
+                      : "border-[#E2E8F0] bg-[#F8FAFC] opacity-80"
                 }`}
               >
                 <div className="min-w-0">
                   <p className="tabular-nums text-[11px] font-semibold text-[#64748B]">
-                    Lv.{st.level} · {isTh ? `เป้า ${target.toLocaleString()}` : `Goal ${target.toLocaleString()}`}
+                    Lv.{st.level} ·{" "}
+                    {isTh
+                      ? `เป้า ${target.toLocaleString()} พลัง`
+                      : `Goal ${target.toLocaleString()}`}
                   </p>
                   <p className="thai-safe truncate text-xs font-bold text-[#0F172A]">
                     {isTh ? st.nameTh : st.nameEn}
@@ -338,10 +345,10 @@ export function BuzzTreePageClient({
                     {isTh ? "กำลังไต่" : "Active"}
                   </span>
                 ) : (
-                  <Lock
-                    className="h-3.5 w-3.5 shrink-0 text-[#94A3B8]"
-                    aria-hidden="true"
-                  />
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#F1F5F9] px-2 py-0.5 text-[10px] font-semibold text-[#64748B]">
+                    <Lock className="h-3 w-3" aria-hidden="true" />
+                    <span>{isTh ? "ขั้นถัดไป" : "Next"}</span>
+                  </span>
                 )}
               </div>
             );

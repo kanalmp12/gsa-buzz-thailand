@@ -736,17 +736,48 @@ export function CommunityClient({
                           : "GSA Thailand";
                         const storyRows: StoryLeaderboardRow[] = topUniversities
                           .slice(0, 10)
-                          .map((u) => ({
-                            rank: u.rank,
-                            name:
-                              formatUniversityCompact(u.university, locale) ||
-                              u.university,
-                            subtitle: `${u.contributor_count} ${isTh ? "คนช่วยดัน" : "members"}`,
-                            score: u.weekly_buzz_more,
-                            avatarUrl:
-                              u.top_contributor_avatars?.[0]?.avatar_url ?? null,
-                            isHighlight: u.is_my_university,
-                          }));
+                          .map((u) => {
+                            const seen = new Set<string>();
+                            const avatars: Array<{ name: string; avatarUrl?: string | null }> = [];
+                            for (const c of u.top_contributor_avatars ?? []) {
+                              if (seen.has(c.uid) || avatars.length >= 3) continue;
+                              seen.add(c.uid);
+                              avatars.push({
+                                name: c.nickname,
+                                avatarUrl: resolveAvatarUrl(c.uid, c.avatar_url),
+                              });
+                            }
+                            if (avatars.length < 3) {
+                              for (const m of directory) {
+                                if (avatars.length >= 3) break;
+                                if (m.university !== u.university || seen.has(m.uid)) continue;
+                                seen.add(m.uid);
+                                avatars.push({
+                                  name: m.nickname,
+                                  avatarUrl: resolveAvatarUrl(m.uid, m.avatar_url),
+                                });
+                              }
+                            }
+                            const memberCount = Math.max(u.contributor_count, avatars.length);
+                            const extra = Math.max(0, memberCount - 3);
+                            return {
+                              rank: u.rank,
+                              name:
+                                formatUniversityCompact(u.university, locale) ||
+                                u.university,
+                              subtitle:
+                                extra > 0
+                                  ? isTh
+                                    ? `และอีก ${extra} คน · ${u.total_honey} Honey`
+                                    : `+${extra} more · ${u.total_honey} Honey`
+                                  : `${memberCount} ${isTh ? "คนร่วมดัน" : "members"}`,
+                              score: u.weekly_buzz_more,
+                              avatarUrl: avatars[0]?.avatarUrl ?? null,
+                              memberAvatars: avatars,
+                              memberCount,
+                              isHighlight: u.is_my_university,
+                            };
+                          });
                         openStoryModal({
                           kind: "UNIVERSITY",
                           eyebrow: `WEEK ${campaignWeek} UNIVERSITY TOP 10`,
@@ -822,17 +853,48 @@ export function CommunityClient({
                         myUni.university;
                       const storyRows: StoryLeaderboardRow[] = topUniversities
                         .slice(0, 10)
-                        .map((u) => ({
-                          rank: u.rank,
-                          name:
-                            formatUniversityCompact(u.university, locale) ||
-                            u.university,
-                          subtitle: `${u.contributor_count} ${isTh ? "คนร่วมดัน" : "members"} · ${u.total_honey} Honey`,
-                          score: u.weekly_buzz_more,
-                          avatarUrl:
-                            u.top_contributor_avatars?.[0]?.avatar_url ?? null,
-                          isHighlight: u.is_my_university,
-                        }));
+                        .map((u) => {
+                          const seen = new Set<string>();
+                          const avatars: Array<{ name: string; avatarUrl?: string | null }> = [];
+                          for (const c of u.top_contributor_avatars ?? []) {
+                            if (seen.has(c.uid) || avatars.length >= 3) continue;
+                            seen.add(c.uid);
+                            avatars.push({
+                              name: c.nickname,
+                              avatarUrl: resolveAvatarUrl(c.uid, c.avatar_url),
+                            });
+                          }
+                          if (avatars.length < 3) {
+                            for (const m of directory) {
+                              if (avatars.length >= 3) break;
+                              if (m.university !== u.university || seen.has(m.uid)) continue;
+                              seen.add(m.uid);
+                              avatars.push({
+                                name: m.nickname,
+                                avatarUrl: resolveAvatarUrl(m.uid, m.avatar_url),
+                              });
+                            }
+                          }
+                          const memberCount = Math.max(u.contributor_count, avatars.length);
+                          const extra = Math.max(0, memberCount - 3);
+                          return {
+                            rank: u.rank,
+                            name:
+                              formatUniversityCompact(u.university, locale) ||
+                              u.university,
+                            subtitle:
+                              extra > 0
+                                ? isTh
+                                  ? `และอีก ${extra} คน · ${u.total_honey} Honey`
+                                  : `+${extra} more · ${u.total_honey} Honey`
+                                : `${memberCount} ${isTh ? "คนร่วมดัน" : "members"} · ${u.total_honey} Honey`,
+                            score: u.weekly_buzz_more,
+                            avatarUrl: avatars[0]?.avatarUrl ?? null,
+                            memberAvatars: avatars,
+                            memberCount,
+                            isHighlight: u.is_my_university,
+                          };
+                        });
                       openStoryModal({
                         kind: "UNIVERSITY",
                         eyebrow: `WEEK ${campaignWeek} UNIVERSITY TOP 10`,
@@ -1408,8 +1470,8 @@ export function CommunityClient({
                   className="w-full"
                   style={
                     {
-                      "--m3e-outlined-card-container-color": "#FFFFFF",
-                      "--m3e-outlined-card-outline-color": "#E2E8F0",
+                      "--m3e-outlined-card-container-color": "var(--surface-card)",
+                      "--m3e-outlined-card-outline-color": "var(--border-hairline)",
                     } as React.CSSProperties
                   }
                 >

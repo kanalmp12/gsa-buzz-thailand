@@ -506,7 +506,7 @@ function AppShellInner({
     },
     {
       href: "/tree",
-      label: locale === "th" ? "Buzz Tree 10K" : "Buzz Tree 10K",
+      label: locale === "th" ? "ต้นไม้ Buzz Tree" : "Buzz Tree",
       icon: <TreePine className="h-[18px] w-[18px] text-[#188038] stroke-[1.75]" aria-hidden="true" />,
       badge: 0,
     },

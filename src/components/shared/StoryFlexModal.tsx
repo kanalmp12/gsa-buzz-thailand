@@ -44,6 +44,14 @@ export function StoryFlexModal({
   const [copiedCaption, setCopiedCaption] = useState(false);
 
   useEffect(() => {
+    if (!open) return;
+    const isDarkActive =
+      typeof document !== "undefined" &&
+      document.documentElement.dataset.theme === "dark";
+    setTheme(isDarkActive ? "ink" : "paper");
+  }, [open]);
+
+  useEffect(() => {
     if (!open || !payload) return;
     let cancelled = false;
     setRendering(true);

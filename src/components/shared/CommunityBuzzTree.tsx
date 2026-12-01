@@ -83,8 +83,6 @@ export const TREE_STAGES: readonly TreeStage[] = [
   },
 ];
 
-const MILESTONES = [100, 250, 500, 1000, 2500, 5000, 10000] as const;
-
 export function getBuzzTreeStage(totalPower: number): TreeStage {
   const safe = Math.max(0, totalPower);
   for (let i = TREE_STAGES.length - 1; i >= 0; i -= 1) {
@@ -121,9 +119,21 @@ function BuzzTreeSvg({
       }
       aria-hidden="true"
     >
-      {/* Warm sunlit meadow base */}
-      <ellipse cx="140" cy="196" rx="112" ry="15" fill="#E6F4EA" />
-      <ellipse cx="140" cy="195" rx="76" ry="9" fill="#CEEAD6" />
+      {/* Warm sunlit meadow base (adapts cleanly to dark mode) */}
+      <ellipse
+        cx="140"
+        cy="196"
+        rx="112"
+        ry="15"
+        className="fill-[#E6F4EA] dark:fill-[#14532D]/45"
+      />
+      <ellipse
+        cx="140"
+        cy="195"
+        rx="76"
+        ry="9"
+        className="fill-[#CEEAD6] dark:fill-[#166534]/55"
+      />
 
       {/* Stage 1-2: Sprout / Sapling vs Stage 3+: Full Branching Tree */}
       {stageLevel <= 2 ? (
@@ -486,26 +496,18 @@ export function CommunityBuzzTree({
               />
             </div>
 
-            {/* Compact Step Chips showing reached + current + next */}
-            <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-7">
-              {MILESTONES.map((m, idx) => {
-                const reached = safeTotal >= m;
-                const isCurrentGoal = m === stageGoal && !reached;
-                return (
-                  <div
-                    key={m}
-                    className={`tabular-nums rounded-lg py-1 text-center text-[11px] font-semibold transition-colors ${
-                      reached
-                        ? "bg-[#E6F4EA] text-[#137333]"
-                        : isCurrentGoal
-                          ? "border border-[#34A853] bg-[#F0FDF4] text-[#137333]"
-                          : "bg-[#F8FAFC] text-[#94A3B8]"
-                    }`}
-                  >
-                    {idx === 0 ? "100" : m >= 1000 ? `${m / 1000}K` : m}
-                  </div>
-                );
-              })}
+            {/* Focused Current-Stage Footer (Only shows current stage start -> goal, never 10K!) */}
+            <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-[#64748B]">
+              <span className="tabular-nums">
+                {isTh
+                  ? `เริ่มขั้นที่ ${stage.level}: ${stage.min.toLocaleString()}`
+                  : `Stage ${stage.level} start: ${stage.min.toLocaleString()}`}
+              </span>
+              <span className="tabular-nums font-semibold text-[#137333]">
+                {isTh
+                  ? `เป้าขั้นนี้: ${stageGoal.toLocaleString()} พลัง`
+                  : `Stage goal: ${stageGoal.toLocaleString()}`}
+              </span>
             </div>
           </div>
 

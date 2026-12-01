@@ -455,6 +455,13 @@ export interface StoryLeaderboardRow {
   subtitle?: string;
   score: number;
   avatarUrl?: string | null;
+  /** Up to 3 overlapping member avatars (for University standings) */
+  memberAvatars?: Array<{
+    name: string;
+    avatarUrl?: string | null;
+  }>;
+  /** Total participants in this row (renders "+N" & "และอีก N คน" when > 3) */
+  memberCount?: number;
   isHighlight?: boolean;
 }
 

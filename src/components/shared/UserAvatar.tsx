@@ -58,7 +58,7 @@ export function FrameFlairBadge({
         ? ` #${seatNumber}`
         : "";
     return (
-      <span className="gsa-flair-shimmer inline-flex shrink-0 items-center gap-1 rounded-full border border-[#F59E0B]/70 bg-[#0F172A] px-2 py-0.5 text-[10px] font-bold tracking-tight text-[#FDE68A] shadow-xs">
+      <span className="gsa-flair-shimmer relative inline-flex shrink-0 items-center gap-1 rounded-full border border-[#F59E0B]/70 bg-[#0F172A] px-2 py-0.5 text-[10px] font-bold tracking-tight text-[#FDE68A] shadow-xs">
         <Sparkles className="h-2.5 w-2.5 shrink-0 stroke-[2.4]" aria-hidden="true" />
         <span className="tabular-nums">
           {isTh ? `รุ่นบุกเบิก${serial}` : `Founding${serial}`}
@@ -69,7 +69,7 @@ export function FrameFlairBadge({
 
   if (frame === "throne-sovereign") {
     return (
-      <span className="gsa-flair-shimmer inline-flex shrink-0 items-center gap-1 rounded-full border border-[#FBBC04]/80 bg-[#FEF7E0] px-2 py-0.5 text-[10px] font-bold text-[#9A4A00]">
+      <span className="gsa-flair-shimmer relative inline-flex shrink-0 items-center gap-1 rounded-full border border-[#FBBC04]/80 bg-[#FEF7E0] px-2 py-0.5 text-[10px] font-bold text-[#9A4A00]">
         <Crown className="h-2.5 w-2.5 shrink-0 stroke-[2.4]" aria-hidden="true" />
         <span>{isTh ? "ราชันย์บัลลังก์" : "Throne Sovereign"}</span>
       </span>
@@ -78,7 +78,7 @@ export function FrameFlairBadge({
 
   if (frame === "squad-recruiter") {
     return (
-      <span className="gsa-flair-shimmer inline-flex shrink-0 items-center gap-1 rounded-full border border-[#38BDF8]/60 bg-[#E8F0FE] px-2 py-0.5 text-[10px] font-bold text-[#174EA6]">
+      <span className="gsa-flair-shimmer relative inline-flex shrink-0 items-center gap-1 rounded-full border border-[#38BDF8]/60 bg-[#E8F0FE] px-2 py-0.5 text-[10px] font-bold text-[#174EA6]">
         <Zap className="h-2.5 w-2.5 shrink-0 stroke-[2.4]" aria-hidden="true" />
         <span>{isTh ? "ผู้นำแก๊งรุ่น" : "Squad Recruiter"}</span>
       </span>
@@ -149,7 +149,10 @@ export function UserAvatar({
   }
 
   const f100Text =
-    typeof seatNumber === "number" && seatNumber >= 1 && seatNumber <= 100
+    size !== "md" &&
+    typeof seatNumber === "number" &&
+    seatNumber >= 1 &&
+    seatNumber <= 100
       ? `F100 #${seatNumber}`
       : "F100";
 
@@ -160,29 +163,33 @@ export function UserAvatar({
     >
       {avatarCore}
 
-      {/* Founding 100: Sculpted Gold Laurel Accents + Unique Serial Pill */}
+      {/* Founding 100: Sculpted Gold Laurel Accents + Centered Serial Pill */}
       {showEmblem && frameDef.emblemStyle === "obsidian-gold" ? (
         <>
           {showLaurels ? (
             <svg
               aria-hidden="true"
               viewBox="0 0 64 64"
-              className="pointer-events-none absolute -inset-1.5 z-10 h-[calc(100%+12px)] w-[calc(100%+12px)]"
+              className="pointer-events-none absolute -inset-1 z-10 h-[calc(100%+8px)] w-[calc(100%+8px)]"
               fill="none"
             >
               <path
-                d="M10 38C7 30 9 20 15 14M54 38C57 30 55 20 49 14"
+                d="M9 37C6.5 29 8.5 19.5 15 13.5M55 37C57.5 29 55.5 19.5 49 13.5"
                 stroke="#F59E0B"
-                strokeWidth="2"
+                strokeWidth="2.2"
                 strokeLinecap="round"
               />
-              <circle cx="15" cy="14" r="2" fill="#FDE68A" />
-              <circle cx="49" cy="14" r="2" fill="#FDE68A" />
+              <circle cx="15" cy="13.5" r="2.2" fill="#FDE68A" />
+              <circle cx="49" cy="13.5" r="2.2" fill="#FDE68A" />
             </svg>
           ) : null}
           <span
             aria-hidden="true"
-            className="gsa-flair-shimmer pointer-events-none absolute -bottom-1.5 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full border border-[#F59E0B]/90 bg-[#0F172A] px-1.5 py-[1px] text-[8px] font-extrabold leading-none tracking-tight text-[#FDE68A] shadow-sm"
+            className={`gsa-flair-shimmer pointer-events-none absolute left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full border border-[#F59E0B]/90 bg-[#0F172A] font-extrabold leading-none tracking-tight text-[#FDE68A] shadow-sm ${
+              size === "md"
+                ? "-bottom-1.5 px-1.5 py-[2px] text-[7px]"
+                : "-bottom-2 px-1.5 py-[2px] text-[8.5px]"
+            }`}
           >
             {f100Text}
           </span>
@@ -194,9 +201,11 @@ export function UserAvatar({
         <>
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute -top-2 left-1/2 z-10 flex h-4.5 w-4.5 -translate-x-1/2 items-center justify-center rounded-full border border-[#FFFBEB] bg-[#FBBC04] text-[#451A03] shadow-sm"
+            className={`pointer-events-none absolute left-1/2 z-10 flex -translate-x-1/2 items-center justify-center rounded-full border border-[#FFFBEB] bg-[#FBBC04] text-[#451A03] shadow-sm ${
+              size === "md" ? "-top-1.5 h-3.5 w-3.5" : "-top-2 h-4.5 w-4.5"
+            }`}
           >
-            <Crown className="h-2.5 w-2.5 stroke-[2.6]" />
+            <Crown className={size === "md" ? "h-2 w-2 stroke-[2.6]" : "h-2.5 w-2.5 stroke-[2.6]"} />
           </span>
           {showLaurels ? (
             <>
@@ -217,7 +226,11 @@ export function UserAvatar({
       {showEmblem && frameDef.emblemStyle === "squad-orbit" ? (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute -bottom-1.5 left-1/2 z-10 flex h-4 items-center gap-0.5 -translate-x-1/2 rounded-full border border-white bg-[#1A73E8] px-1.5 text-[8px] font-extrabold leading-none text-white shadow-sm"
+          className={`pointer-events-none absolute left-1/2 z-10 flex -translate-x-1/2 items-center gap-0.5 whitespace-nowrap rounded-full border border-white bg-[#1A73E8] font-extrabold leading-none text-white shadow-sm ${
+            size === "md"
+              ? "-bottom-1.5 h-3.5 px-1 text-[7px]"
+              : "-bottom-2 h-4 px-1.5 text-[8px]"
+          }`}
         >
           <Zap className="h-2.5 w-2.5 stroke-[2.6]" />
           <span>LEAD</span>

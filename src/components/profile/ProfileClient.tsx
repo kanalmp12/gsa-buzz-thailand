@@ -407,7 +407,7 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
                 {t.profile.spendableHoneyLabel}
               </span>
             </div>
-            <div className="col-span-2 flex flex-col gap-1 rounded-xl border border-[#E2E8F0] bg-[#F1F5F9] p-3 sm:col-span-1">
+            <div className="col-span-2 flex flex-col gap-1 rounded-xl border border-[#E2E8F0] bg-[#F1F5F9] p-3 sm:col-span-2 lg:col-span-1">
               <span className="tabular-nums text-lg font-semibold text-[#0F172A]">
                 {ticketSummary.submittedCount}/3
               </span>
