@@ -236,10 +236,15 @@ export default async function AuthenticatedAppLayout({
     backlog_unlocked: backlogTickets.remainingUnlockedCount > 0,
   };
 
+  const myClipsWithAvatar: ClipItem[] = myClips.map((c) => ({
+    ...c,
+    creator_avatar_url: c.creator_avatar_url || safeProfile.avatar_url,
+  }));
+
   return (
     <AppShellLoader
       initialProfile={safeProfile}
-      initialMyClips={myClips}
+      initialMyClips={myClipsWithAvatar}
       initialWeeklySupportCount={initialWallet.weekly_buzz_earned}
       initialWallet={initialWallet}
       initialKudosCount={initialKudosCount}

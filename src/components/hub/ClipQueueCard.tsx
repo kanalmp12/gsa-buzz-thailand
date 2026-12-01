@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   Clock,
   ExternalLink,
-  Eye,
   Globe2,
   Heart,
   MessageSquareQuote,
@@ -13,8 +12,6 @@ import {
   Play,
   ShieldCheck,
   Target,
-  Tv,
-  X,
   Zap,
 } from "lucide-react";
 import { HoneyIcon, PlatformIcon } from "@/components/icons/PlatformIcons";
@@ -65,11 +62,10 @@ interface ClipQueueCardProps {
 }
 
 /**
- * Reels-style Video-First Feed Card:
- * - Auto-displays embedded video preview where supported (TikTok / YouTube Shorts / IG Reels)
+ * Always-Full Reels-Style Feed Card:
+ * - Renders full vertical video preview immediately (no collapse or view switching)
  * - Auto-resolves shortened TikTok links (vt.tiktok.com / vm.tiktok.com) via /api/resolve-embed
  * - Enforces Strict Visibility Timer (`document.hidden`): ONLY counts time spent away in the external app; pauses immediately if the user returns early
- * - Makes it unmistakable that users must like & comment in the real TikTok/IG/YT app before confirming Buzz
  */
 export function ClipQueueCard({
   clip,
@@ -89,13 +85,12 @@ export function ClipQueueCard({
   onWatchRequiredHint,
   onDailyCapHint,
 }: ClipQueueCardProps) {
+  void defaultShowPlayer;
   const { locale, t } = useLocale();
   const isTh = locale === "th";
   const links = useMemo(() => getClipVideoLinks(clip), [clip]);
 
   const [selectedIndex, setSelectedIndex] = useState<number>(0);
-  const [showInlinePlayer, setShowInlinePlayer] =
-    useState<boolean>(defaultShowPlayer);
   const [simulatingPeerView, setSimulatingPeerView] =
     useState<boolean>(peerPreviewMode);
 
@@ -414,65 +409,33 @@ export function ClipQueueCard({
             </span>
           )}
 
-          {isOwnClip ? (
-            <button
-              type="button"
-              onClick={() => setSimulatingPeerView((prev) => !prev)}
-              className={`thai-safe inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[10px] font-semibold transition-colors ${
-                simulatingPeerView
-                  ? "border-[#1A73E8] bg-[#E8F0FE] text-[#174EA6]"
-                  : "border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:text-[#0F172A]"
-              }`}
-            >
-              <Eye className="h-3 w-3 stroke-[2]" aria-hidden="true" />
-              <span>{simulatingPeerView ? (isTh ? "จำลอง" : "Peer") : (isTh ? "มุมมองเพื่อน" : "Preview")}</span>
-            </button>
-          ) : null}
         </div>
       </div>
 
-      {/* 2. Immersive Reels-Style Video Preview Stage */}
+      {/* 2. Always-Full Vertical Video Stage (Never Collapsed, Zero Fold Button) */}
       <div className="relative bg-[#0F172A]">
-        {canRenderEmbed && showInlinePlayer && embedMeta.embedUrl ? (
-          <div className="relative w-full bg-black">
-            <div className="flex items-center justify-between bg-[#0F172A] px-3 py-1.5 text-[11px] text-white/90">
-              <span className="inline-flex items-center gap-1.5 font-medium">
-                <PlatformIcon platform={activePlatform} className="h-3.5 w-3.5" />
-                <span>
-                  {activePlatformName} · {isTh ? "ตัวอย่างคลิป" : "Preview"}
-                </span>
-              </span>
-              <button
-                type="button"
-                onClick={() => setShowInlinePlayer(false)}
-                className="inline-flex items-center gap-1 rounded-md bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-white/20"
-              >
-                <X className="h-3 w-3" aria-hidden="true" />
-                <span>{isTh ? "พับจอ" : "Collapse"}</span>
-              </button>
-            </div>
-            <div
-              className={`relative w-full bg-black ${
-                focusMode
-                  ? "aspect-[9/16] min-h-[500px] max-h-[700px] sm:min-h-[580px]"
-                  : "aspect-[9/14] min-h-[340px] max-h-[440px]"
-              }`}
-            >
-              <iframe
-                src={embedMeta.embedUrl}
-                title={`Mission #${clip.mission_number} video preview`}
-                className="h-full w-full border-0"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                allowFullScreen
-                loading="lazy"
-              />
-            </div>
+        {canRenderEmbed && embedMeta.embedUrl ? (
+          <div
+            className={`relative w-full bg-black ${
+              focusMode
+                ? "aspect-[9/16] min-h-[540px] max-h-[760px] sm:min-h-[620px]"
+                : "aspect-[9/16] min-h-[480px] max-h-[680px]"
+            }`}
+          >
+            <iframe
+              src={embedMeta.embedUrl}
+              title={`Mission #${clip.mission_number} video`}
+              className="h-full w-full border-0"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+              allowFullScreen
+              loading="lazy"
+            />
           </div>
         ) : (
-          /* Clean Video Poster Fallback (for links still resolving or collapsed preview) */
+          /* Clean Video Poster Fallback (while resolving short links or non-embeddable links) */
           <div
-            className={`relative flex flex-col justify-between bg-[#0F172A] p-4 text-white ${
-              focusMode ? "min-h-[380px] sm:min-h-[440px]" : "min-h-[220px]"
+            className={`relative flex flex-col justify-between bg-[#0F172A] p-5 text-white ${
+              focusMode ? "min-h-[460px] sm:min-h-[520px]" : "min-h-[380px]"
             }`}
           >
             {embedMeta.thumbnailUrl ? (
@@ -488,18 +451,9 @@ export function ClipQueueCard({
                 <PlatformIcon platform={activePlatform} className="h-3.5 w-3.5" />
                 <span>{activePlatformName}</span>
               </span>
-              {canRenderEmbed ? (
-                <button
-                  type="button"
-                  onClick={() => setShowInlinePlayer(true)}
-                  className="thai-safe inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0F172A] hover:bg-[#F1F5F9]"
-                >
-                  <Tv className="h-3 w-3" aria-hidden="true" />
-                  <span>{isTh ? "เปิดตัวอย่าง" : "Show preview"}</span>
-                </button>
-              ) : isResolvingEmbed ? (
+              {isResolvingEmbed ? (
                 <span className="thai-safe inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-medium text-white/90">
-                  <span>{isTh ? "กำลังดึงตัวอย่างคลิป..." : "Loading preview..."}</span>
+                  <span>{isTh ? "กำลังโหลดวิดีโอเต็มจอ..." : "Loading full video..."}</span>
                 </span>
               ) : null}
             </div>
@@ -510,10 +464,10 @@ export function ClipQueueCard({
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={handleOpenRealApp}
-                className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-white text-[#0F172A] shadow-md transition-transform hover:scale-105"
+                className="inline-flex h-14 w-14 items-center justify-center rounded-full bg-white text-[#0F172A] shadow-md transition-transform hover:scale-105"
                 aria-label={isTh ? "เปิดคลิปในแอปจริง" : "Open clip in real app"}
               >
-                <Play className="ml-0.5 h-5 w-5 fill-current" aria-hidden="true" />
+                <Play className="ml-0.5 h-6 w-6 fill-current" aria-hidden="true" />
               </a>
               <p className="thai-safe line-clamp-2 max-w-[28ch] text-sm font-medium text-white/95">
                 {stagePrompt
@@ -548,8 +502,8 @@ export function ClipQueueCard({
 
       {/* 3. Card Body: Prompt + Wave/Honey Meta + Step-by-Step Engagement */}
       <div className="flex flex-col gap-3 p-3.5">
-        {/* Creator Prompt (when player is open) + Compact Meta Row */}
-        {stagePrompt && canRenderEmbed && showInlinePlayer ? (
+        {/* Creator Prompt + Compact Meta Row */}
+        {stagePrompt && canRenderEmbed ? (
           <div className="flex items-start gap-2 rounded-xl bg-[#F8FAFC] px-3 py-2 text-xs text-[#0F172A]">
             <MessageSquareQuote
               className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1A73E8] stroke-[1.75]"
@@ -658,26 +612,20 @@ export function ClipQueueCard({
 
         {/* Step-by-Step Engagement Controls */}
         {!showPeerActionControls ? (
-          <div className="grid grid-cols-2 gap-2">
-            <a
-              href={activeLink?.url ?? clip.video_url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="taste-btn thai-safe inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-white px-3 text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
-            >
-              <ExternalLink className="h-3.5 w-3.5 stroke-[1.75]" aria-hidden="true" />
-              <span>{isTh ? "เปิดลิงก์จริง" : "Open link"}</span>
-            </a>
-            <button
-              type="button"
-              onClick={() => setSimulatingPeerView(true)}
-              className="taste-btn thai-safe inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#F0F7FF] px-3 text-xs font-semibold text-[#174EA6] hover:bg-[#E8F0FE]"
-            >
-              <Eye className="h-3.5 w-3.5 stroke-[1.75]" aria-hidden="true" />
-              <span>{isTh ? "จำลองมุมมองเพื่อน" : "Simulate peer"}</span>
-            </button>
-          </div>
-        ) : alreadySupported && !simulatingPeerView ? (
+          <a
+            href={activeLink?.url ?? clip.video_url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="taste-btn thai-safe inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-white px-3 text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+          >
+            <ExternalLink className="h-3.5 w-3.5 stroke-[1.75]" aria-hidden="true" />
+            <span>
+              {isTh
+                ? `เปิดคลิปในแอป ${activePlatformName}`
+                : `Open clip in ${activePlatformName}`}
+            </span>
+          </a>
+        ) : alreadySupported ? (
           <div className="flex items-center justify-between gap-2">
             <a
               href={activeLink?.url ?? clip.video_url}

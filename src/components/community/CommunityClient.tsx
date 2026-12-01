@@ -179,6 +179,31 @@ export function CommunityClient({
   const seasonGrandRanking = leaderboards.seasonGrandRanking;
   const campaignWeek = leaderboards.currentCampaignWeek;
 
+  const directoryAvatarByUid = useMemo(() => {
+    const map = new Map<string, string | null>();
+    for (const m of directory) {
+      if (m.uid && m.avatar_url) {
+        map.set(m.uid, m.avatar_url);
+      }
+    }
+    if (profile.uid && profile.avatar_url) {
+      map.set(profile.uid, profile.avatar_url);
+    }
+    return map;
+  }, [directory, profile.uid, profile.avatar_url]);
+
+  const resolveAvatarUrl = (
+    uid: string | null | undefined,
+    fallbackUrl?: string | null,
+  ): string | null => {
+    if (uid && uid === profile.uid && profile.avatar_url) {
+      return profile.avatar_url;
+    }
+    if (fallbackUrl && fallbackUrl.trim().length > 0) return fallbackUrl;
+    if (uid) return directoryAvatarByUid.get(uid) ?? null;
+    return null;
+  };
+
   const resolveMemberBadges = (
     uid: string,
     stats: { totalSupports: number; weeklyPoints?: number; weeklyHoney?: number },
@@ -582,7 +607,7 @@ export function CommunityClient({
 
                           <div className="flex min-w-0 items-center gap-3">
                             <UserAvatar
-                              src={entry.is_self ? (profile.avatar_url || entry.avatar_url) : entry.avatar_url}
+                              src={resolveAvatarUrl(entry.uid, entry.avatar_url)}
                               name={entry.nickname}
                               size="lg"
                               highlight={entry.rank === 1 ? "gold" : entry.is_self ? "blue" : "none"}
@@ -702,7 +727,7 @@ export function CommunityClient({
                                   #{entry.rank}
                                 </span>
                                 <UserAvatar
-                                  src={entry.is_self ? (profile.avatar_url || entry.avatar_url) : entry.avatar_url}
+                                  src={resolveAvatarUrl(entry.uid, entry.avatar_url)}
                                   name={entry.nickname}
                                   size="md"
                                   highlight={entry.is_self ? "blue" : "none"}
@@ -943,12 +968,10 @@ export function CommunityClient({
                                             .map((c) => (
                                               <UserAvatar
                                                 key={c.uid}
-                                                src={
-                                                  c.uid === profile.uid
-                                                    ? profile.avatar_url ||
-                                                      c.avatar_url
-                                                    : c.avatar_url
-                                                }
+                                                src={resolveAvatarUrl(
+                                                  c.uid,
+                                                  c.avatar_url,
+                                                )}
                                                 name={c.nickname}
                                                 size="xs"
                                                 className="ring-2 ring-white"
@@ -1022,12 +1045,10 @@ export function CommunityClient({
                                         .map((c) => (
                                           <UserAvatar
                                             key={c.uid}
-                                            src={
-                                              c.uid === profile.uid
-                                                ? profile.avatar_url ||
-                                                  c.avatar_url
-                                                : c.avatar_url
-                                            }
+                                            src={resolveAvatarUrl(
+                                              c.uid,
+                                              c.avatar_url,
+                                            )}
                                             name={c.nickname}
                                             size="xs"
                                             className="ring-2 ring-white"
@@ -1256,16 +1277,29 @@ export function CommunityClient({
                             Week {row.week_number}
                           </td>
                           <td className="px-4 py-3">
-                            <p className="thai-safe font-semibold text-[#0F172A]">
-                              {row.boss_nickname}
-                            </p>
-                            {row.boss_gsa_id || row.boss_university ? (
-                              <p className="tabular-nums text-xs text-[#64748B]">
-                                {[row.boss_gsa_id, row.boss_university]
-                                  .filter(Boolean)
-                                  .join(" · ")}
-                              </p>
-                            ) : null}
+                            <div className="flex items-center gap-2.5">
+                              <UserAvatar
+                                src={resolveAvatarUrl(
+                                  row.boss_user_id,
+                                  row.boss_avatar_url,
+                                )}
+                                name={row.boss_nickname}
+                                size="sm"
+                                highlight="gold"
+                              />
+                              <div className="min-w-0">
+                                <p className="thai-safe truncate font-semibold text-[#0F172A]">
+                                  {row.boss_nickname}
+                                </p>
+                                {row.boss_gsa_id || row.boss_university ? (
+                                  <p className="tabular-nums truncate text-xs text-[#64748B]">
+                                    {[row.boss_gsa_id, row.boss_university]
+                                      .filter(Boolean)
+                                      .join(" · ")}
+                                  </p>
+                                ) : null}
+                              </div>
+                            </div>
                           </td>
                           <td className="tabular-nums px-4 py-3 text-right font-bold text-[#B45309]">
                             {row.boss_honey_earned.toLocaleString()}

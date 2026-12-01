@@ -14,6 +14,11 @@ import {
   normalizeGsaId,
 } from "@/lib/buzz";
 import { verifyOfficialGsaServer } from "@/lib/gsa-roster-server";
+import {
+  extractGoogleAvatarUrl,
+  fetchAllPublicUsers,
+  syncCurrentUserGoogleAvatar,
+} from "@/lib/public-users";
 import { sanitizeSocialLinks } from "@/lib/social";
 import type {
   ActionResult,
@@ -161,15 +166,21 @@ export async function updateProfileAction(input: {
     return { ok: false, error: "Select or enter your university" };
   }
 
+  const googleAvatar = extractGoogleAvatarUrl(user);
+  const updatePayload: Record<string, unknown> = {
+    nickname,
+    university,
+    social_handle: primaryHandle,
+    social_links: cleanLinks,
+    updated_at: new Date().toISOString(),
+  };
+  if (googleAvatar) {
+    updatePayload.avatar_url = googleAvatar;
+  }
+
   const { data, error } = await supabase
     .from("users")
-    .update({
-      nickname,
-      university,
-      social_handle: primaryHandle,
-      social_links: cleanLinks,
-      updated_at: new Date().toISOString(),
-    })
+    .update(updatePayload)
     .eq("uid", user.id)
     .select("*")
     .single();
@@ -188,6 +199,7 @@ export async function updateProfileAction(input: {
     ok: true,
     data: {
       ...profile,
+      avatar_url: profile.avatar_url || googleAvatar,
       social_links: sanitizeSocialLinks(profile.social_links, profile.social_handle),
     },
   };
@@ -207,6 +219,8 @@ export async function submitMissionClipAction(input: {
   if (!user) {
     return { ok: false, error: "Authentication required" };
   }
+
+  void syncCurrentUserGoogleAvatar(supabase, user);
 
   const cleanUrls = (input.video_urls ?? [])
     .map((u) => u.trim())
@@ -366,6 +380,8 @@ export async function confirmBuzzAction(input: {
   if (!user) {
     return { ok: false, error: "Authentication required" };
   }
+
+  void syncCurrentUserGoogleAvatar(supabase, user);
 
   const watchDurationSec = Math.floor(input.watch_duration_sec ?? 0);
   if (watchDurationSec < MIN_WATCH_DURATION_SEC) {
@@ -629,14 +645,26 @@ export async function fetchBuzzQueueAction(input?: {
       return { ok: true, data: waterfallRes.data as ClipItem[] };
     }
 
-    const legacyRes = await supabase.rpc("get_buzz_queue", {
-      p_exclude_ids: excludeIds,
-      p_soft_cap: 5,
-      p_limit: 3,
-    });
+    const [publicUsers, legacyRes] = await Promise.all([
+      fetchAllPublicUsers(supabase),
+      supabase.rpc("get_buzz_queue", {
+        p_exclude_ids: excludeIds,
+        p_soft_cap: 5,
+        p_limit: 3,
+      }),
+    ]);
 
     if (!legacyRes.error && Array.isArray(legacyRes.data)) {
-      return { ok: true, data: legacyRes.data as ClipItem[] };
+      return {
+        ok: true,
+        data: (legacyRes.data as ClipItem[]).map((c) => ({
+          ...c,
+          creator_avatar_url:
+            c.creator_avatar_url ||
+            publicUsers.avatarByUid[c.creator_uid] ||
+            null,
+        })),
+      };
     }
 
     // Fallback: basic SELECT * from clips
@@ -660,6 +688,10 @@ export async function fetchBuzzQueueAction(input?: {
       ok: true,
       data: rows.slice(0, 3).map((c) => ({
         ...c,
+        creator_avatar_url:
+          c.creator_avatar_url ||
+          publicUsers.avatarByUid[c.creator_uid] ||
+          null,
         mission_week: c.mission_week ?? CURRENT_CAMPAIGN_WEEK,
       })),
     };
@@ -682,13 +714,26 @@ export async function fetchWaveFeedAction(input?: {
   }
 
   const limit = input?.limit ?? 16;
-  const { data, error } = await supabase.rpc("get_wave_feed", {
-    p_wave: input?.wave ?? null,
-    p_limit: limit,
-  });
+  const [publicUsers, waveRpcRes] = await Promise.all([
+    fetchAllPublicUsers(supabase),
+    supabase.rpc("get_wave_feed", {
+      p_wave: input?.wave ?? null,
+      p_limit: limit,
+    }),
+  ]);
+  const { data, error } = waveRpcRes;
 
   if (!error && data) {
-    return { ok: true, data: (data ?? []) as WaveClipItem[] };
+    return {
+      ok: true,
+      data: ((data ?? []) as WaveClipItem[]).map((c) => ({
+        ...c,
+        creator_avatar_url:
+          c.creator_avatar_url ||
+          publicUsers.avatarByUid[c.creator_uid] ||
+          null,
+      })),
+    };
   }
 
   // Fallback direct query on `clips` if `get_wave_feed` RPC hasn't been created in Supabase yet
@@ -720,6 +765,10 @@ export async function fetchWaveFeedAction(input?: {
       const wn: WaveNumber = bz >= 30 ? 4 : bz >= 15 ? 3 : bz >= 5 ? 2 : 1;
       return {
         ...c,
+        creator_avatar_url:
+          c.creator_avatar_url ||
+          publicUsers.avatarByUid[c.creator_uid] ||
+          null,
         wave_number: wn,
         is_supported_by_me: false,
         is_own_clip: c.creator_uid === user.id,
@@ -743,12 +792,23 @@ export async function fetchDirectoryClipsAction(input: {
       return { ok: false, error: "Authentication required" };
     }
 
-    const { data, error } = await supabase.rpc("get_directory_clips", {
-      p_creator_uid: input.creator_uid,
-    });
+    const [publicUsers, dirRpcRes] = await Promise.all([
+      fetchAllPublicUsers(supabase),
+      supabase.rpc("get_directory_clips", {
+        p_creator_uid: input.creator_uid,
+      }),
+    ]);
+    const creatorAvatar = publicUsers.avatarByUid[input.creator_uid] ?? null;
+    const { data, error } = dirRpcRes;
 
     if (!error && Array.isArray(data)) {
-      return { ok: true, data: data as DirectoryClipItem[] };
+      return {
+        ok: true,
+        data: (data as DirectoryClipItem[]).map((c) => ({
+          ...c,
+          creator_avatar_url: c.creator_avatar_url || creatorAvatar,
+        })),
+      };
     }
 
     // Fallback: direct SELECT * from public.clips + user's supports
@@ -780,6 +840,7 @@ export async function fetchDirectoryClipsAction(input: {
       const wn: WaveNumber = bz >= 30 ? 4 : bz >= 15 ? 3 : bz >= 5 ? 2 : 1;
       return {
         ...c,
+        creator_avatar_url: c.creator_avatar_url || creatorAvatar,
         mission_week: c.mission_week ?? CURRENT_CAMPAIGN_WEEK,
         wave_number: wn,
         is_supported_by_me: supportedSet.has(c.clip_id),

@@ -6,6 +6,7 @@ import {
   getBangkokDateString,
   getBangkokWeekId,
 } from "@/lib/buzz";
+import { fetchAllPublicUsers } from "@/lib/public-users";
 import { sanitizeSocialLinks } from "@/lib/social";
 import type {
   ClipItem,
@@ -69,9 +70,9 @@ function getBangkokDateFromIso(iso: string | null | undefined): string {
 
 /**
  * Single source of truth for dynamic DB aggregation across `users`, `clips`,
- * and `supports`. Works cleanly with basic `SELECT *` even before migrations
- * 004/005/006 run, so every active user & university immediately has accurate
- * unified scores across Profile, Hub, and the 3-step Podium.
+ * and `supports`. Uses `fetchAllPublicUsers` (SECURITY DEFINER RPC + admin fallback)
+ * so EVERY ambassador's real Google avatar is resolved across Leaderboards, Podium,
+ * Video Feed, and King of the Day even under strict `public.users` RLS.
  */
 export async function computeUnifiedScoringSnapshot(
   supabase: SupabaseClient,
@@ -86,8 +87,8 @@ export async function computeUnifiedScoringSnapshot(
   let supportsRows: Array<Record<string, unknown>> = [];
 
   try {
-    const [usersRes, clipsRes, supportsRes] = await Promise.all([
-      supabase.from("users").select("*").limit(600),
+    const [publicUsers, clipsRes, supportsRes] = await Promise.all([
+      fetchAllPublicUsers(supabase),
       supabase
         .from("clips")
         .select("*")
@@ -100,9 +101,7 @@ export async function computeUnifiedScoringSnapshot(
         .limit(2000),
     ]);
 
-    usersRows = (
-      usersRes.error ? [] : (usersRes.data ?? [])
-    ) as Array<Record<string, unknown>>;
+    usersRows = publicUsers.rows;
     clipsRows = (
       clipsRes.error ? [] : (clipsRes.data ?? [])
     ) as Array<Record<string, unknown>>;

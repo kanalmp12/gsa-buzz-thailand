@@ -876,7 +876,7 @@ export function BuzzHubClient({
 
       {/* Row 4 (MAIN STAGE): Anti-Cherry-Picking "1 Active Focus Clip" + Up Next Sidebar */}
       <section aria-label="Active Focus Clip" className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
-        <div className="flex flex-col gap-3 lg:col-span-7">
+        <div className="flex flex-col gap-3 lg:col-span-8">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <h1 className="thai-safe text-lg font-semibold tracking-[-0.015em] text-[#0F172A]">
@@ -965,7 +965,7 @@ export function BuzzHubClient({
           )}
         </div>
 
-        <aside className="flex flex-col gap-4 lg:col-span-5">
+        <aside className="flex flex-col gap-4 lg:col-span-4">
           <div className="flex flex-col gap-3 rounded-2xl border border-[#E2E8F0] bg-white p-4">
             <div className="flex items-center justify-between gap-2">
               <h2 className="thai-safe text-sm font-semibold text-[#0F172A]">

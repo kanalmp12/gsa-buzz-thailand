@@ -17,6 +17,7 @@ import {
 import { confirmBuzzAction } from "@/app/actions";
 import { useLocale } from "@/components/i18n/LocaleContext";
 import { HoneyIcon, PlatformIcon } from "@/components/icons/PlatformIcons";
+import { UserAvatar } from "@/components/shared/UserAvatar";
 import { useAppShell } from "@/components/shell/AppShellContext";
 import {
   BUZZ_MORE_RETRO_POINTS,
@@ -313,23 +314,30 @@ export function KudosDrawer({
             slot="header"
             className="flex items-start justify-between gap-3 pb-2"
           >
-            <div className="min-w-0">
-              <M3eHeading
-                id={titleId}
-                variant="title"
-                size="large"
-                emphasized
-                level={2}
-                className="thai-safe text-[#0F172A]"
-              >
-                {t.kudosDrawer.sendingTo} {clip.creator_name}
-              </M3eHeading>
-              <p className="thai-safe mt-1 text-xs text-[#64748B]">
-                <span className="tabular-nums">{clip.creator_gsa_id}</span> ·{" "}
-                {formatUniversityCompact(clip.creator_university, locale) ||
-                  clip.creator_university}{" "}
-                · {activePlatformName}
-              </p>
+            <div className="flex min-w-0 items-center gap-3">
+              <UserAvatar
+                src={clip.creator_avatar_url}
+                name={clip.creator_name}
+                size="lg"
+              />
+              <div className="min-w-0">
+                <M3eHeading
+                  id={titleId}
+                  variant="title"
+                  size="large"
+                  emphasized
+                  level={2}
+                  className="thai-safe text-[#0F172A]"
+                >
+                  {t.kudosDrawer.sendingTo} {clip.creator_name}
+                </M3eHeading>
+                <p className="thai-safe mt-0.5 text-xs text-[#64748B]">
+                  <span className="tabular-nums">{clip.creator_gsa_id}</span> ·{" "}
+                  {formatUniversityCompact(clip.creator_university, locale) ||
+                    clip.creator_university}{" "}
+                  · {activePlatformName}
+                </p>
+              </div>
             </div>
 
             <button

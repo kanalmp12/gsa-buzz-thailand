@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getBangkokWeekId } from "@/lib/buzz";
+import { fetchAllPublicUsers } from "@/lib/public-users";
 import { InboxLoader } from "@/components/inbox/InboxLoader";
 import type {
   HoneyRewardType,
@@ -88,30 +89,10 @@ export default async function InboxPage() {
     rawRows = [];
   }
 
-  const avatarByUid = new Map<string, string | null>();
+  let avatarByUid: Record<string, string | null> = {};
   try {
-    const supporterUids = Array.from(
-      new Set(rawRows.map((r) => r.supporter_uid).filter(Boolean)),
-    );
-    if (supporterUids.length > 0) {
-      const usersRes = await supabase
-        .from("users")
-        .select("uid, avatar_url")
-        .in("uid", supporterUids);
-      if (!usersRes.error && Array.isArray(usersRes.data)) {
-        for (const u of usersRes.data as Array<{
-          uid?: string;
-          avatar_url?: string | null;
-        }>) {
-          if (u.uid) {
-            avatarByUid.set(
-              u.uid,
-              typeof u.avatar_url === "string" ? u.avatar_url : null,
-            );
-          }
-        }
-      }
-    }
+    const publicUsers = await fetchAllPublicUsers(supabase);
+    avatarByUid = publicUsers.avatarByUid;
   } catch {
     // Graceful fallback to initials
   }
@@ -125,7 +106,7 @@ export default async function InboxPage() {
       supporter_name: row.supporter_name,
       supporter_gsa_id: row.supporter_gsa_id,
       supporter_university: row.supporter_university ?? null,
-      supporter_avatar_url: avatarByUid.get(row.supporter_uid) ?? null,
+      supporter_avatar_url: avatarByUid[row.supporter_uid] ?? null,
       creator_uid: row.creator_uid,
       week_id: row.week_id,
       kudos_message: row.kudos_message,
