@@ -17,12 +17,14 @@ import {
   ExternalLink,
   Flag,
   Flame,
+  Heart,
   HeartHandshake,
   Inbox,
   Lightbulb,
   Lock,
   Plus,
   Swords,
+  TreePine,
   TrendingDown,
   Trophy,
   X,
@@ -51,6 +53,7 @@ import { formatUniversityCompact } from "@/lib/universities";
 import type {
   HoneyRewardTier,
   LeaderboardEntry,
+  ReceivedCheerItem,
   SupportKudosItem,
   UniversityRankingEntry,
 } from "@/types/buzz";
@@ -60,6 +63,7 @@ export interface InboxClientProps {
   currentWeekId: string;
   topBosses?: LeaderboardEntry[];
   topUniversities?: UniversityRankingEntry[];
+  receivedCheers?: ReceivedCheerItem[];
 }
 
 interface InboxRivalNotice {
@@ -84,6 +88,7 @@ export function InboxClient({
   currentWeekId,
   topBosses = [],
   topUniversities = [],
+  receivedCheers = [],
 }: InboxClientProps) {
   const { locale, t } = useLocale();
   const isTh = locale === "th";
@@ -983,6 +988,84 @@ export function InboxClient({
           </div>
         );
       })()}
+
+      {/* Received Peer Cheers Section (+3 pts & Buzz Tree Fertilizer per cheer!) */}
+      {receivedCheers.length > 0 ? (
+        <section
+          aria-label={isTh ? "กำลังใจจากเพื่อน GSA" : "Peer Cheers Received"}
+          className="flex flex-col gap-3 rounded-2xl border border-[#34A853]/35 bg-[#E6F4EA]/55 p-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FEF7E0] text-[#B45309] ring-1 ring-[#FBBC04]/45">
+                <Heart className="h-4 w-4 fill-current stroke-[2]" aria-hidden="true" />
+              </span>
+              <div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <h2 className="thai-safe text-sm font-bold text-[#0F172A]">
+                    {isTh
+                      ? `เพื่อน ${receivedCheers.length} คนส่งกำลังใจให้คุณ!`
+                      : `${receivedCheers.length} Peer Cheers Received!`}
+                  </h2>
+                  <span className="tabular-nums rounded-full bg-[#188038] px-2 py-0.5 text-[10px] font-bold text-white">
+                    +{Math.min(30, receivedCheers.length * 3)} PTS & ปุ๋ยต้นไม้
+                  </span>
+                </div>
+                <p className="thai-safe text-xs text-[#475569]">
+                  {isTh
+                    ? "แต้มกำลังใจเข้าคะแนนสากลแล้ว และแปลงเป็นปุ๋ยไปกดรดน้ำต้นไม้ Buzz Tree ได้ทันที!"
+                    : "Cheer bonus points are added to your global score and ready to pour onto Buzz Tree!"}
+                </p>
+              </div>
+            </div>
+
+            <Link
+              href="/tree"
+              className="taste-btn thai-safe inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-[#188038] px-3.5 text-xs font-bold text-white transition-colors hover:bg-[#137333] active:scale-95"
+            >
+              <TreePine className="h-3.5 w-3.5 stroke-[2.2]" aria-hidden="true" />
+              <span>{isTh ? "ไปรดน้ำต้นไม้ Buzz Tree" : "Pour on Buzz Tree"}</span>
+            </Link>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {receivedCheers.slice(0, 8).map((c) => {
+              const uniShort =
+                formatUniversityCompact(c.sender_university, locale) ||
+                c.sender_university;
+              return (
+                <div
+                  key={c.id}
+                  className="inline-flex items-center gap-2 rounded-full border border-[#E2E8F0] bg-white py-1 pr-3 pl-1.5 text-xs shadow-2xs"
+                >
+                  <UserAvatar
+                    src={c.sender_avatar_url}
+                    name={c.sender_name}
+                    size="xs"
+                    frame={(c.sender_frame as AvatarFrameId | undefined) ?? "none"}
+                  />
+                  <span className="thai-safe font-semibold text-[#0F172A]">
+                    {c.sender_name}
+                  </span>
+                  {uniShort ? (
+                    <span className="thai-safe text-[10px] text-[#64748B]">
+                      · {uniShort}
+                    </span>
+                  ) : null}
+                  <span className="tabular-nums rounded-full bg-[#E6F4EA] px-1.5 py-0.5 text-[10px] font-bold text-[#137333]">
+                    +{c.points_awarded}
+                  </span>
+                </div>
+              );
+            })}
+            {receivedCheers.length > 8 ? (
+              <span className="thai-safe inline-flex items-center rounded-full bg-white/80 px-3 py-1 text-xs font-semibold text-[#475569]">
+                +{receivedCheers.length - 8} {isTh ? "คน" : "more"}
+              </span>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
 
       {/* Active Weekly Clips Honey Budget Strip */}
       {myClips.length > 0 ? (

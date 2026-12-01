@@ -10,6 +10,11 @@ export interface GsaPeerCommentMeta {
   created_at: string;
 }
 
+export interface GsaCheerDayMeta {
+  date: string;
+  uids: string[];
+}
+
 export interface GsaUserMeta {
   platform: typeof GSA_META_PLATFORM;
   bonusPoints: number;
@@ -26,6 +31,7 @@ export interface GsaUserMeta {
   dailyQuestClaimDate?: string;
   referredBy?: string;
   treeFertilizerPoured?: number;
+  cheersSent?: GsaCheerDayMeta[];
   reactions: Record<string, string>;
   peerComments: GsaPeerCommentMeta[];
   updatedAt: string;
@@ -52,6 +58,25 @@ function sanitizeDateString(raw: unknown): string | undefined {
   return /^\d{4}-\d{2}-\d{2}$/.test(clean) ? clean : undefined;
 }
 
+function sanitizeCheersSent(raw: unknown): GsaCheerDayMeta[] {
+  if (!Array.isArray(raw)) return [];
+  const byDate = new Map<string, Set<string>>();
+  for (const entry of raw) {
+    if (!entry || typeof entry !== "object") continue;
+    const date = sanitizeDateString((entry as { date?: unknown }).date);
+    if (!date) continue;
+    const uids = sanitizeIdList((entry as { uids?: unknown }).uids, 120);
+    if (uids.length === 0) continue;
+    const bucket = byDate.get(date) ?? new Set<string>();
+    for (const u of uids) bucket.add(u);
+    byDate.set(date, bucket);
+  }
+  return Array.from(byDate.entries())
+    .sort((a, b) => b[0].localeCompare(a[0]))
+    .slice(0, 7)
+    .map(([date, set]) => ({ date, uids: Array.from(set).slice(0, 120) }));
+}
+
 export function extractGsaUserMeta(rawSocialLinks: unknown): GsaUserMeta {
   const empty: GsaUserMeta = {
     platform: GSA_META_PLATFORM,
@@ -69,6 +94,7 @@ export function extractGsaUserMeta(rawSocialLinks: unknown): GsaUserMeta {
     dailyQuestClaimDate: undefined,
     referredBy: undefined,
     treeFertilizerPoured: 0,
+    cheersSent: [],
     reactions: {},
     peerComments: [],
     updatedAt: "",
@@ -138,6 +164,7 @@ export function extractGsaUserMeta(rawSocialLinks: unknown): GsaUserMeta {
           0,
           Math.floor(Number(rec.treeFertilizerPoured ?? 0) || 0),
         ),
+        cheersSent: sanitizeCheersSent(rec.cheersSent),
         reactions,
         peerComments,
         updatedAt: typeof rec.updatedAt === "string" ? rec.updatedAt : "",
@@ -197,6 +224,7 @@ export function attachExistingGsaMeta(
     Boolean(meta.dailyQuestClaimDate) ||
     Boolean(meta.referredBy) ||
     (meta.treeFertilizerPoured ?? 0) > 0 ||
+    (meta.cheersSent?.length ?? 0) > 0 ||
     Object.keys(meta.reactions).length > 0 ||
     meta.peerComments.length > 0;
   if (!hasMeta) return cleanLinks;

@@ -60,7 +60,7 @@ export async function syncOwnSupportStatsToPublicMeta(
 
     let validSupportCount = 0;
     let computedSupportPts = 0;
-    let computedHoney = Math.max(0, Number(userRow.weekly_honey_earned ?? 0) || 0);
+    let totalRowHoney = 0;
 
     for (const s of rawSupports) {
       if (s.is_flagged_fake) {
@@ -85,9 +85,15 @@ export async function syncOwnSupportStatsToPublicMeta(
 
       const rowHoney = Math.max(0, Number(s.honey_awarded ?? 0) || 0);
       if (rowHoney > 0) {
-        computedHoney = Math.max(computedHoney, rowHoney);
+        totalRowHoney += rowHoney;
       }
     }
+
+    const computedHoney = Math.max(
+      0,
+      Number(userRow.weekly_honey_earned ?? 0) || 0,
+      totalRowHoney,
+    );
 
     const dbTotalSupports = Math.max(
       validSupportCount,

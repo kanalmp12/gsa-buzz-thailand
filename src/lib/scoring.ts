@@ -574,15 +574,37 @@ export async function computeUnifiedScoringSnapshot(
     }
   }
 
+  // Symmetric global received-cheer points (+3 pts per cheer received, capped at +30 pts/week)
+  // Scanned identically across ALL users' globally readable `_gsa_meta.cheersSent`
+  const receivedCheerCountByUid = new Map<string, number>();
+  for (const sender of usersMap.values()) {
+    const cheersSent = extractGsaUserMeta(sender.social_links).cheersSent ?? [];
+    for (const dayEntry of cheersSent) {
+      for (const targetUid of dayEntry.uids) {
+        if (!targetUid || targetUid === sender.uid) continue;
+        receivedCheerCountByUid.set(
+          targetUid,
+          (receivedCheerCountByUid.get(targetUid) ?? 0) + 1,
+        );
+      }
+    }
+  }
+
   for (const u of usersMap.values()) {
     const corePoints = u.totalPoints;
     const tablePts = tableBonusByUid.get(u.uid) ?? 0;
     const metaPts = extractGsaUserMeta(u.social_links).bonusPoints;
     const rawBonus = Math.max(tablePts, metaPts);
-    const fairCap = Math.min(100, Math.max(40, Math.round(corePoints * 0.6)));
+    // Generous anti-exploit ratio (no artificial 100-pt freeze!) so every check-in,
+    // cheer, Buzz Pin bonus, story share & achievement immediately moves active players' scores.
+    const fairCap = Math.max(150, Math.round(corePoints * 0.85));
     const balancedBonus = Math.min(rawBonus, fairCap);
-    if (balancedBonus > 0) {
-      u.totalPoints += balancedBonus;
+    const receivedCheerPts = Math.min(
+      30,
+      (receivedCheerCountByUid.get(u.uid) ?? 0) * 3,
+    );
+    if (balancedBonus > 0 || receivedCheerPts > 0) {
+      u.totalPoints += balancedBonus + receivedCheerPts;
     }
   }
 
@@ -708,12 +730,23 @@ export async function computeUnifiedScoringSnapshot(
     };
   });
 
-  // Build Unified University Rankings (aggregating ALL real actions + top contributor avatars)
+  // Build Fair Unified University Rankings using Monotonic Rank-Weighted Squad Scoring:
+  // #1 Ace of campus = 100%, #2 teammate = +40%, #3 teammate = +25%, #4+ teammates = +15% each.
+  // - Solo/small campuses keep 100% of their ace's points (zero 65% slash penalty!)
+  // - Multi-member campuses get a fair teamwork boost WITHOUT becoming uncatchable
+  // - Strictly monotonic: inviting a new teammate ALWAYS increases campus score!
+  const normalizeUniLookupKey = (raw: string): string => {
+    const trimmed = raw.trim();
+    if (!trimmed) return "";
+    const catalogMatch = findUniversityEntry(trimmed);
+    if (catalogMatch) return catalogMatch.abbrEn.toLowerCase();
+    return trimmed.toLowerCase();
+  };
+
   const uniMap = new Map<
     string,
     {
       university: string;
-      totalPoints: number;
       totalHoney: number;
       contributors: number;
       members: number;
@@ -730,22 +763,15 @@ export async function computeUnifiedScoringSnapshot(
   for (const u of usersMap.values()) {
     const uni = u.university.trim();
     if (!uni) continue;
-    const key = uni.toLowerCase();
+    const key = normalizeUniLookupKey(uni);
+    if (!key) continue;
     const prev = uniMap.get(key) ?? {
       university: uni,
-      totalPoints: 0,
       totalHoney: 0,
       contributors: 0,
       members: 0,
       contributorList: [],
     };
-    // Balanced single-score contribution: up to 150 pts at 100%, above 150 pts at 35%
-    // Prevents a single super-grinder from becoming uncatchable while rewarding teamwork fairly
-    const balancedUniContribution =
-      u.totalPoints <= 150
-        ? u.totalPoints
-        : Math.round(150 + (u.totalPoints - 150) * 0.35);
-    prev.totalPoints += balancedUniContribution;
     prev.totalHoney += u.honeyEarned;
     prev.members += 1;
     if (u.totalPoints > 0 || u.clipCount > 0 || u.supportCount > 0) {
@@ -761,17 +787,19 @@ export async function computeUnifiedScoringSnapshot(
     uniMap.set(key, prev);
   }
 
-  // Single unified University Score: teamwork ALWAYS adds up (no division penalty!)
-  // Active solo/duo campuses (1-2 contributors, >= 30 pts) get a modest +20 Solo/Duo Spirit bonus
-  const calcUnifiedUniScore = (pts: number, contributors: number) =>
-    pts + (contributors <= 2 && pts >= 30 ? 20 : 0);
-
-  const normalizeUniLookupKey = (raw: string): string => {
-    const trimmed = raw.trim();
-    if (!trimmed) return "";
-    const catalogMatch = findUniversityEntry(trimmed);
-    if (catalogMatch) return catalogMatch.abbrEn.toLowerCase();
-    return trimmed.toLowerCase();
+  const calcFairSquadUniScore = (
+    contributorList: Array<{ points: number }>,
+  ): number => {
+    if (contributorList.length === 0) return 0;
+    const sortedPts = [...contributorList]
+      .map((c) => Math.max(0, c.points))
+      .sort((a, b) => b - a);
+    let score = 0;
+    for (let i = 0; i < sortedPts.length; i += 1) {
+      const weight = i === 0 ? 1.0 : i === 1 ? 0.4 : i === 2 ? 0.25 : 0.15;
+      score += sortedPts[i] * weight;
+    }
+    return Math.round(score);
   };
 
   interface UniScoreWorkingRow {
@@ -791,30 +819,16 @@ export async function computeUnifiedScoringSnapshot(
 
   const buildBaseUniRows = (): Map<string, UniScoreWorkingRow> => {
     const map = new Map<string, UniScoreWorkingRow>();
-    for (const u of uniMap.values()) {
-      const lookupKey = normalizeUniLookupKey(u.university);
-      if (!lookupKey) continue;
-      const baseScore = calcUnifiedUniScore(
-        u.totalPoints,
-        Math.max(1, u.contributors),
-      );
-      const existing = map.get(lookupKey);
-      if (existing) {
-        existing.unifiedScore += baseScore;
-        existing.totalHoney += u.totalHoney;
-        existing.contributors += u.contributors;
-        existing.members += u.members;
-        existing.contributorList.push(...u.contributorList);
-      } else {
-        map.set(lookupKey, {
-          university: u.university,
-          unifiedScore: baseScore,
-          totalHoney: u.totalHoney,
-          contributors: u.contributors,
-          members: u.members,
-          contributorList: [...u.contributorList],
-        });
-      }
+    for (const [lookupKey, u] of uniMap.entries()) {
+      const fairScore = calcFairSquadUniScore(u.contributorList);
+      map.set(lookupKey, {
+        university: u.university,
+        unifiedScore: fairScore,
+        totalHoney: u.totalHoney,
+        contributors: u.contributors,
+        members: u.members,
+        contributorList: [...u.contributorList],
+      });
     }
 
     // In strict RLS mode, also cross-verify with global Top 20 `get_university_rankings` (SECURITY DEFINER)

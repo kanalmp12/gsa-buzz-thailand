@@ -1160,7 +1160,12 @@ function AppShellInner({
         />
         <HoneyGachaModal
           open={gachaOpen}
-          onClose={() => setGachaOpen(false)}
+          onClose={() => {
+            setGachaOpen(false);
+            void syncLocalBonusPointsToServer(profile.uid).then(() =>
+              router.refresh(),
+            );
+          }}
         />
         <PendingGiftBoxModal
           open={giftBoxOpen}
@@ -1192,7 +1197,9 @@ function AppShellInner({
                     : `Story shared · +${res.points} University Pts awarded!`,
                 "success",
               );
-              void syncLocalBonusPointsToServer(profile.uid);
+              void syncLocalBonusPointsToServer(profile.uid).then(() =>
+                router.refresh(),
+              );
             }
           }}
           onClose={() => setStoryPayload(null)}

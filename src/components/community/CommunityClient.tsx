@@ -712,10 +712,13 @@ export function CommunityClient({
     }));
   };
 
-  const handleCheerMember = (member: DirectoryMember) => {
-    if (member.uid === profile.uid) return;
-    const ok = recordCheerFriend(profile.uid, member.uid, profile.university);
-    if (!ok) {
+  const [cheeringAll, setCheeringAll] = useState(false);
+  const [cheeringUid, setCheeringUid] = useState<string | null>(null);
+
+  const handleCheerMember = async (member: DirectoryMember) => {
+    if (member.uid === profile.uid || cheeringUid) return;
+    const alreadyLocal = hasCheeredFriendToday(profile.uid, member.uid);
+    if (alreadyLocal) {
       showToast(
         isTh
           ? `คุณส่งกำลังใจให้ ${member.nickname} ไปแล้ววันนี้`
@@ -724,19 +727,127 @@ export function CommunityClient({
       );
       return;
     }
-    setCheerVersion((v) => v + 1);
-    setWallet((prev) => ({
-      ...prev,
-      weekly_buzz_more: prev.weekly_buzz_more + 5,
-      season_buzz_more: prev.season_buzz_more + 5,
-    }));
-    refreshHabitState();
-    showToast(
-      isTh
-        ? `ส่งกำลังใจให้ ${member.nickname} สำเร็จ! +5 แต้มเข้ามหาลัยของคุณ`
-        : `Cheered ${member.nickname}! +5 University Pts credited`,
-      "success",
+
+    setCheeringUid(member.uid);
+    try {
+      const res = await fetch("/api/cheer", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ targetUids: [member.uid] }),
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        newlyCheeredCount?: number;
+        senderPointsAwarded?: number;
+      };
+      recordCheerFriend(profile.uid, member.uid, profile.university);
+      setCheerVersion((v) => v + 1);
+
+      const awarded = Number(json.senderPointsAwarded ?? 0);
+      if (awarded > 0) {
+        setWallet((prev) => ({
+          ...prev,
+          weekly_buzz_more: prev.weekly_buzz_more + awarded,
+          season_buzz_more: prev.season_buzz_more + awarded,
+        }));
+      }
+      refreshHabitState();
+      refreshAppData();
+      showToast(
+        isTh
+          ? awarded > 0
+            ? `ส่งกำลังใจให้ ${member.nickname} แล้ว! คุณได้ +${awarded} แต้ม · เพื่อนได้ +3 แต้ม & ปุ๋ยต้นไม้ในกล่องจดหมาย!`
+            : `ส่งกำลังใจให้ ${member.nickname} แล้ว! เพื่อนได้ +3 แต้ม & ปุ๋ยต้นไม้ในกล่องจดหมาย!`
+          : awarded > 0
+            ? `Cheered ${member.nickname}! +${awarded} pts for you · +3 pts & Tree fertilizer sent to their Inbox!`
+            : `Cheered ${member.nickname}! +3 pts & Tree fertilizer sent to their Inbox!`,
+        "success",
+      );
+    } catch {
+      showToast(
+        isTh ? "ส่งกำลังใจไม่สำเร็จ ลองใหม่อีกครั้ง" : "Could not send cheer right now",
+        "error",
+      );
+    } finally {
+      setCheeringUid(null);
+    }
+  };
+
+  const handleCheerAll = async () => {
+    if (cheeringAll) return;
+    const candidates = directory.filter(
+      (m) =>
+        m.uid &&
+        m.uid !== profile.uid &&
+        !hasCheeredFriendToday(profile.uid, m.uid),
     );
+    if (candidates.length === 0) {
+      showToast(
+        isTh
+          ? "คุณส่งกำลังใจให้เพื่อนทุกคนครบแล้ววันนี้ 💛 พรุ่งนี้มาส่งใหม่นะ!"
+          : "You already cheered everyone today 💛 Come back tomorrow!",
+        "info",
+      );
+      return;
+    }
+
+    setCheeringAll(true);
+    try {
+      const targetUids = candidates.map((m) => m.uid);
+      const res = await fetch("/api/cheer", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ targetUids }),
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        newlyCheeredCount?: number;
+        senderPointsAwarded?: number;
+      };
+
+      if (!json.ok) {
+        showToast(
+          isTh ? "ส่งกำลังใจไม่สำเร็จ ลองใหม่อีกครั้ง" : "Unable to send cheers right now",
+          "error",
+        );
+        return;
+      }
+
+      for (const uid of targetUids) {
+        recordCheerFriend(profile.uid, uid, profile.university);
+      }
+      setCheerVersion((v) => v + 1);
+
+      const count = Number(json.newlyCheeredCount ?? targetUids.length);
+      const awarded = Number(json.senderPointsAwarded ?? 0);
+      if (awarded > 0) {
+        setWallet((prev) => ({
+          ...prev,
+          weekly_buzz_more: prev.weekly_buzz_more + awarded,
+          season_buzz_more: prev.season_buzz_more + awarded,
+        }));
+      }
+      refreshHabitState();
+      refreshAppData();
+
+      showToast(
+        isTh
+          ? `ส่งกำลังใจให้เพื่อนทั้งรุ่น ${count} คนสำเร็จ! ${
+              awarded > 0 ? `คุณได้ +${awarded} แต้มทันที · ` : ""
+            }ทุกคนได้รับ +3 แต้ม & ปุ๋ยรดน้ำต้นไม้ในกล่องจดหมาย 💛🌳`
+          : `Cheered all ${count} peers! ${
+              awarded > 0 ? `+${awarded} pts for you · ` : ""
+            }Everyone received +3 pts & Tree fertilizer in their Inbox 💛🌳`,
+        "success",
+      );
+    } catch {
+      showToast(
+        isTh ? "ส่งกำลังใจไม่สำเร็จ ลองใหม่อีกครั้ง" : "Unable to send cheers right now",
+        "error",
+      );
+    } finally {
+      setCheeringAll(false);
+    }
   };
 
   const handleDirectoryBuzzConfirmed = (
@@ -1150,8 +1261,8 @@ export function CommunityClient({
                             </h2>
                             <p className="thai-safe mt-0.5 text-xs text-[#64748B]">
                               {isTh
-                                ? "อันดับ 1 รับบัฟ +Priority ดันคลิปทั้งมหาลัยขึ้นคิวหน้า และปลดล็อกกรอบราชันย์บัลลังก์"
-                                : "#1 campus unlocks +Priority Focus Queue and the Throne Sovereign frame for all members."}
+                                ? "สูตรแฟร์สากล: ตัวตึง #1 ของม. คิด 100% + เพื่อนร่วมทีมเสริม +40% / +25% / +15% · อันดับ #1 รับบัฟ +Priority คิวหน้าทั้งสถาบัน"
+                                : "Fair Squad Formula: #1 ace 100% + teammates +40% / +25% / +15% · #1 campus unlocks +Priority Focus Queue."}
                             </p>
                           </div>
 
@@ -2465,6 +2576,69 @@ export function CommunityClient({
         {/* Panel 4: Ambassador Directory (+ Directory Clip Encouragement, Non-Honey) */}
         <M3eTabPanel slot="panel" id="panel-directory">
           <div className="flex flex-col gap-4 pt-4">
+            {/* 1-Tap Bulk Cheer All Bar */}
+            {(() => {
+              void cheerVersion;
+              const uncheeredCount = directory.filter(
+                (m) =>
+                  m.uid &&
+                  m.uid !== profile.uid &&
+                  !hasCheeredFriendToday(profile.uid, m.uid),
+              ).length;
+              return (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#FBBC04]/50 bg-[#FEF7E0]/75 px-4 py-3.5">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FBBC04] text-[#451A03] shadow-xs">
+                      <Heart className="h-5 w-5 fill-current stroke-[2]" aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="thai-safe text-sm font-bold text-[#0F172A]">
+                        {isTh
+                          ? "ส่งกำลังใจให้เพื่อนทั้งรุ่นทีเดียว!"
+                          : "Cheer All Ambassadors in One Tap!"}
+                      </p>
+                      <p className="thai-safe text-xs text-[#475569]">
+                        {isTh
+                          ? "คุณรับทันทีสูงสุด +25 แต้ม/วัน · เพื่อนทุกคนเจอข้อความในกล่องจดหมาย + รับ +3 แต้มไปรดน้ำต้นไม้ Buzz Tree 🌳"
+                          : "Earn up to +25 pts/day instantly · Every peer gets an Inbox cheer + 3 pts & Buzz Tree fertilizer 🌳"}
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={cheeringAll || uncheeredCount === 0}
+                    onClick={() => void handleCheerAll()}
+                    className={`taste-btn thai-safe inline-flex min-h-[42px] shrink-0 cursor-pointer items-center gap-2 rounded-full px-4 text-xs font-bold transition-all active:scale-95 ${
+                      uncheeredCount > 0
+                        ? "bg-[#0F172A] text-white hover:bg-[#1E293B]"
+                        : "cursor-not-allowed bg-[#E6F4EA] text-[#137333]"
+                    }`}
+                  >
+                    <Heart
+                      className={`h-4 w-4 stroke-[2.2] ${
+                        uncheeredCount > 0 ? "text-[#FBBC04]" : "fill-current text-[#188038]"
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <span>
+                      {cheeringAll
+                        ? isTh
+                          ? "กำลังส่งกำลังใจให้ทุกคน..."
+                          : "Sending cheers..."
+                        : uncheeredCount > 0
+                          ? isTh
+                            ? `ส่งกำลังใจให้ทุกคน (${uncheeredCount} คน)`
+                            : `Cheer Everyone (${uncheeredCount})`
+                          : isTh
+                            ? "ส่งกำลังใจครบทุกคนแล้ววันนี้ ✓"
+                            : "Cheered everyone today ✓"}
+                    </span>
+                  </button>
+                </div>
+              );
+            })()}
+
             <div className="thai-safe rounded-xl border border-[#E2E8F0] bg-[#F1F5F9] px-3.5 py-2 text-xs text-[#475569]">
               {t.community.directoryNotice}
             </div>

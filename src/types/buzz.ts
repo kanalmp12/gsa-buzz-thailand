@@ -153,6 +153,18 @@ export interface SupportKudosItem {
   helpful_tip_remaining?: number;
 }
 
+export interface ReceivedCheerItem {
+  id: string;
+  sender_uid: string;
+  sender_name: string;
+  sender_gsa_id: string;
+  sender_university: string;
+  sender_avatar_url: string | null;
+  sender_frame?: string | null;
+  bangkok_date: string;
+  points_awarded: number;
+}
+
 export interface LeaderboardEntry {
   rank: number;
   uid: string;
