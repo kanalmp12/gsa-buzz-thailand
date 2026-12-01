@@ -482,9 +482,14 @@ export function ClipQueueCard({
             ) : null}
           </div>
         ) : (
-          /* Clean Video Poster Fallback (while resolving short links or non-embeddable links) */
-          <div
-            className={`relative flex flex-col justify-between bg-[#0F172A] p-5 text-white ${
+          /* Tap-Anywhere Video Poster Fallback (opens real app & starts 25s timer immediately) */
+          <a
+            href={activeLink?.url ?? clip.video_url}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={handleOpenRealApp}
+            aria-label={isTh ? `แตะเพื่อดูใน ${activePlatformName}` : `Tap to watch in ${activePlatformName}`}
+            className={`relative flex cursor-pointer flex-col justify-between bg-[#0F172A] p-5 text-white transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#1A73E8] ${
               focusMode ? "min-h-[460px] sm:min-h-[520px]" : "min-h-[380px]"
             }`}
           >
@@ -503,29 +508,33 @@ export function ClipQueueCard({
               </span>
               {isResolvingEmbed ? (
                 <span className="thai-safe inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-medium text-white/90">
-                  <span>{isTh ? "กำลังโหลดวิดีโอเต็มจอ..." : "Loading full video..."}</span>
+                  <span>{isTh ? "กำลังโหลดวิดีโอ..." : "Loading video..."}</span>
                 </span>
               ) : null}
             </div>
 
-            <div className="relative z-10 my-4 flex flex-col items-center gap-2.5 text-center">
-              <a
-                href={activeLink?.url ?? clip.video_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={handleOpenRealApp}
-                className="inline-flex h-14 w-14 items-center justify-center rounded-full bg-white text-[#0F172A] shadow-md transition-transform hover:scale-105"
-                aria-label={isTh ? "เปิดคลิปในแอปจริง" : "Open clip in real app"}
-              >
-                <Play className="ml-0.5 h-6 w-6 fill-current" aria-hidden="true" />
-              </a>
-              <p className="thai-safe line-clamp-2 max-w-[28ch] text-sm font-medium text-white/95">
-                {stagePrompt
-                  ? `“${stagePrompt}”`
+            <div className="relative z-10 my-4 flex flex-col items-center gap-3 text-center">
+              <span className="inline-flex h-16 w-16 items-center justify-center rounded-full bg-white text-[#0F172A] shadow-lg transition-transform group-hover:scale-105">
+                <Play className="ml-0.5 h-7 w-7 fill-current" aria-hidden="true" />
+              </span>
+              <span className="thai-safe inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-white/95 px-4 text-xs font-semibold text-[#0F172A] shadow">
+                {hasStartedWatch
+                  ? isWatchUnlocked
+                    ? isTh
+                      ? "ดูครบแล้ว กดส่ง Buzz ด้านล่าง"
+                      : "Done — send Buzz below"
+                    : isTh
+                      ? `เหลือ ${secondsLeft} วิ · แตะเพื่อดูต่อ`
+                      : `${secondsLeft}s left · tap to continue`
                   : isTh
-                    ? `เปิดดูคลิปในแอป ${activePlatformName} ครบ 25 วินาที แล้วกดไลก์ + คอมเมนต์ให้เพื่อน`
-                    : `Watch in ${activePlatformName} for 25s, like & comment`}
-              </p>
+                    ? `แตะที่คลิปเพื่อเปิดใน ${activePlatformName} (25 วิ)`
+                    : `Tap clip to watch in ${activePlatformName} (25s)`}
+              </span>
+              {stagePrompt ? (
+                <p className="thai-safe line-clamp-2 max-w-[30ch] text-xs font-medium text-white/85">
+                  “{stagePrompt}”
+                </p>
+              ) : null}
             </div>
 
             <div className="relative z-10 flex items-center justify-between text-[11px] text-white/75">
@@ -536,7 +545,7 @@ export function ClipQueueCard({
                   : `${clip.buzz_count} Buzz`}
               </span>
             </div>
-          </div>
+          </a>
         )}
 
         {/* Thin Buzz Wave Progress Bar */}

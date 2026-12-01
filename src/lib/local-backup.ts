@@ -1145,15 +1145,19 @@ export function mergeWalletWithLocalBackup(
   const backup = readLocalBackup(uid);
   const pendingDelta = getLocalPendingBonusPoints(uid);
 
+  const serverDay = String(
+    serverWallet.bangkok_date || getBangkokDateString(),
+  ).slice(0, 10);
   const weekSupports = backup.supports.filter((s) => s.week_id === weekId);
-  const todaySupports = weekSupports.filter(
-    (s) => s.bangkok_date === serverWallet.bangkok_date,
+  const todaySupports = backup.supports.filter(
+    (s) => String(s.bangkok_date || "").slice(0, 10) === serverDay,
   );
 
   const weeklySupportCount = Math.max(
     serverWeeklySupportCount,
     serverWallet.weekly_buzz_earned,
     weekSupports.length,
+    todaySupports.length,
   );
 
   const campaignWeek =

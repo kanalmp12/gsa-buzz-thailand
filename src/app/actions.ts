@@ -11,6 +11,7 @@ import {
   MAX_HELP_PROMPT_LENGTH,
   MIN_WATCH_DURATION_SEC,
   detectPlatform,
+  getBangkokDateString,
   getBangkokWeekId,
   isValidVideoUrl,
   normalizeGsaId,
@@ -514,16 +515,51 @@ export async function confirmBuzzAction(input: {
             .update({ buzz_count: nextCount })
             .eq("clip_id", input.clip_id);
 
-          const nextDaily = Number(profileRow.daily_buzz_count ?? 0) + 1;
-          const nextWeekly = Number(profileRow.weekly_buzz_earned ?? 0) + 1;
-          const nextAllTime = Number(profileRow.total_supports_all_time ?? 0) + 1;
+          const todayStr = getBangkokDateString();
+          const { data: mySupportRows } = await writer
+            .from("supports")
+            .select("week_id, created_at, is_flagged_fake")
+            .eq("supporter_uid", user.id);
 
-          // Best-effort counter sync on users row
+          const validRows = ((mySupportRows ?? []) as Array<{
+            week_id?: string | null;
+            created_at?: string | null;
+            is_flagged_fake?: boolean | null;
+          }>).filter((r) => !r.is_flagged_fake);
+
+          const realTodayCount = validRows.filter((r) => {
+            if (!r.created_at) return false;
+            return getBangkokDateString(new Date(r.created_at)) === todayStr;
+          }).length;
+          const realWeekCount = validRows.filter(
+            (r) => String(r.week_id ?? "") === weekId,
+          ).length;
+
+          const nextDaily = Math.max(
+            realTodayCount,
+            Number(profileRow.daily_buzz_count ?? 0) + 1,
+          );
+          const nextWeekly = Math.max(
+            realWeekCount,
+            Number(profileRow.weekly_buzz_earned ?? 0) + 1,
+          );
+          const nextAllTime = Math.max(
+            validRows.length,
+            Number(profileRow.total_supports_all_time ?? 0) + 1,
+          );
+          const nextWeeklyPts = Number(profileRow.weekly_buzz_more ?? 0) + 10;
+          const nextSeasonPts = Number(profileRow.season_buzz_more ?? 0) + 10;
+
+          // Best-effort counter sync on users & weekly_stats
           try {
             await writer
               .from("users")
               .update({
                 daily_buzz_count: nextDaily,
+                last_buzz_date: todayStr,
+                weekly_buzz_earned: nextWeekly,
+                weekly_buzz_more: nextWeeklyPts,
+                season_buzz_more: nextSeasonPts,
                 total_supports_all_time: nextAllTime,
                 updated_at: new Date().toISOString(),
               })
@@ -549,8 +585,8 @@ export async function confirmBuzzAction(input: {
               daily_buzz_limit: DAILY_BUZZ_CAP,
               buzz_more_awarded: 10,
               is_retro_bonus: false,
-              weekly_buzz_more: Number(profileRow.weekly_buzz_more ?? 0) + 10,
-              season_buzz_more: Number(profileRow.season_buzz_more ?? 0) + 10,
+              weekly_buzz_more: nextWeeklyPts,
+              season_buzz_more: nextSeasonPts,
             },
           };
         }

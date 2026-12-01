@@ -127,7 +127,7 @@ export const messages = {
       endsIn: "เหลือเวลา",
       submittedLabel: "ส่งแล้ว",
       supportsLabel: "Buzz สัปดาห์นี้",
-      dailyBuzzLabel: "โควตาวันนี้",
+      dailyBuzzLabel: "ช่วยเพื่อนแล้ว",
       dailyCapReached: "ครบ 6 Buzz วันนี้แล้ว (รีเซ็ตเที่ยงคืน UTC+7)",
       honeyWeeklyLabel: "Honey สัปดาห์นี้",
       honeySpendableLabel: "พร้อมแลก Spotlight",

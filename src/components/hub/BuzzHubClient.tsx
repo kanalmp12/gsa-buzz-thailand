@@ -18,7 +18,6 @@ import {
   Crown,
   ExternalLink,
   Eye,
-  Flame,
   Lightbulb,
   Lock,
   Mail,
@@ -26,7 +25,6 @@ import {
   Plus,
   RefreshCw,
   Share2,
-  ShieldCheck,
   SkipForward,
   Sparkles,
   Target,
@@ -130,6 +128,7 @@ export function BuzzHubClient({
   const isTh = locale === "th";
   const {
     profile,
+    setProfile,
     wallet,
     setWallet,
     habitState,
@@ -382,23 +381,37 @@ export function BuzzHubClient({
 
     const prevUnlocked = ticketSummary.unlockedCount;
     setTotalBuzzes((prev) => prev + 1);
-    setWeeklySupportCount((prev) =>
-      Math.max(prev + 1, result.weekly_support_count),
+    const nextWeeklyBuzz = Math.max(
+      wallet.weekly_buzz_earned + 1,
+      result.weekly_support_count,
     );
+    setWeeklySupportCount((prev) =>
+      Math.max(prev + 1, nextWeeklyBuzz),
+    );
+    setProfile({
+      ...profile,
+      daily_buzz_count: nextDailyCount,
+      weekly_buzz_earned: nextWeeklyBuzz,
+      total_supports_all_time: Math.max(
+        (profile.total_supports_all_time ?? 0) + 1,
+        nextWeeklyBuzz,
+        nextDailyCount,
+      ),
+    });
     setWallet((prev) => {
-      const nextWeeklyBuzz = Math.max(
+      const resolvedWeekly = Math.max(
         prev.weekly_buzz_earned + 1,
         result.weekly_support_count,
       );
       const nextBacklogUnlockedCount =
         1 +
-        (nextWeeklyBuzz >= 2 ? 1 : 0) +
-        (nextWeeklyBuzz >= 4 ? 1 : 0);
+        (resolvedWeekly >= 2 ? 1 : 0) +
+        (resolvedWeekly >= 4 ? 1 : 0);
       return {
         ...prev,
         daily_buzz_count: nextDailyCount,
         daily_buzz_limit: result.daily_buzz_limit,
-        weekly_buzz_earned: nextWeeklyBuzz,
+        weekly_buzz_earned: resolvedWeekly,
         weekly_buzz_more: Math.max(
           result.weekly_buzz_more || 0,
           prev.weekly_buzz_more + awardedPts,
@@ -699,11 +712,6 @@ export function BuzzHubClient({
   );
 
   const hasActiveSpotlight = Boolean(vipPin && vipPin.vip_buzz_remaining > 0);
-
-  const nextLockedSlot = ticketSummary.slots.find((s) => s.state === "locked");
-  const clipsToUnlockNext = nextLockedSlot
-    ? Math.max(0, nextLockedSlot.requiredSupports - wallet.weekly_buzz_earned)
-    : 0;
   const localUniBonus = getLocalUniversityBonus(profile.uid, profile.university);
   const myUniCompact = formatUniversityCompact(profile.university, locale);
   const liveUniStanding = useMemo(() => {
@@ -747,37 +755,59 @@ export function BuzzHubClient({
     : "";
   const isCurrentUserKing = Boolean(dailyKing && dailyKing.uid === profile.uid);
 
-  return (
-    <div className="flex flex-col gap-5 pb-10">
-      {/* Row 0: Dynamic Rival Alert Strip (Loss Aversion Engine) */}
-      <RivalAlertStrip
-        alert={rivalAlert}
-        locale={locale}
-        actionHref="/community"
-      />
+  const totalHelpedCount = Math.max(
+    wallet.weekly_buzz_earned,
+    wallet.daily_buzz_count,
+    profile.total_supports_all_time ?? 0,
+    completedHistoryClips.length,
+  );
 
-      {/* Row 1: Compact Video-First Header Pill Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+  return (
+    <div className="flex flex-col gap-6 pb-12">
+      {/* Row 1: Calm, Minimal Video-First Header (Zero Banner Stack Above the Clip) */}
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="thai-safe text-xl font-semibold tracking-[-0.02em] text-[#0F172A] sm:text-2xl">
+              {isTh ? "ช่วยดันคลิปเพื่อน" : "Focus Queue"}
+            </h1>
+            {activeFocusClip && isBountyClip(activeFocusClip) ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF7E0] px-2.5 py-0.5 text-xs font-semibold text-[#9A4A00]">
+                <Target className="h-3 w-3 stroke-[2.2]" aria-hidden="true" />
+                <span>2x Bounty</span>
+              </span>
+            ) : null}
+          </div>
+          <p className="thai-safe mt-0.5 text-xs text-[#64748B] sm:text-sm">
+            {isTh
+              ? "แตะที่คลิปเพื่อเปิดดูในแอปจริง 25 วิ แล้วกลับมาส่ง Buzz"
+              : "Tap the clip to watch 25s in the real app, then confirm your Buzz"}
+          </p>
+        </div>
+
         <div className="flex flex-wrap items-center gap-2">
+          <span className="tabular-nums inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-white px-3.5 text-xs font-semibold text-[#0F172A]">
+            <Zap className="h-3.5 w-3.5 text-[#1A73E8] stroke-[2.2]" aria-hidden="true" />
+            <span className="thai-safe">
+              {isTh ? `ช่วยแล้ว ${totalHelpedCount} คลิป` : `${totalHelpedCount} helped`}
+            </span>
+          </span>
+
           <button
             type="button"
             onClick={() => setShowStatsDrawer((prev) => !prev)}
             aria-expanded={showStatsDrawer}
-            className="thai-safe inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-[#1A73E8]/30 bg-[#F0F7FF] px-3 py-1 text-xs font-semibold text-[#174EA6] transition-colors hover:bg-[#E8F0FE]"
+            className="thai-safe inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-white px-3.5 text-xs font-semibold text-[#475569] transition-colors hover:border-[#CBD5E1] hover:bg-[#F8FAFC] hover:text-[#0F172A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8]"
           >
-            <Ticket className="h-3.5 w-3.5 shrink-0 stroke-[2]" aria-hidden="true" />
+            <Ticket className="h-3.5 w-3.5 shrink-0 text-[#1A73E8] stroke-[2]" aria-hidden="true" />
             <span>
               {ticketSummary.remainingUnlockedCount > 0
                 ? isTh
                   ? `ตั๋วพร้อมใช้ ${ticketSummary.remainingUnlockedCount} ใบ`
                   : `${ticketSummary.remainingUnlockedCount} ticket ready`
-                : clipsToUnlockNext > 0
-                  ? isTh
-                    ? `อีก ${clipsToUnlockNext} คลิป ปลดล็อกตั๋ว`
-                    : `${clipsToUnlockNext} more to unlock ticket`
-                  : isTh
-                    ? "ส่งครบ 3 ตั๋วแล้ว"
-                    : "All 3 tickets sent"}
+                : isTh
+                  ? "ตั๋ว & สถิติ"
+                  : "Tickets & Stats"}
             </span>
             {showStatsDrawer ? (
               <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
@@ -786,44 +816,25 @@ export function BuzzHubClient({
             )}
           </button>
 
-          {liveUniStanding ? (
-            <Link
-              href="/community"
-              className="thai-safe inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1 text-xs font-semibold text-[#0F172A] transition-colors hover:border-[#CBD5E1] hover:bg-[#F1F5F9]"
+          {activeFocusClip ? (
+            <button
+              type="button"
+              disabled={skipsRemainingToday <= 0}
+              onClick={() => void handleSkipFocusClip(activeFocusClip)}
+              className="thai-safe inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#64748B] transition-colors hover:bg-[#F8FAFC] hover:text-[#0F172A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8] disabled:cursor-not-allowed disabled:opacity-45"
             >
-              <Trophy className="h-3.5 w-3.5 shrink-0 text-[#B45309] stroke-[2]" aria-hidden="true" />
+              <SkipForward className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
               <span className="tabular-nums">
-                {myUniCompact || liveUniStanding.university}
-                {liveUniStanding.rank > 0 ? ` #${liveUniStanding.rank}` : ""} ·{" "}
-                {liveUniStanding.weekly_buzz_more.toLocaleString()} pts
+                {isTh
+                  ? `ข้าม (${skipsRemainingToday}/${MAX_DAILY_SKIPS})`
+                  : `Skip (${skipsRemainingToday}/${MAX_DAILY_SKIPS})`}
               </span>
-            </Link>
+            </button>
           ) : null}
-
-          <span className="tabular-nums inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-[#F8FAFC] px-3 py-1 text-xs font-medium text-[#475569]">
-            <Flame className="h-3.5 w-3.5 shrink-0 text-[#EA4335] stroke-[2]" aria-hidden="true" />
-            <span className="thai-safe">
-              {isTh
-                ? `วันนี้ช่วยแล้ว ${wallet.daily_buzz_count} คลิป (ไม่จำกัด)`
-                : `${wallet.daily_buzz_count} helped today (Unlimited)`}
-            </span>
-          </span>
         </div>
+      </header>
 
-        <button
-          type="button"
-          onClick={() => openSubmitSheet()}
-          className="taste-btn thai-safe inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-[#0F172A] px-4 text-xs font-semibold text-white hover:bg-[#1E293B]"
-        >
-          <Plus className="h-3.5 w-3.5 stroke-[2.2]" aria-hidden="true" />
-          <span>{isTh ? "ส่งคลิป" : "Submit clip"}</span>
-        </button>
-      </div>
-
-      {/* Row 1B: Collapsible Daily Micro-Quests & Live Gacha Ticker */}
-      <DailyQuestsBar />
-
-      {/* Expandable Full Ticket & Hive Stats Drawer */}
+      {/* Expandable Full Ticket & Hive Stats Drawer (Progressive Disclosure — Collapsed by Default) */}
       {showStatsDrawer ? (
         <section
           aria-label={isTh ? "สถานะตั๋วและอันดับมหาลัย" : "Tickets and university rank"}
@@ -839,91 +850,7 @@ export function BuzzHubClient({
         </section>
       ) : null}
 
-      {/* Row 2: "King of the Day" Daily Throne Hero Slot */}
-      {dailyKing ? (
-        <section
-          aria-label={isTh ? "ราชาแห่งวัน" : "King of the Day"}
-          className="rounded-2xl border border-[#FBBC04]/60 bg-[#0F172A] p-4 text-white shadow-[0_8px_24px_-12px_rgba(15,23,42,0.35)]"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-3">
-              <div className="relative shrink-0">
-                <UserAvatar
-                  src={dailyKing.avatar_url}
-                  name={dailyKing.nickname}
-                  size="lg"
-                  highlight="gold"
-                />
-                <span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-[#FBBC04] text-[#451A03] ring-2 ring-[#0F172A]">
-                  <Crown className="h-3 w-3 stroke-[2.2]" aria-hidden="true" />
-                </span>
-              </div>
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[#FBBC04]">
-                    {isTh ? "King of the Day · ครองบัลลังก์วันนี้" : "King of the Day"}
-                  </span>
-                  {isCurrentUserKing ? (
-                    <span className="rounded-full bg-[#188038] px-2 py-0.5 text-[10px] font-semibold text-white">
-                      {isTh ? "คุณกำลังครองบัลลังก์" : "Your throne"}
-                    </span>
-                  ) : null}
-                </div>
-                <p className="thai-safe mt-0.5 truncate text-base font-semibold text-white">
-                  {dailyKing.nickname}
-                  {kingShortUni ? ` · ${kingShortUni}` : ""}
-                </p>
-                <p className="thai-safe tabular-nums text-xs text-[#CBD5E1]">
-                  {isTh
-                    ? `ช่วยเพื่อนวันนี้ ${Math.max(1, dailyKing.daily_count || dailyKing.all_time_count)} คลิป — แซงสถิตินี้เพื่อชิงบัลลังก์และดันคลิปขึ้นหน้าสุดทันที`
-                    : `${Math.max(1, dailyKing.daily_count || dailyKing.all_time_count)} clips helped today — beat this score to claim the throne`}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() =>
-                  openStoryModal({
-                    kind: "LEADERBOARD",
-                    eyebrow: "KING OF THE DAY",
-                    headline: `${Math.max(1, dailyKing.daily_count || dailyKing.all_time_count)} BUZZES`,
-                    subline: isTh
-                      ? "ครองบัลลังก์ King of the Day ประจำวัน"
-                      : "Holding today's King of the Day throne",
-                    name: dailyKing.nickname,
-                    university: dailyKing.university || "GSA Thailand",
-                    gsaId: dailyKing.gsa_id,
-                    avatarUrl: dailyKing.avatar_url,
-                    streakCount: isCurrentUserKing ? habitState.streakCount : undefined,
-                  })
-                }
-                className="thai-safe inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-white/20"
-              >
-                <Share2 className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
-                <span>{isTh ? "แชร์ IG Story" : "IG Story"}</span>
-              </button>
-
-              {dailyKing.latest_clip &&
-              dailyKing.latest_clip.creator_uid !== profile.uid &&
-              !supportedIdsRef.current.has(dailyKing.latest_clip.clip_id) ? (
-                <a
-                  href={dailyKing.latest_clip.video_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="taste-btn thai-safe inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full bg-[#FBBC04] px-4 text-xs font-bold text-[#451A03] hover:bg-[#F5B400]"
-                >
-                  <ExternalLink className="h-3.5 w-3.5 stroke-[2.2]" aria-hidden="true" />
-                  <span>{isTh ? "ดูคลิปล่าสุดของ King ↗" : "Watch King's clip ↗"}</span>
-                </a>
-              ) : null}
-            </div>
-          </div>
-        </section>
-      ) : null}
-
-      {/* Row 3: Guaranteed 10-Buzz VIP Pin Slot (Replaces 15-Min Spotlight) */}
+      {/* Optional Guaranteed 10-Buzz VIP Pin Slot (Only when active) */}
       {hasActiveSpotlight && vipPin ? (
         <section aria-label="Guaranteed 10-Buzz VIP Pin">
           <div className="flex flex-col gap-3 rounded-2xl border border-[#FBBC04] bg-[#FFFBEB] p-4">
@@ -961,39 +888,9 @@ export function BuzzHubClient({
         </section>
       ) : null}
 
-      {/* Row 4 (MAIN STAGE): Anti-Cherry-Picking "1 Active Focus Clip" + Up Next Sidebar */}
-      <section aria-label="Active Focus Clip" className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+      {/* Row 2 (MAIN STAGE — Immediately Above the Fold): Active Focus Clip + Calm Up Next */}
+      <section aria-label="Active Focus Clip" className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
         <div className="flex flex-col gap-3 lg:col-span-8">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <h1 className="thai-safe text-lg font-semibold tracking-[-0.015em] text-[#0F172A]">
-                {isTh ? "คลิปโฟกัสคิวถัดไป" : "Active Focus Clip"}
-              </h1>
-              {activeFocusClip && isBountyClip(activeFocusClip) ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF7E0] px-2.5 py-0.5 text-xs font-semibold text-[#9A4A00]">
-                  <Target className="h-3 w-3 stroke-[2.2]" aria-hidden="true" />
-                  <span>2x Bounty</span>
-                </span>
-              ) : null}
-            </div>
-
-            {activeFocusClip ? (
-              <button
-                type="button"
-                disabled={skipsRemainingToday <= 0}
-                onClick={() => void handleSkipFocusClip(activeFocusClip)}
-                className="thai-safe inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#475569] transition-colors hover:bg-[#F8FAFC] hover:text-[#0F172A] disabled:cursor-not-allowed disabled:opacity-45"
-              >
-                <SkipForward className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
-                <span className="tabular-nums">
-                  {isTh
-                    ? `ข้ามลิงก์เสีย (${skipsRemainingToday}/${MAX_DAILY_SKIPS})`
-                    : `Skip broken (${skipsRemainingToday}/${MAX_DAILY_SKIPS})`}
-                </span>
-              </button>
-            ) : null}
-          </div>
-
           {isRefreshing ? (
             <QueueCardsSkullet loading={true} />
           ) : activeFocusClip ? (
@@ -1011,9 +908,9 @@ export function BuzzHubClient({
               onWatchRequiredHint={() => showToast(t.hub.watchRequiredHint, "warning")}
             />
           ) : (
-            <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-[#E2E8F0] bg-white px-6 py-10 text-center">
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#E6F4EA] text-[#188038]">
-                <CheckCircle2 className="h-5 w-5 stroke-[1.75]" aria-hidden="true" />
+            <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-[#E2E8F0] bg-white px-6 py-12 text-center">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E6F4EA] text-[#188038]">
+                <CheckCircle2 className="h-6 w-6 stroke-[1.75]" aria-hidden="true" />
               </div>
               <p className="thai-safe text-base font-semibold text-[#0F172A]">
                 {isTh
@@ -1030,7 +927,7 @@ export function BuzzHubClient({
                   <button
                     type="button"
                     onClick={() => void handleResetSkipped()}
-                    className="taste-btn inline-flex min-h-[40px] items-center gap-2 rounded-full bg-[#0F172A] px-4 text-xs font-semibold text-white hover:bg-[#1E293B]"
+                    className="taste-btn inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full bg-[#0F172A] px-5 text-xs font-semibold text-white hover:bg-[#1E293B]"
                   >
                     <RefreshCw className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
                     <span className="thai-safe">
@@ -1040,7 +937,7 @@ export function BuzzHubClient({
                 ) : null}
                 <Link
                   href="/community"
-                  className="taste-btn inline-flex min-h-[40px] items-center gap-2 rounded-full border border-[#E2E8F0] bg-white px-4 text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+                  className="taste-btn inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full border border-[#E2E8F0] bg-white px-5 text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
                 >
                   <Trophy className="h-3.5 w-3.5 text-[#B45309] stroke-[1.75]" aria-hidden="true" />
                   <span className="thai-safe">
@@ -1053,12 +950,36 @@ export function BuzzHubClient({
         </div>
 
         <aside className="flex flex-col gap-4 lg:col-span-4">
+          {/* First-Time User Quick 3-Step Guide (Auto-Hides After First Buzz) */}
+          {totalHelpedCount === 0 ? (
+            <div className="flex flex-col gap-2.5 rounded-2xl border border-[#1A73E8]/20 bg-[#F0F7FF] p-4">
+              <h2 className="thai-safe text-sm font-semibold text-[#174EA6]">
+                {isTh ? "เริ่มต้นช่วยเพื่อนใน 3 ขั้นตอน" : "How it works in 3 steps"}
+              </h2>
+              <ol className="flex flex-col gap-2 text-xs text-[#1E3A5F]">
+                <li className="thai-safe flex items-start gap-2">
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#1A73E8] text-[11px] font-bold text-white">1</span>
+                  <span>{isTh ? "แตะที่คลิปด้านซ้ายเพื่อเปิดดูในแอปจริง" : "Tap the clip to open in the real app"}</span>
+                </li>
+                <li className="thai-safe flex items-start gap-2">
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#1A73E8] text-[11px] font-bold text-white">2</span>
+                  <span>{isTh ? "ดูคลิปครบ 25 วิ กดไลก์และคอมเมนต์จริง" : "Watch 25s, like & leave a real comment"}</span>
+                </li>
+                <li className="thai-safe flex items-start gap-2">
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#1A73E8] text-[11px] font-bold text-white">3</span>
+                  <span>{isTh ? "กลับมาส่ง Buzz รับแต้มมหาลัยและปลดล็อกตั๋ว" : "Return & send Buzz to earn points & tickets"}</span>
+                </li>
+              </ol>
+            </div>
+          ) : null}
+
+          {/* Calm Up Next Queue */}
           <div className="flex flex-col gap-3 rounded-2xl border border-[#E2E8F0] bg-white p-4">
             <div className="flex items-center justify-between gap-2">
               <h2 className="thai-safe text-sm font-semibold text-[#0F172A]">
-                {isTh ? "คิวถัดไป (ปลดล็อกเมื่อส่ง Buzz คลิปปัจจุบัน)" : "Up Next in Focus Queue"}
+                {isTh ? "คิวถัดไป" : "Up Next"}
               </h2>
-              <span className="tabular-nums text-xs font-semibold text-[#64748B]">
+              <span className="tabular-nums text-xs font-medium text-[#64748B]">
                 {focusQueueList.length} {isTh ? "คลิป" : "left"}
               </span>
             </div>
@@ -1099,7 +1020,7 @@ export function BuzzHubClient({
                       </div>
                       {bounty ? (
                         <span className="tabular-nums shrink-0 rounded-full bg-[#FEF7E0] px-2 py-0.5 text-[10px] font-semibold text-[#9A4A00]">
-                          2x Bounty
+                          2x
                         </span>
                       ) : (
                         <Lock className="h-3.5 w-3.5 shrink-0 text-[#94A3B8]" aria-hidden="true" />
@@ -1111,54 +1032,15 @@ export function BuzzHubClient({
             ) : (
               <p className="thai-safe text-xs text-[#64748B]">
                 {isTh
-                  ? "คลิปด้านซ้ายคือคิวสุดท้ายที่รอคุณอยู่ในตอนนี้"
-                  : "The active clip on the left is the last one waiting for you."}
+                  ? "คลิปด้านซ้ายคือคิวสุดท้ายในตอนนี้"
+                  : "The active clip is the last one waiting for you."}
               </p>
             )}
-          </div>
-
-          <SquadReferralButton variant="banner" />
-
-          <div className="flex flex-col gap-2.5 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 text-xs text-[#475569]">
-            <h2 className="thai-safe text-xs font-semibold text-[#0F172A]">
-              {isTh ? "กติการะบบจัดคิว & แต้มมหาลัย" : "Queue & Unified Points"}
-            </h2>
-            <ul className="flex flex-col gap-2" role="list">
-              <li className="flex items-start gap-2">
-                <Target className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#B45309]" aria-hidden="true" />
-                <span className="thai-safe">
-                  <strong className="font-semibold text-[#0F172A]">2x Bounty:</strong>{" "}
-                  {isTh
-                    ? "คลิปที่มี 0–2 Buzz รับแต้มมหาลัยคูณสอง (+20 / +30 pts)"
-                    : "Clips with 0–2 Buzzes award 2x points (+20 / +30 pts)"}
-                </span>
-              </li>
-              <li className="flex items-start gap-2">
-                <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1A73E8]" aria-hidden="true" />
-                <span className="thai-safe">
-                  <strong className="font-semibold text-[#0F172A]">+Priority Buff:</strong>{" "}
-                  {isTh
-                    ? `${initialTopUniversityName ? `${formatUniversityCompact(initialTopUniversityName, locale) || initialTopUniversityName} (อันดับ 1)` : "มหาลัยอันดับ 1"} ได้บัฟดันคิวให้สมาชิกทุกคน`
-                    : "#1 University on the podium earns Priority Queue Buff"}
-                </span>
-              </li>
-              <li className="flex items-start gap-2">
-                <Flame className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#D93025]" aria-hidden="true" />
-                <span className="thai-safe">
-                  <strong className="font-semibold text-[#0F172A]">
-                    {isTh ? "ไม่จำกัดรอบ/วัน:" : "Unlimited daily:"}
-                  </strong>{" "}
-                  {isTh
-                    ? "ช่วยได้ไม่จำกัด แต่หากไม่เม้นท์จริงถูกหักแต้มมหาลัย -30 pts (3x)"
-                    : "Grind unlimited clips; fake/missing comments cost -30 pts (3x)"}
-                </span>
-              </li>
-            </ul>
           </div>
         </aside>
       </section>
 
-      {/* Row 5: Collapsible Completed / My Clips History */}
+      {/* Row 3: Collapsible Completed / My Clips History */}
       <section aria-label={t.hub.waveTitle} className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E2E8F0] bg-white px-3.5 py-2.5">
           <div className="flex flex-wrap items-center gap-2">
@@ -1166,7 +1048,7 @@ export function BuzzHubClient({
               type="button"
               onClick={() => setShowCompletedHistory((prev) => !prev)}
               aria-expanded={showCompletedHistory}
-              className="thai-safe inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-[#F8FAFC] px-3 text-xs font-semibold text-[#0F172A] ring-1 ring-[#E2E8F0] hover:bg-[#F1F5F9]"
+              className="thai-safe inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-full bg-[#F8FAFC] px-3.5 text-xs font-semibold text-[#0F172A] ring-1 ring-[#E2E8F0] transition-colors hover:bg-[#F1F5F9]"
             >
               <CheckCircle2 className="h-3.5 w-3.5 text-[#188038]" aria-hidden="true" />
               <span>
@@ -1732,6 +1614,125 @@ export function BuzzHubClient({
               </Link>
             </div>
           </M3eCard>
+        </div>
+      </section>
+
+      {/* Section 5: Secondary Activity, Daily Quests, King of the Day & Squad Invite (Calmly Below the Feed) */}
+      <section
+        aria-label={isTh ? "กิจกรรมและอันดับประจำวัน" : "Daily Activity & Standings"}
+        className="flex flex-col gap-4 border-t border-[#E2E8F0] pt-6"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="thai-safe text-sm font-semibold text-[#475569]">
+            {isTh ? "กิจกรรมประจำวัน & อันดับมหาลัย" : "Daily Quests & Standings"}
+          </h2>
+          {liveUniStanding ? (
+            <Link
+              href="/community"
+              className="thai-safe inline-flex items-center gap-1.5 text-xs font-semibold text-[#1A73E8] hover:underline"
+            >
+              <Trophy className="h-3.5 w-3.5 text-[#B45309]" aria-hidden="true" />
+              <span className="tabular-nums">
+                {myUniCompact || liveUniStanding.university}
+                {liveUniStanding.rank > 0 ? ` #${liveUniStanding.rank}` : ""} ·{" "}
+                {liveUniStanding.weekly_buzz_more.toLocaleString()} pts →
+              </span>
+            </Link>
+          ) : null}
+        </div>
+
+        <DailyQuestsBar />
+
+        <RivalAlertStrip
+          alert={rivalAlert}
+          locale={locale}
+          actionHref="/community"
+        />
+
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+          {dailyKing ? (
+            <div className="rounded-2xl border border-[#FBBC04]/50 bg-[#0F172A] p-4 text-white lg:col-span-7">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="relative shrink-0">
+                    <UserAvatar
+                      src={dailyKing.avatar_url}
+                      name={dailyKing.nickname}
+                      size="md"
+                      highlight="gold"
+                    />
+                    <span className="absolute -bottom-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-[#FBBC04] text-[#451A03] ring-2 ring-[#0F172A]">
+                      <Crown className="h-2.5 w-2.5 stroke-[2.2]" aria-hidden="true" />
+                    </span>
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-[#FBBC04]">
+                        King of the Day
+                      </span>
+                      {isCurrentUserKing ? (
+                        <span className="rounded-full bg-[#188038] px-2 py-0.5 text-[10px] font-semibold text-white">
+                          {isTh ? "คุณครองบัลลังก์" : "Your throne"}
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="thai-safe truncate text-sm font-semibold text-white">
+                      {dailyKing.nickname}
+                      {kingShortUni ? ` · ${kingShortUni}` : ""}
+                    </p>
+                    <p className="thai-safe tabular-nums text-xs text-[#CBD5E1]">
+                      {isTh
+                        ? `ช่วยเพื่อนวันนี้ ${Math.max(1, dailyKing.daily_count || dailyKing.all_time_count)} คลิป`
+                        : `${Math.max(1, dailyKing.daily_count || dailyKing.all_time_count)} clips helped today`}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openStoryModal({
+                        kind: "LEADERBOARD",
+                        eyebrow: "KING OF THE DAY",
+                        headline: `${Math.max(1, dailyKing.daily_count || dailyKing.all_time_count)} BUZZES`,
+                        subline: isTh
+                          ? "ครองบัลลังก์ King of the Day ประจำวัน"
+                          : "Holding today's King of the Day throne",
+                        name: dailyKing.nickname,
+                        university: dailyKing.university || "GSA Thailand",
+                        gsaId: dailyKing.gsa_id,
+                        avatarUrl: dailyKing.avatar_url,
+                        streakCount: isCurrentUserKing ? habitState.streakCount : undefined,
+                      })
+                    }
+                    className="thai-safe inline-flex min-h-[40px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-white/20"
+                  >
+                    <Share2 className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+                    <span>{isTh ? "แชร์ IG Story" : "IG Story"}</span>
+                  </button>
+
+                  {dailyKing.latest_clip &&
+                  dailyKing.latest_clip.creator_uid !== profile.uid &&
+                  !supportedIdsRef.current.has(dailyKing.latest_clip.clip_id) ? (
+                    <a
+                      href={dailyKing.latest_clip.video_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="taste-btn thai-safe inline-flex min-h-[40px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-[#FBBC04] px-3.5 text-xs font-bold text-[#451A03] hover:bg-[#F5B400]"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5 stroke-[2.2]" aria-hidden="true" />
+                      <span>{isTh ? "ดูคลิป King ↗" : "King's clip ↗"}</span>
+                    </a>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+          ) : null}
+
+          <div className={dailyKing ? "lg:col-span-5" : "lg:col-span-12"}>
+            <SquadReferralButton variant="banner" />
+          </div>
         </div>
       </section>
 

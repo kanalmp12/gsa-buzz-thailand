@@ -22,7 +22,7 @@ import {
   User,
   Zap,
 } from "lucide-react";
-import { BuzzBoltIcon, HoneyIcon } from "@/components/icons/PlatformIcons";
+import { HoneyIcon } from "@/components/icons/PlatformIcons";
 import { computeTicketSummary } from "@/lib/buzz";
 import {
   claimAllPendingGifts,
@@ -740,49 +740,34 @@ function AppShellInner({
               <LocaleSwitcher compact />
             </div>
           ) : (
-            <div className="flex flex-col gap-2.5 border-t border-[#E2E8F0] p-4">
-              {/* 24-Hour Pending Gift Box Strip */}
-              <button
-                type="button"
-                onClick={openGiftBoxModal}
-                className={`taste-btn thai-safe flex min-h-[40px] items-center justify-between gap-2 rounded-xl border px-3 py-1.5 text-left transition-colors ${
-                  pendingGifts.length > 0
-                    ? "border-[#D97706]/30 bg-[#FFFBEB] text-[#111315] hover:bg-[#FEF3C7]"
-                    : "border-black/[0.06] bg-[#FAF9F6] text-[#475569] hover:bg-[#F1F5F9]"
-                }`}
-              >
-                <span className="flex min-w-0 items-center gap-2">
-                  <Gift
-                    className={`h-4 w-4 shrink-0 stroke-[1.75] ${
-                      pendingGifts.length > 0
-                        ? "text-[#B45309]"
-                        : "text-[#64748B]"
-                    }`}
-                    aria-hidden="true"
-                  />
-                  <span className="truncate text-xs font-semibold">
-                    {locale === "th" ? "กล่องรางวัลรอรับ" : "Gift Vault (24h)"}
+            <div className="flex flex-col gap-3 border-t border-[#E2E8F0] p-4">
+              {/* Pending Gift Box — only shown when gifts are waiting */}
+              {pendingGifts.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={openGiftBoxModal}
+                  className="taste-btn thai-safe flex min-h-[44px] cursor-pointer items-center justify-between gap-2 rounded-xl border border-[#D97706]/30 bg-[#FFFBEB] px-3 py-2 text-left text-[#111315] transition-colors hover:bg-[#FEF3C7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8]"
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <Gift className="h-4 w-4 shrink-0 text-[#B45309] stroke-[1.75]" aria-hidden="true" />
+                    <span className="truncate text-xs font-semibold">
+                      {locale === "th" ? "กล่องรางวัลรอรับ" : "Gift Vault"}
+                    </span>
                   </span>
-                </span>
-                {pendingGifts.length > 0 ? (
                   <span className="tabular-nums shrink-0 rounded-full bg-[#111315] px-2 py-0.5 text-[10px] font-semibold text-white">
                     {pendingGifts.length} · 24h
                   </span>
-                ) : (
-                  <span className="text-[10px] font-medium text-[#94A3B8]">
-                    0
-                  </span>
-                )}
-              </button>
+                </button>
+              ) : null}
 
-              {/* Sleek Daily Check-In & Fire Streak Widget */}
+              {/* Compact 2-Action Row: Daily Check-In + Honey Gacha */}
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={performCheckIn}
-                  className={`taste-btn thai-safe flex min-h-[40px] items-center justify-between gap-1.5 rounded-xl border px-2.5 py-1.5 text-left transition-colors ${
+                  className={`taste-btn thai-safe flex min-h-[44px] cursor-pointer items-center justify-between gap-1.5 rounded-xl border px-2.5 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8] ${
                     habitState.checkedInToday
-                      ? "border-[#E2E8F0] bg-[#F8FAFC] text-[#0F172A]"
+                      ? "border-[#E2E8F0] bg-[#F8FAFC] text-[#0F172A] hover:bg-[#F1F5F9]"
                       : "border-[#FBBC04] bg-[#FFFBEB] text-[#451A03] hover:bg-[#FEF3C7]"
                   }`}
                 >
@@ -817,7 +802,7 @@ function AppShellInner({
                 <button
                   type="button"
                   onClick={openGachaModal}
-                  className="taste-btn thai-safe relative flex min-h-[40px] items-center justify-between gap-1.5 rounded-xl border border-[#FBBC04]/55 bg-[#FEF7E0] px-2.5 py-1.5 text-left text-[#451A03] transition-colors hover:bg-[#FDE68A]"
+                  className="taste-btn thai-safe relative flex min-h-[44px] cursor-pointer items-center justify-between gap-1.5 rounded-xl border border-[#FBBC04]/55 bg-[#FEF7E0] px-2.5 py-2 text-left text-[#451A03] transition-colors hover:bg-[#FDE68A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8]"
                 >
                   <span className="flex min-w-0 items-center gap-1.5">
                     <Hexagon className="h-4 w-4 shrink-0 text-[#9A4A00] stroke-[2]" aria-hidden="true" />
@@ -835,19 +820,31 @@ function AppShellInner({
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                <div className="flex flex-col rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
-                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#64748B]">
-                    <BuzzBoltIcon className="h-3 w-3" />
-                    <span>{t.ticketBar.dailyBuzzLabel}</span>
+              {/* Single Clean 3-Metric Summary Card (Replaces 3 separate stacked cards) */}
+              <div className="grid grid-cols-3 divide-x divide-[#E2E8F0] rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] py-2 text-center">
+                <div className="flex flex-col items-center px-1">
+                  <span className="thai-safe text-[10px] font-medium text-[#64748B]">
+                    {locale === "th" ? "ช่วยแล้ว" : "Helped"}
                   </span>
                   <span className="tabular-nums text-sm font-semibold text-[#0F172A]">
-                    {wallet.daily_buzz_count}
+                    {Math.max(
+                      wallet.weekly_buzz_earned,
+                      wallet.daily_buzz_count,
+                      profile.total_supports_all_time ?? 0,
+                    )}
                   </span>
                 </div>
-                <div className="flex flex-col rounded-xl border border-[#FBBC04]/45 bg-[#FEF7E0] px-3 py-2">
-                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#9A4A00]">
-                    <HoneyIcon className="h-3 w-3" />
+                <div className="flex flex-col items-center px-1">
+                  <span className="thai-safe text-[10px] font-medium text-[#64748B]">
+                    {locale === "th" ? "แต้ม" : "Points"}
+                  </span>
+                  <span className="tabular-nums text-sm font-semibold text-[#1A73E8]">
+                    {wallet.weekly_buzz_more.toLocaleString()}
+                  </span>
+                </div>
+                <div className="flex flex-col items-center px-1">
+                  <span className="inline-flex items-center gap-0.5 text-[10px] font-medium text-[#9A4A00]">
+                    <HoneyIcon className="h-2.5 w-2.5" />
                     <span>Honey</span>
                   </span>
                   <span className="tabular-nums text-sm font-semibold text-[#451A03]">
@@ -856,49 +853,36 @@ function AppShellInner({
                 </div>
               </div>
 
-              <div className="flex items-center justify-between rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-xs">
-                <span className="font-medium text-[#475569]">
-                  W{wallet.current_campaign_week} Buzz More
-                </span>
-                <span className="tabular-nums font-semibold text-[#1A73E8]">
-                  {wallet.weekly_buzz_more} pts
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between">
-                <LocaleSwitcher />
-                <span className="tabular-nums text-xs font-medium text-[#64748B]">
-                  {ticketSummary.submittedCount}/3
-                </span>
-              </div>
-
-              <Link
-                href="/profile"
-                className="taste-btn flex items-center gap-2.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5 transition-colors hover:border-[#CBD5E1] hover:bg-[#F1F5F9]"
-              >
-                <UserAvatar
-                  src={profile.avatar_url}
-                  name={profile.nickname || profile.email}
-                  size="sm"
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    <p className="thai-safe truncate text-sm font-semibold text-[#0F172A]">
-                      {profile.nickname || t.nav.newMember}
+              {/* Profile Anchor + Language Switcher */}
+              <div className="flex items-center gap-2">
+                <Link
+                  href="/profile"
+                  className="taste-btn flex min-h-[48px] min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-2 transition-colors hover:border-[#CBD5E1] hover:bg-[#F1F5F9] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8]"
+                >
+                  <UserAvatar
+                    src={profile.avatar_url}
+                    name={profile.nickname || profile.email}
+                    size="sm"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1">
+                      <p className="thai-safe truncate text-xs font-semibold text-[#0F172A]">
+                        {profile.nickname || t.nav.newMember}
+                      </p>
+                      {habitState.streakCount > 0 ? (
+                        <span className="tabular-nums inline-flex shrink-0 items-center gap-0.5 rounded-md bg-[#FCE8E6] px-1 py-0.5 text-[10px] font-semibold text-[#C5221F]">
+                          <Flame className="h-2.5 w-2.5 stroke-[2.2]" aria-hidden="true" />
+                          <span>{habitState.streakCount}</span>
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="tabular-nums truncate text-[11px] text-[#64748B]">
+                      {compactUni || profile.gsa_id || t.nav.setupRequired}
                     </p>
-                    {habitState.streakCount > 0 ? (
-                      <span className="tabular-nums inline-flex shrink-0 items-center gap-0.5 rounded-md bg-[#FCE8E6] px-1.5 py-0.5 text-[10px] font-semibold text-[#C5221F]">
-                        <Flame className="h-2.5 w-2.5 stroke-[2.2]" aria-hidden="true" />
-                        <span>{habitState.streakCount}</span>
-                      </span>
-                    ) : null}
                   </div>
-                  <p className="tabular-nums truncate text-xs text-[#64748B]">
-                    {profile.gsa_id || t.nav.setupRequired}
-                    {compactUni ? ` · ${compactUni}` : ""}
-                  </p>
-                </div>
-              </Link>
+                </Link>
+                <LocaleSwitcher compact />
+              </div>
             </div>
           )}
         </aside>

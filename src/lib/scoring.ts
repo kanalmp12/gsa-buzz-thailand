@@ -88,14 +88,15 @@ export async function computeUnifiedScoringSnapshot(
   let supportsRows: Array<Record<string, unknown>> = [];
 
   try {
+    const db = createAdminClient() ?? supabase;
     const [publicUsers, clipsRes, supportsRes] = await Promise.all([
       fetchAllPublicUsers(supabase),
-      supabase
+      db
         .from("clips")
         .select("*")
         .order("created_at", { ascending: false })
         .limit(1000),
-      supabase
+      db
         .from("supports")
         .select("*")
         .order("created_at", { ascending: false })
