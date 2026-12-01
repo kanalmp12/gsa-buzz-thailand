@@ -28,6 +28,7 @@ export interface DailyKingInfo {
   gsa_id: string;
   university: string;
   avatar_url: string | null;
+  avatar_frame?: string | null;
   daily_count: number;
   all_time_count: number;
   latest_clip: ClipItem | null;
@@ -47,6 +48,7 @@ export interface UnifiedScoringSnapshot {
   userDailyCountByUid: Record<string, number>;
   userHoneyByUid: Record<string, number>;
   userAvatarByUid: Record<string, string | null>;
+  userFrameByUid: Record<string, string>;
   totalSupportsAllTime: number;
 }
 
@@ -124,6 +126,7 @@ export async function computeUnifiedScoringSnapshot(
     social_handle: string | null;
     social_links: unknown;
     avatar_url: string | null;
+    avatar_frame: string;
     totalPoints: number;
     clipCount: number;
     supportCount: number;
@@ -150,6 +153,7 @@ export async function computeUnifiedScoringSnapshot(
         typeof row.social_handle === "string" ? row.social_handle : null,
       social_links: row.social_links,
       avatar_url: typeof row.avatar_url === "string" ? row.avatar_url : null,
+      avatar_frame: extractGsaUserMeta(row.social_links).equippedFrame ?? "none",
       totalPoints: 0,
       clipCount: 0,
       supportCount: 0,
@@ -207,6 +211,7 @@ export async function computeUnifiedScoringSnapshot(
         social_handle: null,
         social_links: [],
         avatar_url: null,
+        avatar_frame: "none",
         totalPoints: 0,
         clipCount: 0,
         supportCount: 0,
@@ -245,6 +250,7 @@ export async function computeUnifiedScoringSnapshot(
         social_handle: null,
         social_links: [],
         avatar_url: null,
+        avatar_frame: "none",
         totalPoints: 0,
         clipCount: 0,
         supportCount: 0,
@@ -328,6 +334,7 @@ export async function computeUnifiedScoringSnapshot(
   const userDailyCountByUid: Record<string, number> = {};
   const userHoneyByUid: Record<string, number> = {};
   const userAvatarByUid: Record<string, string | null> = {};
+  const userFrameByUid: Record<string, string> = {};
 
   for (const u of usersMap.values()) {
     userPointsByUid[u.uid] = u.totalPoints;
@@ -335,6 +342,7 @@ export async function computeUnifiedScoringSnapshot(
     userDailyCountByUid[u.uid] = u.dailySupportCount;
     userHoneyByUid[u.uid] = u.honeyEarned;
     userAvatarByUid[u.uid] = u.avatar_url;
+    userFrameByUid[u.uid] = u.avatar_frame;
   }
 
   // Build Top Bosses (individual leaderboard)
@@ -356,6 +364,7 @@ export async function computeUnifiedScoringSnapshot(
     social_handle: u.social_handle,
     social_links: sanitizeSocialLinks(u.social_links, u.social_handle),
     avatar_url: u.avatar_url,
+    avatar_frame: u.avatar_frame,
     weekly_honey_earned: u.honeyEarned,
     weekly_buzz_more: u.totalPoints,
     weekly_support_count: u.supportCount,
@@ -375,6 +384,7 @@ export async function computeUnifiedScoringSnapshot(
         uid: string;
         nickname: string;
         avatar_url: string | null;
+        avatar_frame: string;
         points: number;
       }>;
     }
@@ -401,40 +411,51 @@ export async function computeUnifiedScoringSnapshot(
         uid: u.uid,
         nickname: u.nickname,
         avatar_url: u.avatar_url,
+        avatar_frame: u.avatar_frame,
         points: u.totalPoints,
       });
     }
     uniMap.set(key, prev);
   }
 
+  const calcPower = (pts: number, contributors: number) =>
+    Math.round(pts / Math.sqrt(Math.max(1, contributors)));
+
   const sortedUnis = Array.from(uniMap.values())
     .filter((u) => u.totalPoints > 0 || u.contributors > 0)
     .sort(
       (a, b) =>
+        calcPower(b.totalPoints, b.contributors) -
+          calcPower(a.totalPoints, a.contributors) ||
         b.totalPoints - a.totalPoints ||
-        b.contributors - a.contributors ||
         a.university.localeCompare(b.university),
     );
 
-  const topUniversities: UniversityRankingEntry[] = sortedUnis.map((u, idx) => ({
-    rank: idx + 1,
-    university: u.university,
-    weekly_buzz_more: u.totalPoints,
-    total_honey: u.totalHoney,
-    contributor_count: Math.max(1, u.contributors),
-    top_contributor_avatars: [...u.contributorList]
-      .sort((a, b) => b.points - a.points)
-      .slice(0, 4)
-      .map((c) => ({
-        uid: c.uid,
-        nickname: c.nickname,
-        avatar_url: c.avatar_url,
-      })),
-    is_my_university: Boolean(
-      myUniversity &&
-        u.university.trim().toLowerCase() === myUniversity.trim().toLowerCase(),
-    ),
-  }));
+  const topUniversities: UniversityRankingEntry[] = sortedUnis.map((u, idx) => {
+    const activeCount = Math.max(1, u.contributors);
+    return {
+      rank: idx + 1,
+      university: u.university,
+      weekly_buzz_more: u.totalPoints,
+      campus_power_score: calcPower(u.totalPoints, activeCount),
+      avg_points_per_member: Math.round(u.totalPoints / activeCount),
+      total_honey: u.totalHoney,
+      contributor_count: activeCount,
+      top_contributor_avatars: [...u.contributorList]
+        .sort((a, b) => b.points - a.points)
+        .slice(0, 4)
+        .map((c) => ({
+          uid: c.uid,
+          nickname: c.nickname,
+          avatar_url: c.avatar_url,
+          avatar_frame: c.avatar_frame,
+        })),
+      is_my_university: Boolean(
+        myUniversity &&
+          u.university.trim().toLowerCase() === myUniversity.trim().toLowerCase(),
+      ),
+    };
+  });
 
   const seasonGrandRanking: SeasonGrandRankingEntry[] = sortedUnis.map(
     (u, idx) => ({
@@ -479,6 +500,7 @@ export async function computeUnifiedScoringSnapshot(
         gsa_id: kingUser.gsa_id,
         university: kingUser.university,
         avatar_url: kingUser.avatar_url,
+        avatar_frame: kingUser.avatar_frame,
         daily_count: kingUser.dailySupportCount,
         all_time_count: kingUser.supportCount,
         latest_clip: kingClip
@@ -501,6 +523,7 @@ export async function computeUnifiedScoringSnapshot(
     userDailyCountByUid,
     userHoneyByUid,
     userAvatarByUid,
+    userFrameByUid,
     totalSupportsAllTime: supportsRows.length,
   };
 }

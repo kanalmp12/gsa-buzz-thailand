@@ -8,7 +8,8 @@ export interface VideoEmbedMeta {
 }
 
 /**
- * Extracts embeddable iframe URLs and thumbnail previews from TikTok, YouTube Shorts/Watch, and Instagram Reels URLs.
+ * Extracts autoplaying muted embeddable iframe URLs and thumbnail previews from
+ * TikTok, YouTube Shorts/Watch, and Instagram Reels URLs.
  */
 export function getVideoEmbedMeta(
   rawUrl: string | null | undefined,
@@ -29,7 +30,7 @@ export function getVideoEmbedMeta(
     const host = parsed.hostname.toLowerCase();
     const path = parsed.pathname;
 
-    // 1. YouTube Shorts / YouTube Watch / youtu.be
+    // 1. YouTube Shorts / YouTube Watch / youtu.be (muted autoplay inline)
     if (host.includes("youtube.com") || host.includes("youtu.be")) {
       let ytId: string | null = null;
 
@@ -48,14 +49,14 @@ export function getVideoEmbedMeta(
         return {
           platform: "SHORTS",
           videoId: ytId,
-          embedUrl: `https://www.youtube.com/embed/${ytId}?rel=0&modestbranding=1&playsinline=1`,
+          embedUrl: `https://www.youtube.com/embed/${ytId}?autoplay=1&mute=1&playsinline=1&loop=1&playlist=${ytId}&rel=0&modestbranding=1`,
           thumbnailUrl: `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`,
         };
       }
       return { ...defaultMeta, platform: "SHORTS" };
     }
 
-    // 2. TikTok (/video/1234567890)
+    // 2. TikTok (/video/1234567890) — TikTok Player v1 supports autoplay=1&muted=1
     if (host.includes("tiktok.com")) {
       const match = path.match(/\/video\/(\d{10,25})/);
       if (match?.[1]) {
@@ -63,7 +64,7 @@ export function getVideoEmbedMeta(
         return {
           platform: "TIKTOK",
           videoId,
-          embedUrl: `https://www.tiktok.com/embed/v2/${videoId}`,
+          embedUrl: `https://www.tiktok.com/player/v1/${videoId}?autoplay=1&muted=1&rel=0&loop=1`,
           thumbnailUrl: null,
         };
       }

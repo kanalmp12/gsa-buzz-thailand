@@ -38,6 +38,7 @@ import {
 import { buildShadowCopyComment } from "@/lib/shadow-codec";
 import { formatUniversityCompact } from "@/lib/universities";
 import { getVideoEmbedMeta, type VideoEmbedMeta } from "@/lib/video-embed";
+import type { AvatarFrameId } from "@/lib/avatar-frames";
 import type { ClipItem, SupportKudosItem, SupportSource } from "@/types/buzz";
 
 const PREF_PLATFORM_STORAGE_KEY = "gsa_buzz_pref_platform";
@@ -364,6 +365,7 @@ export function ClipQueueCard({
             src={clip.creator_avatar_url}
             name={clip.creator_name}
             size="md"
+            frame={(clip.creator_frame as AvatarFrameId | undefined) ?? "none"}
           />
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -448,37 +450,41 @@ export function ClipQueueCard({
               loading="lazy"
             />
             {showPeerActionControls && !alreadySupported ? (
-              <a
-                href={activeLink?.url ?? clip.video_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={handleOpenRealApp}
-                aria-label={isTh ? `แตะเพื่อดูใน ${activePlatformName}` : `Tap to watch in ${activePlatformName}`}
-                className="absolute inset-0 z-10 flex items-end justify-center bg-gradient-to-t from-black/45 via-transparent to-transparent pb-5"
-              >
-                <span className="thai-safe inline-flex min-h-[44px] items-center gap-2 rounded-full bg-white/95 px-5 text-sm font-semibold text-[#0F172A] shadow-lg">
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-center bg-gradient-to-t from-black/65 via-black/20 to-transparent px-3 pb-4 pt-10">
+                <a
+                  href={activeLink?.url ?? clip.video_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={handleOpenRealApp}
+                  aria-label={isTh ? `เปิดดูใน ${activePlatformName} แล้วเม้นต์จริง` : `Watch & comment in ${activePlatformName}`}
+                  className="pointer-events-auto thai-safe inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full bg-white/95 px-5 text-xs font-semibold text-[#0F172A] shadow-lg transition-colors hover:bg-white sm:text-sm"
+                >
                   {hasStartedWatch ? (
                     isWatchUnlocked ? (
                       <>
-                        <CheckCircle2 className="h-4 w-4 text-[#188038]" aria-hidden="true" />
-                        {isTh ? "ดูครบแล้ว กดส่ง Buzz ด้านล่าง" : "Done — send your Buzz below"}
+                        <CheckCircle2 className="h-4 w-4 shrink-0 text-[#188038]" aria-hidden="true" />
+                        <span>{isTh ? "ครบ 25 วิแล้ว · กดส่ง Buzz ด้านล่าง" : "25s complete · send Buzz below"}</span>
                       </>
                     ) : (
                       <>
-                        <Clock className="h-4 w-4" aria-hidden="true" />
+                        <Clock className="h-4 w-4 shrink-0 text-[#1A73E8]" aria-hidden="true" />
                         <span className="tabular-nums">
-                          {isTh ? `เหลือ ${secondsLeft} วิ · แตะเพื่อดูต่อ` : `${secondsLeft}s left · tap to continue`}
+                          {isTh ? `เหลือ ${secondsLeft} วิ · เปิดดูต่อใน ${activePlatformName}` : `${secondsLeft}s left · continue in ${activePlatformName}`}
                         </span>
                       </>
                     )
                   ) : (
                     <>
-                      <Play className="h-4 w-4 fill-current" aria-hidden="true" />
-                      {isTh ? `แตะเพื่อดูใน ${activePlatformName}` : `Tap to watch in ${activePlatformName}`}
+                      <Play className="h-4 w-4 shrink-0 fill-current" aria-hidden="true" />
+                      <span>
+                        {isTh
+                          ? `เปิดใน ${activePlatformName} (ดู 25 วิ + เม้นต์ในแอปจริง)`
+                          : `Open ${activePlatformName} (25s + comment in app)`}
+                      </span>
                     </>
                   )}
-                </span>
-              </a>
+                </a>
+              </div>
             ) : null}
           </div>
         ) : (

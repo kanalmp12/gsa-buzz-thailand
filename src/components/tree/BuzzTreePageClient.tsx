@@ -17,6 +17,7 @@ import {
 } from "@/components/shared/CommunityBuzzTree";
 import { SquadReferralButton } from "@/components/shared/SquadReferralButton";
 import { UserAvatar } from "@/components/shared/UserAvatar";
+import type { AvatarFrameId } from "@/lib/avatar-frames";
 import { formatUniversityCompact } from "@/lib/universities";
 
 export interface BuzzTreePageClientProps {
@@ -26,6 +27,7 @@ export interface BuzzTreePageClientProps {
     nickname: string;
     university: string;
     avatar_url: string | null;
+    avatar_frame?: string | null;
     buzzCount: number;
   }>;
   topUniversities: Array<{
@@ -182,7 +184,7 @@ export function BuzzTreePageClient({
                     <span className="tabular-nums w-5 text-xs font-bold text-[#64748B]">
                       #{i + 1}
                     </span>
-                    <UserAvatar src={w.avatar_url} name={w.nickname} size="sm" />
+                    <UserAvatar src={w.avatar_url} name={w.nickname} size="sm" frame={(w.avatar_frame as AvatarFrameId | undefined) ?? "none"} />
                     <div className="min-w-0">
                       <p className="thai-safe truncate text-xs font-semibold text-[#0F172A]">
                         {w.nickname}

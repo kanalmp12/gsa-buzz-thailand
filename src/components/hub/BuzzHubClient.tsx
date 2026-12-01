@@ -91,6 +91,7 @@ import type {
 import { SquadReferralButton } from "@/components/shared/SquadReferralButton";
 import { BuzzerHiveBar, type UniversityStanding } from "./BuzzerHiveBar";
 import { ClipQueueCard } from "./ClipQueueCard";
+import { FirstTimeGuideModal } from "./FirstTimeGuideModal";
 import { appendClipComment } from "./ClipSocial";
 import { KudosDrawer, type ConfirmBuzzSuccessPayload } from "./KudosDrawer";
 import { TicketStatusBar } from "./TicketStatusBar";
@@ -175,6 +176,7 @@ export function BuzzHubClient({
     source: SupportSource;
   } | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
 
   // Inline 2-step confirmation for Guaranteed 10-Buzz VIP Pin activation
   const [confirmSpotlightClipId, setConfirmSpotlightClipId] = useState<
@@ -189,6 +191,19 @@ export function BuzzHubClient({
 
   useEffect(() => {
     const localIds = getLocalSupportedClipIds(profile.uid);
+    try {
+      const seenKey = `gsa_buzz_guide_seen_v1:${profile.uid}`;
+      const hasHelped =
+        localIds.size > 0 ||
+        wallet.weekly_buzz_earned > 0 ||
+        wallet.daily_buzz_count > 0 ||
+        (profile.total_supports_all_time ?? 0) > 0;
+      if (!hasHelped && window.localStorage.getItem(seenKey) !== "1") {
+        setGuideOpen(true);
+      }
+    } catch {
+      // ignore
+    }
     const savedSkips = getDailySkippedIds(profile.uid);
     const savedVip = getLocalVipPin(profile.uid);
 
@@ -808,6 +823,15 @@ export function BuzzHubClient({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setGuideOpen(true)}
+            className="thai-safe inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-white px-3.5 text-xs font-semibold text-[#475569] transition-colors hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+          >
+            <Lightbulb className="h-3.5 w-3.5 text-[#1A73E8] stroke-[2]" aria-hidden="true" />
+            <span>{isTh ? "วิธีเล่น" : "Guide"}</span>
+          </button>
+
           <span className="tabular-nums inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-white px-3.5 text-xs font-semibold text-[#0F172A]">
             <Zap className="h-3.5 w-3.5 text-[#1A73E8] stroke-[2.2]" aria-hidden="true" />
             <span className="thai-safe">
@@ -1778,6 +1802,18 @@ export function BuzzHubClient({
           </div>
         </div>
       </section>
+
+      <FirstTimeGuideModal
+        open={guideOpen}
+        onClose={() => {
+          setGuideOpen(false);
+          try {
+            window.localStorage.setItem(`gsa_buzz_guide_seen_v1:${profile.uid}`, "1");
+          } catch {
+            // ignore
+          }
+        }}
+      />
 
       <KudosDrawer
         clip={selectedBuzzTarget?.clip ?? null}

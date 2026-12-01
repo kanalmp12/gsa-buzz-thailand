@@ -509,6 +509,57 @@ m3e-linear-progress-indicator {
   animation: gsa-frame-rotate 3.6s linear infinite;
 }
 
+.gsa-frame-comment-spark::before {
+  background: conic-gradient(
+    from 0deg,
+    #0284c7,
+    #38bdf8,
+    #e0f2fe,
+    #1a73e8,
+    #0284c7
+  );
+  animation: gsa-frame-rotate 3.8s linear infinite;
+}
+
+.gsa-frame-honey-royal::before {
+  background: conic-gradient(
+    from 90deg,
+    #92400e,
+    #f59e0b,
+    #fef3c7,
+    #d97706,
+    #92400e
+  );
+  box-shadow: 0 0 8px rgba(217, 119, 6, 0.35);
+  animation: gsa-frame-rotate 4.4s linear infinite;
+}
+
+.gsa-frame-emerald-tree::before {
+  background: conic-gradient(
+    from 0deg,
+    #137333,
+    #34a853,
+    #bbf7d0,
+    #188038,
+    #137333
+  );
+  animation: gsa-frame-rotate 4.6s linear infinite;
+}
+
+.gsa-frame-legend-prism::before {
+  background: conic-gradient(
+    from 0deg,
+    #4285f4,
+    #ea4335,
+    #fbbc04,
+    #34a853,
+    #fef08a,
+    #4285f4
+  );
+  box-shadow: 0 0 12px rgba(66, 133, 244, 0.4);
+  animation: gsa-frame-rotate 2.8s linear infinite;
+}
+
 .mobile-nav-safe-pad {
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
 }

@@ -515,6 +515,35 @@ export function InboxClient({ kudosItems, currentWeekId }: InboxClientProps) {
           </div>
         </div>
 
+        {/* Source Clip Context Bar — Always clear which clip this comment came from */}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs">
+          <div className="flex min-w-0 items-center gap-2">
+            {item.platform ? (
+              <PlatformIcon platform={item.platform} className="h-3.5 w-3.5 shrink-0" />
+            ) : null}
+            <span className="thai-safe truncate font-medium text-[#475569]">
+              {locale === "th" ? "จากคลิป:" : "On clip:"}{" "}
+              <strong className="font-semibold text-[#0F172A]">
+                {item.mission_number
+                  ? `${t.hub.missionLabel}${item.mission_number}`
+                  : platformLabel(item.platform ?? "OTHER")}
+              </strong>
+              {item.help_prompt ? ` · “${item.help_prompt}”` : ""}
+            </span>
+          </div>
+          {item.video_url ? (
+            <a
+              href={item.video_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="thai-safe inline-flex shrink-0 cursor-pointer items-center gap-1 font-semibold text-[#1A73E8] hover:underline"
+            >
+              <span>{locale === "th" ? "เปิดดูคลิปต้นทาง" : "Open clip"}</span>
+              <ExternalLink className="h-3 w-3 stroke-[2]" aria-hidden="true" />
+            </a>
+          ) : null}
+        </div>
+
         {/* Body Large 16px Thai-safe Kudos text */}
         <p className="thai-safe break-words text-base leading-relaxed text-[#1A1A18]">
           {item.kudos_message}

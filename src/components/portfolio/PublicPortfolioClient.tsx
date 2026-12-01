@@ -17,6 +17,8 @@ import { PlatformIcon } from "@/components/icons/PlatformIcons";
 import { UserAvatar } from "@/components/shared/UserAvatar";
 import { StoryFlexModal } from "@/components/shared/StoryFlexModal";
 import { platformLabel } from "@/lib/buzz";
+import { mergeClipsWithLocalBackup } from "@/lib/local-backup";
+import type { AvatarFrameId } from "@/lib/avatar-frames";
 import { getVideoEmbedMeta, type VideoEmbedMeta } from "@/lib/video-embed";
 import type { ClipItem, StoryCardPayload } from "@/types/buzz";
 
@@ -26,6 +28,7 @@ export interface PublicPortfolioData {
   nickname: string;
   university: string;
   avatar_url: string | null;
+  avatar_frame?: AvatarFrameId | null;
   total_points: number;
   total_supports: number;
   total_buzz_received: number;
@@ -127,6 +130,15 @@ export function PublicPortfolioClient({
 }) {
   const [copiedLink, setCopiedLink] = useState(false);
   const [storyOpen, setStoryOpen] = useState(false);
+  const [displayClips, setDisplayClips] = useState<ClipItem[]>(
+    () => portfolio?.clips ?? [],
+  );
+
+  useEffect(() => {
+    if (!portfolio) return;
+    const merged = mergeClipsWithLocalBackup(portfolio.uid, portfolio.clips);
+    setDisplayClips(merged);
+  }, [portfolio]);
 
   if (!portfolio) {
     return (
@@ -185,7 +197,7 @@ export function PublicPortfolioClient({
     kind: "PROFILE",
     eyebrow: "GSA AMBASSADOR PORTFOLIO",
     headline: `${portfolio.total_points.toLocaleString()} PTS`,
-    subline: `${portfolio.clips.length} Missions · ${portfolio.total_buzz_received} Buzzes Received`,
+    subline: `${displayClips.length} Missions · ${portfolio.total_buzz_received} Buzzes Received`,
     name: portfolio.nickname,
     university: portfolio.university,
     gsaId: portfolio.gsa_id,
@@ -230,6 +242,7 @@ export function PublicPortfolioClient({
                 src={portfolio.avatar_url}
                 name={portfolio.nickname}
                 size="xl"
+                frame={portfolio.avatar_frame}
               />
               <div className="flex min-w-0 flex-col gap-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -294,7 +307,7 @@ export function PublicPortfolioClient({
                 คลิปภารกิจ
               </span>
               <span className="tabular-nums text-xl font-bold text-[#111315]">
-                {portfolio.clips.length}
+                {displayClips.length}
               </span>
             </div>
             <div className="flex flex-col gap-0.5 rounded-xl bg-[#FAF9F6] px-4 py-3">
@@ -327,20 +340,20 @@ export function PublicPortfolioClient({
         <section className="flex flex-col gap-4">
           <div className="flex items-center justify-between">
             <h2 className="thai-safe text-base font-bold text-[#111315]">
-              ผลงานภารกิจรายสัปดาห์ ({portfolio.clips.length})
+              ผลงานภารกิจรายสัปดาห์ ({displayClips.length})
             </h2>
             <span className="thai-safe text-xs text-[#64748B]">
               Google Student Ambassador Thailand
             </span>
           </div>
 
-          {portfolio.clips.length === 0 ? (
+          {displayClips.length === 0 ? (
             <div className="rounded-2xl border border-black/5 bg-white p-10 text-center text-sm text-[#64748B]">
               ยังไม่มีคลิปภารกิจที่เผยแพร่ในโปรไฟล์นี้
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-              {portfolio.clips.map((clip) => (
+              {displayClips.map((clip) => (
                 <PortfolioClipCard key={clip.clip_id} clip={clip} />
               ))}
             </div>

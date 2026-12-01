@@ -1085,53 +1085,22 @@ export function mergeFeedbackWithLocalBackup(
 }
 
 /**
- * Merges server-aggregated university totals with ONLY unsynced local deltas
- * and local fake-comment penalties (-30 pts) so Podium and Profile stay 100% synced.
+ * Returns server-aggregated university totals directly (single DB source of truth
+ * across all devices — zero per-device localStorage score split).
  */
 export function mergeUniversitiesWithLocalPoints(
   uid: string,
   myUniversity: string | null | undefined,
   serverUnis: UniversityRankingEntry[],
 ): UniversityRankingEntry[] {
-  const backup = readLocalBackup(uid);
-  const uni = (myUniversity ?? "").trim();
-  const pendingDelta = getLocalPendingBonusPoints(uid);
-
-  const cloned = serverUnis.map((entry) => {
-    const penalty = Number(
-      backup.universityPenaltyPoints[entry.university] ?? 0,
-    );
-    return {
-      ...entry,
-      weekly_buzz_more: Math.max(0, entry.weekly_buzz_more - penalty),
-    };
-  });
-
-  if (uni && pendingDelta > 0) {
-    const existing = cloned.find(
-      (u) =>
-        u.is_my_university ||
-        u.university.trim().toLowerCase() === uni.toLowerCase(),
-    );
-    if (existing) {
-      existing.weekly_buzz_more += pendingDelta;
-      existing.is_my_university = true;
-    } else {
-      cloned.push({
-        rank: cloned.length + 1,
-        university: uni,
-        weekly_buzz_more: pendingDelta,
-        total_honey: 0,
-        contributor_count: 1,
-        is_my_university: true,
-      });
-    }
-  }
-
-  cloned.sort((a, b) => b.weekly_buzz_more - a.weekly_buzz_more);
-  return cloned.map((u, idx) => ({
-    ...u,
-    rank: idx + 1,
+  void uid;
+  const uni = (myUniversity ?? "").trim().toLowerCase();
+  return serverUnis.map((entry, idx) => ({
+    ...entry,
+    rank: entry.rank || idx + 1,
+    is_my_university:
+      entry.is_my_university ||
+      Boolean(uni && entry.university.trim().toLowerCase() === uni),
   }));
 }
 
@@ -1143,7 +1112,6 @@ export function mergeWalletWithLocalBackup(
   mergedMyClips: ClipItem[],
 ): { wallet: WalletSummary; weeklySupportCount: number } {
   const backup = readLocalBackup(uid);
-  const pendingDelta = getLocalPendingBonusPoints(uid);
 
   const serverDay = String(
     serverWallet.bangkok_date || getBangkokDateString(),
@@ -1177,10 +1145,10 @@ export function mergeWalletWithLocalBackup(
     mergedBacklogSubmitted,
   );
 
-  // Unified score: server unified score + unsynced local pending delta
-  const unifiedWeeklyPts = serverWallet.weekly_buzz_more + pendingDelta;
+  // Unified DB source of truth: identical points on iPhone, iPad & Desktop
+  const unifiedWeeklyPts = serverWallet.weekly_buzz_more;
   const unifiedSeasonPts = Math.max(
-    serverWallet.season_buzz_more + pendingDelta,
+    serverWallet.season_buzz_more,
     unifiedWeeklyPts,
   );
 
@@ -2201,7 +2169,7 @@ export function awardBeeReactionPoints(uid: string, myUniversity?: string | null
 }
 
 const STORY_SHARE_BONUS_KEY = "gsa_buzz_story_share_v1";
-const STORY_SHARED_EVER_KEY = "gsa_buzz_story_shared_ever_v1";
+const STORY_SHARE_DAYS_KEY = "gsa_buzz_story_share_days_v1";
 const EQUIPPED_FRAME_KEY = "gsa_buzz_equipped_frame_v1";
 export const STORY_SHARE_DAILY_POINTS = 10;
 
@@ -2217,16 +2185,21 @@ export function hasClaimedStoryShareToday(uid: string): boolean {
   }
 }
 
-export function hasEverSharedStory(uid: string): boolean {
-  if (typeof window === "undefined" || !uid) return false;
+export function getStoryShareDayCount(uid: string): number {
+  if (typeof window === "undefined" || !uid) return 0;
   try {
-    return (
-      window.localStorage.getItem(`${STORY_SHARED_EVER_KEY}:${uid}`) === "1" ||
-      hasClaimedStoryShareToday(uid)
-    );
+    const raw = JSON.parse(
+      window.localStorage.getItem(`${STORY_SHARE_DAYS_KEY}:${uid}`) ?? "[]",
+    ) as unknown;
+    const days = Array.isArray(raw) ? raw.filter((x) => typeof x === "string") : [];
+    return days.length || (hasClaimedStoryShareToday(uid) ? 1 : 0);
   } catch {
-    return false;
+    return hasClaimedStoryShareToday(uid) ? 1 : 0;
   }
+}
+
+export function hasEverSharedStory(uid: string): boolean {
+  return getStoryShareDayCount(uid) > 0;
 }
 
 export function getLocalEquippedFrame(uid: string): string {
@@ -2247,30 +2220,47 @@ export function setLocalEquippedFrame(uid: string, frameId: string): void {
   }
 }
 
-/** Awards +10 University Points once per Bangkok day when sharing/saving an IG Story card & unlocks Story Halo frame. */
+/** Awards +10 University Points once per Bangkok day when sharing/saving an IG Story card & tracks days toward Story Halo frame (2 days). */
 export function recordStoryShareBonus(
   uid: string,
   myUniversity?: string | null,
-): { awarded: boolean; points: number; unlockedStoryFrame: boolean } {
+): { awarded: boolean; points: number; unlockedStoryFrame: boolean; totalDays: number } {
   if (typeof window === "undefined" || !uid) {
-    return { awarded: false, points: 0, unlockedStoryFrame: false };
+    return { awarded: false, points: 0, unlockedStoryFrame: false, totalDays: 0 };
   }
   const today = getBangkokDateString();
-  const alreadySharedEver = hasEverSharedStory(uid);
+  let days: string[] = [];
   try {
-    window.localStorage.setItem(`${STORY_SHARED_EVER_KEY}:${uid}`, "1");
+    const raw = JSON.parse(
+      window.localStorage.getItem(`${STORY_SHARE_DAYS_KEY}:${uid}`) ?? "[]",
+    ) as unknown;
+    if (Array.isArray(raw)) {
+      days = raw.filter((x): x is string => typeof x === "string");
+    }
   } catch {
-    // ignore
+    days = [];
   }
-  const unlockedStoryFrame = !alreadySharedEver;
+  const prevCount = days.length;
+  if (!days.includes(today)) {
+    days.push(today);
+    try {
+      window.localStorage.setItem(
+        `${STORY_SHARE_DAYS_KEY}:${uid}`,
+        JSON.stringify(days.slice(-30)),
+      );
+    } catch {
+      // ignore
+    }
+  }
+  const unlockedStoryFrame = prevCount < 2 && days.length >= 2;
 
   if (hasClaimedStoryShareToday(uid)) {
-    return { awarded: false, points: 0, unlockedStoryFrame };
+    return { awarded: false, points: 0, unlockedStoryFrame, totalDays: days.length };
   }
   try {
     window.localStorage.setItem(`${STORY_SHARE_BONUS_KEY}:${uid}`, today);
   } catch {
-    return { awarded: false, points: 0, unlockedStoryFrame };
+    return { awarded: false, points: 0, unlockedStoryFrame, totalDays: days.length };
   }
   const store = readStore();
   const current = normalizeEntry(store[uid]);
@@ -2292,6 +2282,7 @@ export function recordStoryShareBonus(
     awarded: true,
     points: STORY_SHARE_DAILY_POINTS,
     unlockedStoryFrame,
+    totalDays: days.length,
   };
 }
 

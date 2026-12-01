@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getThreeTierLeaderboards } from "@/lib/leaderboards";
 import { sanitizeSocialLinks } from "@/lib/social";
+import { extractGsaUserMeta } from "@/lib/gsa-meta";
 import { CommunityLoader } from "@/components/community/CommunityLoader";
 import type { DirectoryMember } from "@/types/buzz";
 
@@ -50,6 +51,7 @@ export default async function CommunityPage() {
       social_handle: legacyHandle,
       social_links: sanitizeSocialLinks(row.social_links, legacyHandle),
       avatar_url: typeof row.avatar_url === "string" ? row.avatar_url : null,
+      avatar_frame: extractGsaUserMeta(row.social_links).equippedFrame ?? "none",
       total_supports_all_time: Number(row.total_supports_all_time ?? 0),
     };
   });

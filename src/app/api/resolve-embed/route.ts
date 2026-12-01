@@ -92,7 +92,7 @@ export async function GET(request: Request) {
             embed = {
               platform: "TIKTOK",
               videoId,
-              embedUrl: `https://www.tiktok.com/embed/v2/${videoId}`,
+              embedUrl: `https://www.tiktok.com/player/v1/${videoId}?autoplay=1&muted=1&rel=0&loop=1`,
               thumbnailUrl:
                 typeof data.thumbnail_url === "string"
                   ? data.thumbnail_url

@@ -46,6 +46,7 @@ import { AchievementSvgIcon } from "@/components/profile/AchievementsShowcase";
 import { RivalAlertStrip } from "@/components/shared/RivalAlertStrip";
 import { SquadReferralButton } from "@/components/shared/SquadReferralButton";
 import { UserAvatar } from "@/components/shared/UserAvatar";
+import type { AvatarFrameId } from "@/lib/avatar-frames";
 import { useAppShell } from "@/components/shell/AppShellContext";
 import {
   computePublicShowcaseBadges,
@@ -116,6 +117,7 @@ export function CommunityClient({
   const isTh = locale === "th";
   const {
     profile,
+    equippedFrame,
     myClips,
     wallet,
     setWallet,
@@ -133,6 +135,7 @@ export function CommunityClient({
   >("live");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedUniversity, setSelectedUniversity] = useState<string>("ALL");
+  const [uniRankMode, setUniRankMode] = useState<"power" | "avg" | "total">("power");
 
   // Local Hall of Fame state (supports immediate update after admin backfill)
   const [hallOfFame, setHallOfFame] = useState<HallOfFameEntry[]>(
@@ -174,16 +177,38 @@ export function CommunityClient({
 
   const { topBosses, topUniversities: serverTopUniversities } =
     leaderboards.liveWeeklyArena;
-  const topUniversities = useMemo(
-    () =>
-      mergeUniversitiesWithLocalPoints(
-        profile.uid,
-        profile.university,
-        serverTopUniversities,
-      ),
+  const topUniversities = useMemo(() => {
+    const base = mergeUniversitiesWithLocalPoints(
+      profile.uid,
+      profile.university,
+      serverTopUniversities,
+    ).map((u) => {
+      const n = Math.max(1, u.contributor_count || 1);
+      const power = u.campus_power_score ?? Math.round(u.weekly_buzz_more / Math.sqrt(n));
+      const avg = u.avg_points_per_member ?? Math.round(u.weekly_buzz_more / n);
+      return {
+        ...u,
+        campus_power_score: power,
+        avg_points_per_member: avg,
+      };
+    });
+
+    const metric = (u: (typeof base)[number]) =>
+      uniRankMode === "power"
+        ? u.campus_power_score
+        : uniRankMode === "avg"
+          ? u.avg_points_per_member
+          : u.weekly_buzz_more;
+
+    base.sort(
+      (a, b) =>
+        metric(b) - metric(a) ||
+        b.weekly_buzz_more - a.weekly_buzz_more ||
+        a.university.localeCompare(b.university),
+    );
+    return base.map((u, idx) => ({ ...u, rank: idx + 1 }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [profile.uid, profile.university, serverTopUniversities, cheerVersion, wallet.weekly_buzz_more],
-  );
+  }, [profile.uid, profile.university, serverTopUniversities, uniRankMode]);
   const rivalAlert = useMemo(
     () => computeRivalAlert(topUniversities, profile.university),
     [topUniversities, profile.university],
@@ -207,6 +232,33 @@ export function CommunityClient({
     }
     return map;
   }, [directory, profile.uid, profile.avatar_url]);
+
+  const frameByUid = useMemo(() => {
+    const map = new Map<string, AvatarFrameId>();
+    for (const m of directory) {
+      if (m.uid && m.avatar_frame && m.avatar_frame !== "none") {
+        map.set(m.uid, m.avatar_frame as AvatarFrameId);
+      }
+    }
+    for (const b of topBosses) {
+      if (b.uid && b.avatar_frame && b.avatar_frame !== "none") {
+        map.set(b.uid, b.avatar_frame as AvatarFrameId);
+      }
+    }
+    if (profile.uid) {
+      map.set(profile.uid, equippedFrame);
+    }
+    return map;
+  }, [directory, topBosses, profile.uid, equippedFrame]);
+
+  const resolveFrame = (
+    uid: string | null | undefined,
+    direct?: string | null,
+  ): AvatarFrameId => {
+    if (uid && uid === profile.uid) return equippedFrame;
+    if (direct && direct !== "none") return direct as AvatarFrameId;
+    return (uid ? frameByUid.get(uid) : undefined) ?? "none";
+  };
 
   const resolveAvatarUrl = (
     uid: string | null | undefined,
@@ -550,8 +602,8 @@ export function CommunityClient({
                   </h2>
                   <p className="thai-safe text-xs text-[#64748B]">
                     {locale === "th"
-                      ? "ทุกแต้มจากการช่วยเพื่อน (+10/+20 Bounty) ส่งคลิป (+15) และแจก Honey (+10/Honey) ไหลรวมเข้าคะแนนมหาวิทยาลัยโดยตรง"
-                      : "All points from Buzzing (+10/+20 Bounty), submitting clips (+15), and Honey (+10/Honey) funnel directly into your university total."}
+                      ? "ใช้คะแนนสมดุล (Power Score = คะแนนรวม ÷ √ผู้ร่วมดัน) เพื่อให้มหาลัยที่มี GSA คนเดียวหรือคนน้อยสู้ได้อย่างเท่าเทียม"
+                      : "Ranked by Fair Power Score (Total ÷ √Contributors) so solo ambassadors and smaller campuses compete equally."}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -590,6 +642,49 @@ export function CommunityClient({
                   ) : null}
                   <SquadReferralButton variant="compact" />
                 </div>
+              </div>
+
+              {/* Fair Campus Ecosystem Mode Switcher (Power / Avg / Total) */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="inline-flex items-center gap-1 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-1">
+                  {(
+                    [
+                      {
+                        id: "power",
+                        th: "สมดุล (Power)",
+                        en: "Fair Power",
+                      },
+                      {
+                        id: "avg",
+                        th: "เฉลี่ย/คน (Avg)",
+                        en: "Avg / Member",
+                      },
+                      {
+                        id: "total",
+                        th: "คะแนนรวมดิบ",
+                        en: "Raw Total",
+                      },
+                    ] as const
+                  ).map((mode) => (
+                    <button
+                      key={mode.id}
+                      type="button"
+                      onClick={() => setUniRankMode(mode.id)}
+                      className={`thai-safe min-h-[34px] cursor-pointer rounded-lg px-3 text-xs font-medium transition-colors ${
+                        uniRankMode === mode.id
+                          ? "bg-white font-semibold text-[#0F172A] shadow-xs ring-1 ring-[#E2E8F0]"
+                          : "text-[#64748B] hover:text-[#0F172A]"
+                      }`}
+                    >
+                      {isTh ? mode.th : mode.en}
+                    </button>
+                  ))}
+                </div>
+                <span className="thai-safe text-[11px] text-[#64748B]">
+                  {isTh
+                    ? "ม.ที่มี GSA 1 คน ได้น้ำหนักเต็ม 100% (Solo Hero)"
+                    : "Solo-GSA campuses keep 100% Power weight"}
+                </span>
               </div>
 
               {/* #1 University Priority Buff Banner */}
@@ -707,11 +802,21 @@ export function CommunityClient({
                                 <div className="flex flex-col items-center gap-0.5">
                                   <span className="tabular-nums text-sm font-bold text-[#0F172A] sm:text-base">
                                     {uni
-                                      ? uni.weekly_buzz_more.toLocaleString()
+                                      ? (
+                                          uniRankMode === "power"
+                                            ? (uni.campus_power_score ?? uni.weekly_buzz_more)
+                                            : uniRankMode === "avg"
+                                              ? (uni.avg_points_per_member ?? uni.weekly_buzz_more)
+                                              : uni.weekly_buzz_more
+                                        ).toLocaleString()
                                       : "0"}
                                   </span>
                                   <span className="text-[10px] font-medium text-[#64748B] sm:text-xs">
-                                    Buzz More
+                                    {uniRankMode === "power"
+                                      ? "Power"
+                                      : uniRankMode === "avg"
+                                        ? "Avg/คน"
+                                        : "Buzz More"}
                                   </span>
                                   {uni ? (
                                     <div className="mt-1 flex flex-col items-center gap-1">
@@ -729,6 +834,7 @@ export function CommunityClient({
                                                 )}
                                                 name={c.nickname}
                                                 size="xs"
+                                                frame={resolveFrame(c.uid, c.avatar_frame)}
                                                 className="ring-2 ring-white"
                                               />
                                             ))}
@@ -762,7 +868,7 @@ export function CommunityClient({
                             {locale === "th" ? "ผู้ร่วมดัน" : "Contributors"}
                           </th>
                           <th className="px-4 py-3 text-right">Honey</th>
-                          <th className="px-4 py-3 text-right">Buzz More</th>
+                          <th className="px-4 py-3 text-right">{uniRankMode === "power" ? "Power Score" : uniRankMode === "avg" ? "เฉลี่ย/คน" : "Buzz More"}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[#E2E8F0]">
@@ -788,6 +894,11 @@ export function CommunityClient({
                                       {t.community.myUniBadge}
                                     </span>
                                   ) : null}
+                                  {uni.contributor_count === 1 ? (
+                                    <span className="rounded-md bg-[#E8F0FE] px-1.5 py-0.5 text-[10px] font-semibold text-[#174EA6]">
+                                      Solo Hero
+                                    </span>
+                                  ) : null}
                                 </div>
                               </td>
                               <td className="tabular-nums px-4 py-3 text-right text-[#475569]">
@@ -806,6 +917,7 @@ export function CommunityClient({
                                             )}
                                             name={c.nickname}
                                             size="xs"
+                                            frame={resolveFrame(c.uid, c.avatar_frame)}
                                             className="ring-2 ring-white"
                                           />
                                         ))}
@@ -817,8 +929,20 @@ export function CommunityClient({
                               <td className="tabular-nums px-4 py-3 text-right font-medium text-[#B45309]">
                                 {uni.total_honey}
                               </td>
-                              <td className="tabular-nums px-4 py-3 text-right font-bold text-[#1A73E8]">
-                                {uni.weekly_buzz_more.toLocaleString()}
+                              <td className="tabular-nums px-4 py-3 text-right">
+                                <span className="font-bold text-[#1A73E8]">
+                                  {(uniRankMode === "power"
+                                    ? (uni.campus_power_score ?? uni.weekly_buzz_more)
+                                    : uniRankMode === "avg"
+                                      ? (uni.avg_points_per_member ?? uni.weekly_buzz_more)
+                                      : uni.weekly_buzz_more
+                                  ).toLocaleString()}
+                                </span>
+                                {uniRankMode !== "total" ? (
+                                  <span className="ml-1.5 text-[11px] font-normal text-[#64748B]">
+                                    ({uni.weekly_buzz_more.toLocaleString()})
+                                  </span>
+                                ) : null}
                               </td>
                             </tr>
                           );
@@ -958,6 +1082,7 @@ export function CommunityClient({
                               src={resolveAvatarUrl(entry.uid, entry.avatar_url)}
                               name={entry.nickname}
                               size="lg"
+                              frame={resolveFrame(entry.uid, entry.avatar_frame)}
                               highlight={entry.rank === 1 ? "gold" : entry.is_self ? "blue" : "none"}
                             />
                             <div className="min-w-0">
@@ -1078,6 +1203,7 @@ export function CommunityClient({
                                   src={resolveAvatarUrl(entry.uid, entry.avatar_url)}
                                   name={entry.nickname}
                                   size="md"
+                                  frame={resolveFrame(entry.uid, entry.avatar_frame)}
                                   highlight={entry.is_self ? "blue" : "none"}
                                 />
                               </div>

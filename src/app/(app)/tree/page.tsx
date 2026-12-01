@@ -21,6 +21,7 @@ export default async function BuzzTreePage() {
     nickname: string;
     university: string;
     avatar_url: string | null;
+    avatar_frame?: string | null;
     buzzCount: number;
   }> = [];
   let topUniversities: Array<{
@@ -55,6 +56,7 @@ export default async function BuzzTreePage() {
         nickname: b.nickname,
         university: b.university,
         avatar_url: b.avatar_url ?? null,
+        avatar_frame: b.avatar_frame ?? "none",
         buzzCount: b.weekly_support_count,
       }));
 

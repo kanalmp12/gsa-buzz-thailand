@@ -142,6 +142,10 @@ export default async function HubPage() {
           normalized.is_shadow_boost
             ? null
             : (snapshot.userAvatarByUid[normalized.creator_uid] ?? null),
+        creator_frame:
+          normalized.is_shadow_boost
+            ? "none"
+            : (snapshot.userFrameByUid[normalized.creator_uid] ?? "none"),
       };
     });
 

@@ -410,8 +410,8 @@ export function KudosDrawer({
                   <Heart className="mt-0.5 h-4 w-4 shrink-0 text-[#EA4335] stroke-[2]" aria-hidden="true" />
                   <p className="thai-safe text-xs font-semibold leading-snug text-[#451A03]">
                     {isTh
-                      ? `อย่าลืมกดไลก์และคอมเมนต์ในแอป ${activePlatformName} จริง เพื่อป้อนอัลกอริทึมให้เพื่อน`
-                      : `Like & comment inside the real ${activePlatformName} app to boost their algorithm`}
+                      ? `สำคัญ: ต้องกดไลก์และคอมเมนต์ในแอป ${activePlatformName} จริงด้วย (ไม่ใช่แค่พิมพ์ในเว็บนี้) แล้วนำคอมเมนต์เดิมมาวางด้านล่าง`
+                      : `Important: like and comment inside the real ${activePlatformName} app first (not only here), then paste that comment below`}
                   </p>
                 </div>
                 <a

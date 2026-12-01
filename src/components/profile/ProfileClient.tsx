@@ -32,7 +32,7 @@ import {
   type WeekCountdown,
 } from "@/lib/buzz";
 import { sanitizeSocialLinks } from "@/lib/social";
-import { hasEverSharedStory, readLocalBackup, saveLocalSocialHandle } from "@/lib/local-backup";
+import { getStoryShareDayCount, readLocalBackup, saveLocalSocialHandle } from "@/lib/local-backup";
 import { formatUniversityDisplay } from "@/lib/universities";
 import type { SocialLinkItem } from "@/types/buzz";
 import { useLocale } from "@/components/i18n/LocaleContext";
@@ -428,7 +428,8 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
           ),
           streakCount: habitState.streakCount,
           referralCount: readLocalBackup(profile.uid).referralCount,
-          storyShared: hasEverSharedStory(profile.uid),
+          storyShareDays: getStoryShareDayCount(profile.uid),
+          totalHoney: Math.max(wallet.weekly_honey_earned, wallet.honey_spendable),
           unlockedBadgeCount: readLocalBackup(profile.uid).claimedAchievementIds.length,
         }}
         onSelectFrame={equipFrame}

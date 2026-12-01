@@ -12,9 +12,11 @@ import {
   Zap,
 } from "lucide-react";
 import { useLocale } from "@/components/i18n/LocaleContext";
+import { ClipSocial } from "@/components/hub/ClipSocial";
 import { HoneyIcon, PlatformIcon } from "@/components/icons/PlatformIcons";
 import { UserAvatar } from "@/components/shared/UserAvatar";
 import { useAppShell } from "@/components/shell/AppShellContext";
+import type { AvatarFrameId } from "@/lib/avatar-frames";
 import {
   BUZZ_MORE_RETRO_POINTS,
   BUZZ_MORE_STANDARD_POINTS,
@@ -34,10 +36,12 @@ function FullProfileVideoCard({
   clip,
   currentCampaignWeek,
   creatorAvatarUrl,
+  creatorFrame,
 }: {
   clip: ClipItem;
   currentCampaignWeek: number;
   creatorAvatarUrl: string | null;
+  creatorFrame?: AvatarFrameId;
 }) {
   const { locale } = useLocale();
   const isTh = locale === "th";
@@ -121,6 +125,7 @@ function FullProfileVideoCard({
             src={clip.creator_avatar_url || creatorAvatarUrl}
             name={clip.creator_name}
             size="md"
+            frame={creatorFrame}
           />
           <div className="min-w-0">
             <p className="thai-safe truncate text-sm font-semibold text-[#0F172A]">
@@ -192,8 +197,9 @@ function FullProfileVideoCard({
         </div>
       )}
 
-      {/* Bottom Meta & Links */}
+      {/* Bottom Meta, Comments & Bee Reactions Directly Below Own Clip */}
       <div className="flex flex-col gap-3 border-t border-[#F1F5F9] p-4">
+        <ClipSocial clipId={clip.clip_id} isOwnClip={true} />
         {clip.help_prompt ? (
           <div className="flex items-start gap-2 rounded-xl bg-[#F8FAFC] px-3 py-2 text-xs text-[#0F172A]">
             <MessageSquareQuote

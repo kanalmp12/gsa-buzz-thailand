@@ -2,6 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { computeUnifiedScoringSnapshot } from "@/lib/scoring";
 import { fetchAllPublicUsers } from "@/lib/public-users";
+import { extractGsaUserMeta } from "@/lib/gsa-meta";
 import { decodeShadowHelpPrompt } from "@/lib/shadow-codec";
 import {
   PublicPortfolioClient,
@@ -67,6 +68,7 @@ export default async function PublicPortfolioPage({
         typeof matchedUser.avatar_url === "string"
           ? matchedUser.avatar_url
           : scoring.userAvatarByUid[uid] ?? null;
+      const avatarFrame = extractGsaUserMeta(matchedUser.social_links).equippedFrame ?? "none";
 
       const rawClips = (
         clipsRes.error ? [] : (clipsRes.data ?? [])
@@ -145,6 +147,7 @@ export default async function PublicPortfolioPage({
         nickname,
         university,
         avatar_url: avatarUrl,
+        avatar_frame: avatarFrame,
         total_points: totalPoints,
         total_supports: totalSupports,
         total_buzz_received: totalBuzzReceived,

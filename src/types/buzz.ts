@@ -42,6 +42,7 @@ export interface UserProfile {
   social_handle: string | null;
   social_links: SocialLinkItem[];
   avatar_url: string | null;
+  avatar_frame?: string | null;
   total_supports_all_time: number;
   daily_buzz_count?: number;
   last_buzz_date?: string | null;
@@ -79,6 +80,7 @@ export interface ClipItem {
   creator_gsa_id: string;
   creator_university: string;
   creator_avatar_url?: string | null;
+  creator_frame?: string | null;
   week_id: string;
   mission_week?: number;
   submitted_week?: number;
@@ -127,6 +129,7 @@ export interface SupportKudosItem {
   supporter_gsa_id: string;
   supporter_university?: string | null;
   supporter_avatar_url?: string | null;
+  supporter_frame?: string | null;
   creator_uid: string;
   week_id: string;
   kudos_message: string;
@@ -158,6 +161,7 @@ export interface LeaderboardEntry {
   social_handle: string | null;
   social_links: SocialLinkItem[];
   avatar_url: string | null;
+  avatar_frame?: string | null;
   weekly_honey_earned: number;
   weekly_buzz_more: number;
   weekly_support_count: number;
@@ -169,12 +173,15 @@ export interface UniversityContributorAvatar {
   uid: string;
   nickname: string;
   avatar_url: string | null;
+  avatar_frame?: string | null;
 }
 
 export interface UniversityRankingEntry {
   rank: number;
   university: string;
   weekly_buzz_more: number;
+  campus_power_score?: number;
+  avg_points_per_member?: number;
   total_honey: number;
   contributor_count: number;
   top_contributor_avatars?: UniversityContributorAvatar[];
@@ -222,6 +229,7 @@ export interface DirectoryMember {
   social_handle: string | null;
   social_links: SocialLinkItem[];
   avatar_url: string | null;
+  avatar_frame?: string | null;
   total_supports_all_time: number;
 }
 
