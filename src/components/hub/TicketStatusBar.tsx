@@ -28,7 +28,7 @@ export function TicketStatusBar() {
   );
   const totalReadyTickets =
     ticketSummary.remainingUnlockedCount + backlogTickets.remainingUnlockedCount;
-  const isDailyCapped = wallet.daily_buzz_count >= wallet.daily_buzz_limit;
+  const isDailyCapped = false;
 
   const countdownText = isTh ? countdown.formattedTh : countdown.formatted;
 

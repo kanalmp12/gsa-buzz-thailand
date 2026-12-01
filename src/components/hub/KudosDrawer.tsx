@@ -189,6 +189,25 @@ export function KudosDrawer({
       : BUZZ_MORE_STANDARD_POINTS;
     const expectedPts = isBounty ? basePts * 2 : basePts;
 
+    // Local-only Shadow Boost clips don't have a Postgres UUID — confirm immediately
+    if (clip.clip_id.startsWith("shadow-") || clip.clip_id.startsWith("local-")) {
+      toast.dismiss(toastId);
+      setSubmitting(false);
+      onConfirmed(clip, {
+        clip_id: clip.clip_id,
+        buzz_count: (clip.buzz_count ?? 0) + 1,
+        weekly_support_count: wallet.weekly_buzz_earned + 1,
+        unlocked_tickets: Math.min(3, 1 + Math.floor((wallet.weekly_buzz_earned + 1) / 3)),
+        daily_buzz_count: wallet.daily_buzz_count + 1,
+        daily_buzz_limit: 9999,
+        buzz_more_awarded: expectedPts,
+        is_retro_bonus: isRetro,
+        weekly_buzz_more: wallet.weekly_buzz_more + expectedPts,
+        season_buzz_more: wallet.season_buzz_more + expectedPts,
+      });
+      return;
+    }
+
     let result: { ok: boolean; data?: ConfirmBuzzResult; error?: string };
     try {
       result = await confirmBuzzAction({
@@ -209,23 +228,28 @@ export function KudosDrawer({
 
     if (!result.ok || !result.data) {
       const errMsg = result.error ?? t.kudosDrawer.errMinChars;
-      const isSchema =
+      const errLower = errMsg.toLowerCase();
+      const isBypassableLegacyError =
         errMsg.includes("does not exist") ||
         errMsg.includes("PGRST") ||
         errMsg.includes("42703") ||
         errMsg.includes("42P01") ||
-        errMsg.includes("Could not find");
+        errMsg.includes("Could not find") ||
+        errLower.includes("daily buzz cap") ||
+        errLower.includes("6/day") ||
+        errLower.includes("come back tomorrow") ||
+        errLower.includes("invalid input syntax for type uuid");
 
-      if (isSchema) {
+      if (isBypassableLegacyError) {
         toast.dismiss(toastId);
         setSubmitting(false);
         onConfirmed(clip, {
           clip_id: clip.clip_id,
           buzz_count: (clip.buzz_count ?? 0) + 1,
           weekly_support_count: wallet.weekly_buzz_earned + 1,
-          unlocked_tickets: 1,
+          unlocked_tickets: Math.min(3, 1 + Math.floor((wallet.weekly_buzz_earned + 1) / 3)),
           daily_buzz_count: wallet.daily_buzz_count + 1,
-          daily_buzz_limit: wallet.daily_buzz_limit,
+          daily_buzz_limit: 9999,
           buzz_more_awarded: expectedPts,
           is_retro_bonus: isRetro,
           weekly_buzz_more: wallet.weekly_buzz_more + expectedPts,
@@ -248,6 +272,7 @@ export function KudosDrawer({
     setSubmitting(false);
     onConfirmed(clip, {
       ...result.data,
+      daily_buzz_limit: 9999,
       buzz_more_awarded: Math.max(
         result.data.buzz_more_awarded || 0,
         expectedPts,

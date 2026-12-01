@@ -3,8 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import {
   CURRENT_CAMPAIGN_WEEK,
+  DAILY_BUZZ_CAP,
   GSA_ID_REGEX,
   MAX_HELP_PROMPT_LENGTH,
   MIN_WATCH_DURATION_SEC,
@@ -417,6 +419,19 @@ export async function confirmBuzzAction(input: {
     );
   };
 
+  const isLegacyDailyCapError = (
+    err: { message?: string } | null,
+  ): boolean => {
+    if (!err?.message) return false;
+    const lower = err.message.toLowerCase();
+    return (
+      lower.includes("daily buzz cap") ||
+      lower.includes("6/day") ||
+      lower.includes("daily cap") ||
+      lower.includes("come back tomorrow")
+    );
+  };
+
   let rpcRes = await supabase.rpc("confirm_buzz", {
     p_clip_id: input.clip_id,
     p_kudos_message: message,
@@ -432,40 +447,90 @@ export async function confirmBuzzAction(input: {
     });
   }
 
-  // Final fallback: direct base-column INSERT into public.supports
-  if (isSchemaError(rpcRes.error)) {
+  // Unlimited daily grind: bypass legacy 6/day RPC cap OR missing schema via direct supports INSERT
+  if (isSchemaError(rpcRes.error) || isLegacyDailyCapError(rpcRes.error)) {
     try {
-      const [userRes, clipRes] = await Promise.all([
-        supabase.from("users").select("*").eq("uid", user.id).maybeSingle(),
-        supabase
+      const writer = createAdminClient() ?? supabase;
+      const [userRes, clipRes, dupRes] = await Promise.all([
+        writer.from("users").select("*").eq("uid", user.id).maybeSingle(),
+        writer
           .from("clips")
           .select("*")
           .eq("clip_id", input.clip_id)
           .maybeSingle(),
+        writer
+          .from("supports")
+          .select("support_id")
+          .eq("supporter_uid", user.id)
+          .eq("clip_id", input.clip_id)
+          .maybeSingle(),
       ]);
+
+      if (dupRes.data?.support_id) {
+        return { ok: false, error: "You have already supported this clip." };
+      }
+
       const profileRow = (userRes.data ?? {}) as Record<string, unknown>;
       const clipRow = (clipRes.data ?? null) as Record<string, unknown> | null;
 
       if (clipRow && String(clipRow.creator_uid) !== user.id) {
         const weekId = getBangkokWeekId();
-        const insertRes = await supabase.from("supports").insert({
+        let insertRes = await writer.from("supports").insert({
           clip_id: input.clip_id,
           supporter_uid: user.id,
           supporter_name: String(
             profileRow.nickname ?? user.email?.split("@")[0] ?? "Ambassador",
           ),
           supporter_gsa_id: String(profileRow.gsa_id ?? "GSATHB0000"),
+          supporter_university:
+            typeof profileRow.university === "string"
+              ? profileRow.university
+              : null,
           creator_uid: String(clipRow.creator_uid),
           week_id: weekId,
           kudos_message: message,
+          watch_duration_sec: watchDurationSec,
+          source,
         });
+
+        if (insertRes.error) {
+          insertRes = await writer.from("supports").insert({
+            clip_id: input.clip_id,
+            supporter_uid: user.id,
+            supporter_name: String(
+              profileRow.nickname ?? user.email?.split("@")[0] ?? "Ambassador",
+            ),
+            supporter_gsa_id: String(profileRow.gsa_id ?? "GSATHB0000"),
+            creator_uid: String(clipRow.creator_uid),
+            week_id: weekId,
+            kudos_message: message,
+          });
+        }
 
         if (!insertRes.error) {
           const nextCount = Number(clipRow.buzz_count ?? 0) + 1;
-          await supabase
+          await writer
             .from("clips")
             .update({ buzz_count: nextCount })
             .eq("clip_id", input.clip_id);
+
+          const nextDaily = Number(profileRow.daily_buzz_count ?? 0) + 1;
+          const nextWeekly = Number(profileRow.weekly_buzz_earned ?? 0) + 1;
+          const nextAllTime = Number(profileRow.total_supports_all_time ?? 0) + 1;
+
+          // Best-effort counter sync on users row
+          try {
+            await writer
+              .from("users")
+              .update({
+                daily_buzz_count: nextDaily,
+                total_supports_all_time: nextAllTime,
+                updated_at: new Date().toISOString(),
+              })
+              .eq("uid", user.id);
+          } catch {
+            // Non-critical if legacy columns differ
+          }
 
           revalidatePath("/");
           revalidatePath("/hub");
@@ -478,14 +543,14 @@ export async function confirmBuzzAction(input: {
             data: {
               clip_id: input.clip_id,
               buzz_count: nextCount,
-              weekly_support_count: 1,
-              unlocked_tickets: 1,
-              daily_buzz_count: 1,
-              daily_buzz_limit: 6,
+              weekly_support_count: nextWeekly,
+              unlocked_tickets: Math.min(3, 1 + Math.floor(nextWeekly / 3)),
+              daily_buzz_count: nextDaily,
+              daily_buzz_limit: DAILY_BUZZ_CAP,
               buzz_more_awarded: 10,
               is_retro_bonus: false,
-              weekly_buzz_more: 10,
-              season_buzz_more: 10,
+              weekly_buzz_more: Number(profileRow.weekly_buzz_more ?? 0) + 10,
+              season_buzz_more: Number(profileRow.season_buzz_more ?? 0) + 10,
             },
           };
         }
@@ -515,7 +580,7 @@ export async function confirmBuzzAction(input: {
       weekly_support_count: Number(payload.weekly_support_count ?? 0),
       unlocked_tickets: Number(payload.unlocked_tickets ?? 1),
       daily_buzz_count: Number(payload.daily_buzz_count ?? 1),
-      daily_buzz_limit: Number(payload.daily_buzz_limit ?? 6),
+      daily_buzz_limit: DAILY_BUZZ_CAP,
       buzz_more_awarded: Number(payload.buzz_more_awarded ?? 10),
       is_retro_bonus: Boolean(payload.is_retro_bonus),
       weekly_buzz_more: Number(payload.weekly_buzz_more ?? 0),

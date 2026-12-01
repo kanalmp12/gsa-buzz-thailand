@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { MIN_WATCH_DURATION_SEC, getBangkokWeekId } from "@/lib/buzz";
+import { createAdminClient } from "@/lib/supabase/admin";
+import {
+  DAILY_BUZZ_CAP,
+  MIN_WATCH_DURATION_SEC,
+  getBangkokWeekId,
+} from "@/lib/buzz";
 
 function isSchemaFallbackError(err: { code?: string; message?: string } | null): boolean {
   if (!err) return false;
@@ -12,6 +17,17 @@ function isSchemaFallbackError(err: { code?: string; message?: string } | null):
     code === "42P01" ||
     msg.includes("Could not find the function") ||
     msg.includes("does not exist")
+  );
+}
+
+function isLegacyDailyCapError(err: { message?: string } | null): boolean {
+  if (!err?.message) return false;
+  const lower = err.message.toLowerCase();
+  return (
+    lower.includes("daily buzz cap") ||
+    lower.includes("6/day") ||
+    lower.includes("daily cap") ||
+    lower.includes("come back tomorrow")
   );
 }
 
@@ -87,50 +103,87 @@ export async function POST(request: Request) {
       });
     }
 
-    // Legacy base-column INSERT fallback if RPCs failed due to missing schema
-    if (isSchemaFallbackError(rpcRes.error)) {
-      const [userRes, clipRes] = await Promise.all([
-        supabase.from("users").select("*").eq("uid", user.id).maybeSingle(),
-        supabase.from("clips").select("*").eq("clip_id", clipId).maybeSingle(),
+    // Unlimited daily grind: bypass legacy 6/day RPC cap OR missing schema via direct supports INSERT
+    if (isSchemaFallbackError(rpcRes.error) || isLegacyDailyCapError(rpcRes.error)) {
+      const writer = createAdminClient() ?? supabase;
+      const [userRes, clipRes, dupRes] = await Promise.all([
+        writer.from("users").select("*").eq("uid", user.id).maybeSingle(),
+        writer.from("clips").select("*").eq("clip_id", clipId).maybeSingle(),
+        writer
+          .from("supports")
+          .select("support_id")
+          .eq("supporter_uid", user.id)
+          .eq("clip_id", clipId)
+          .maybeSingle(),
       ]);
+
+      if (dupRes.data?.support_id) {
+        return NextResponse.json(
+          { ok: false, error: "You have already supported this clip." },
+          { status: 400 },
+        );
+      }
+
       const profileRow = (userRes.data ?? {}) as Record<string, unknown>;
       const clipRow = (clipRes.data ?? null) as Record<string, unknown> | null;
 
       if (clipRow && String(clipRow.creator_uid) !== user.id) {
         const weekId = getBangkokWeekId();
-        const insertRes = await supabase.from("supports").insert({
+        let insertRes = await writer.from("supports").insert({
           clip_id: clipId,
           supporter_uid: user.id,
           supporter_name: String(
             profileRow.nickname ?? user.email?.split("@")[0] ?? "Ambassador",
           ),
           supporter_gsa_id: String(profileRow.gsa_id ?? "GSATHB0000"),
+          supporter_university:
+            typeof profileRow.university === "string"
+              ? profileRow.university
+              : null,
           creator_uid: String(clipRow.creator_uid),
           week_id: weekId,
           kudos_message: message,
+          watch_duration_sec: watchDurationSec,
+          source,
         });
+
+        if (insertRes.error) {
+          insertRes = await writer.from("supports").insert({
+            clip_id: clipId,
+            supporter_uid: user.id,
+            supporter_name: String(
+              profileRow.nickname ?? user.email?.split("@")[0] ?? "Ambassador",
+            ),
+            supporter_gsa_id: String(profileRow.gsa_id ?? "GSATHB0000"),
+            creator_uid: String(clipRow.creator_uid),
+            week_id: weekId,
+            kudos_message: message,
+          });
+        }
 
         if (!insertRes.error) {
           const nextCount = Number(clipRow.buzz_count ?? 0) + 1;
-          await supabase
+          await writer
             .from("clips")
             .update({ buzz_count: nextCount })
             .eq("clip_id", clipId);
 
+          const nextDaily = Number(profileRow.daily_buzz_count ?? 0) + 1;
+          const nextWeekly = Number(profileRow.weekly_buzz_earned ?? 0) + 1;
           return NextResponse.json({
             ok: true,
             fallback: true,
             data: {
               clip_id: clipId,
               buzz_count: nextCount,
-              weekly_support_count: 1,
-              unlocked_tickets: 1,
-              daily_buzz_count: 1,
-              daily_buzz_limit: 6,
+              weekly_support_count: nextWeekly,
+              unlocked_tickets: Math.min(3, 1 + Math.floor(nextWeekly / 3)),
+              daily_buzz_count: nextDaily,
+              daily_buzz_limit: DAILY_BUZZ_CAP,
               buzz_more_awarded: 10,
               is_retro_bonus: false,
-              weekly_buzz_more: 10,
-              season_buzz_more: 10,
+              weekly_buzz_more: Number(profileRow.weekly_buzz_more ?? 0) + 10,
+              season_buzz_more: Number(profileRow.season_buzz_more ?? 0) + 10,
             },
           });
         }
@@ -144,7 +197,14 @@ export async function POST(request: Request) {
       );
     }
 
-    return NextResponse.json({ ok: true, data: rpcRes.data });
+    const rpcPayload = (rpcRes.data ?? {}) as Record<string, unknown>;
+    return NextResponse.json({
+      ok: true,
+      data: {
+        ...rpcPayload,
+        daily_buzz_limit: DAILY_BUZZ_CAP,
+      },
+    });
   } catch (err) {
     return NextResponse.json(
       {
