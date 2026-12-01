@@ -1712,6 +1712,54 @@ dialog.gsa-dialog[open]:where(:not([data-closing]))::backdrop {
   }
 }
 
+/* Native <dialog> modal scroll containment (modern-web-guidance: dialog) */
+dialog.gsa-native-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.gsa-native-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.56);
+  backdrop-filter: blur(4px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Mystery Dex below-the-fold card rendering deferral (modern-web-guidance: defer-rendering-heavy-content) */
+.gsa-dex-card-deferred {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 156px;
+}
+
+/* Mystery Dex silhouette & bounty collectible surfaces (Light & Dark Mode) */
+.gsa-dex-mystery-card {
+  background: linear-gradient(155deg, #f8fafc 0%, #f1f5f9 100%);
+  border-color: #cbd5e1;
+}
+
+.gsa-dex-mystery-card:hover {
+  border-color: #1a73e8;
+  background: linear-gradient(155deg, #ffffff 0%, #eff6ff 100%);
+}
+
+.gsa-dex-bounty-card {
+  background: linear-gradient(145deg, #111827 0%, #1e293b 55%, #27200f 100%);
+  border-color: rgba(251, 188, 4, 0.48);
+  color: #f8fafc;
+}
+
+[data-theme="dark"] .gsa-dex-mystery-card,
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .gsa-dex-mystery-card {
+  background: linear-gradient(155deg, #111827 0%, #0f172a 100%);
+  border-color: #263348;
+}
+
+[data-theme="dark"] .gsa-dex-mystery-card:hover,
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .gsa-dex-mystery-card:hover {
+  border-color: #60a5fa;
+  background: linear-gradient(155deg, #172554 0%, #111827 100%);
+}
+
+
 
 
 

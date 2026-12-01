@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { getBangkokDateString } from "@/lib/buzz";
 import {
   extractGsaUserMeta,
   mergeGsaUserMetaIntoSocialLinks,
@@ -209,6 +210,9 @@ export async function POST(request: Request) {
       const nextReferredBy = canSetReferredBy
         ? incomingReferredBy ?? undefined
         : currentMeta.referredBy;
+      const nextReferredDate = canSetReferredBy
+        ? getBangkokDateString()
+        : currentMeta.referredDate;
 
       const prevFertilizer = currentMeta.treeFertilizerPoured ?? 0;
       const nextFertilizer = Math.max(prevFertilizer, incomingFertilizer);
@@ -243,6 +247,7 @@ export async function POST(request: Request) {
             storyShareDays: nextStoryDays,
             dailyQuestClaimDate: nextQuestDate,
             referredBy: nextReferredBy,
+            referredDate: nextReferredDate,
             treeFertilizerPoured: nextFertilizer,
           },
         );

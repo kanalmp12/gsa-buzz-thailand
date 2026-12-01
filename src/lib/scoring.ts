@@ -11,6 +11,11 @@ import {
 import { fetchAllPublicUsers } from "@/lib/public-users";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { extractGsaUserMeta } from "@/lib/gsa-meta";
+import {
+  SCOUT_DAILY_BOUNTY_BONUS,
+  SCOUT_UNLOCK_POINTS,
+  isDailyWantedCode,
+} from "@/lib/mystery-dex";
 import { sanitizeSocialLinks } from "@/lib/social";
 import { findUniversityEntry } from "@/lib/universities";
 import type {
@@ -590,8 +595,38 @@ export async function computeUnifiedScoringSnapshot(
     }
   }
 
+  // Symmetric global Scout Mystery Hunt points (+30 pts per verified Batch 2 recruit,
+  // +50 pts when unlocking a Daily Wanted Mystery code). Everlasting & uncapped across real GSA members!
+  const scoutUidByGsaId = new Map<string, string>();
+  for (const candidate of usersMap.values()) {
+    const cleanId = normalizeGsaId(candidate.gsa_id);
+    if (cleanId && GSA_ID_REGEX.test(cleanId)) {
+      scoutUidByGsaId.set(cleanId, candidate.uid);
+    }
+  }
+  const scoutPointsByUid = new Map<string, number>();
+  const countedRecruits = new Set<string>();
+  for (const recruit of usersMap.values()) {
+    const recruitGsa = normalizeGsaId(recruit.gsa_id);
+    if (!recruitGsa || !GSA_ID_REGEX.test(recruitGsa)) continue;
+    if (countedRecruits.has(recruit.uid)) continue;
+    const recruitMeta = extractGsaUserMeta(recruit.social_links);
+    const refGsa = recruitMeta.referredBy
+      ? normalizeGsaId(recruitMeta.referredBy)
+      : "";
+    if (!refGsa || refGsa === recruitGsa) continue;
+    const scoutUid = scoutUidByGsaId.get(refGsa);
+    if (!scoutUid || scoutUid === recruit.uid) continue;
+    countedRecruits.add(recruit.uid);
+    const isBounty = isDailyWantedCode(recruitGsa, recruitMeta.referredDate);
+    const pts =
+      SCOUT_UNLOCK_POINTS + (isBounty ? SCOUT_DAILY_BOUNTY_BONUS : 0);
+    scoutPointsByUid.set(scoutUid, (scoutPointsByUid.get(scoutUid) ?? 0) + pts);
+  }
+
   for (const u of usersMap.values()) {
-    const corePoints = u.totalPoints;
+    const scoutPts = scoutPointsByUid.get(u.uid) ?? 0;
+    const corePoints = u.totalPoints + scoutPts;
     const tablePts = tableBonusByUid.get(u.uid) ?? 0;
     const metaPts = extractGsaUserMeta(u.social_links).bonusPoints;
     const rawBonus = Math.max(tablePts, metaPts);
@@ -603,8 +638,8 @@ export async function computeUnifiedScoringSnapshot(
       30,
       (receivedCheerCountByUid.get(u.uid) ?? 0) * 3,
     );
-    if (balancedBonus > 0 || receivedCheerPts > 0) {
-      u.totalPoints += balancedBonus + receivedCheerPts;
+    if (scoutPts > 0 || balancedBonus > 0 || receivedCheerPts > 0) {
+      u.totalPoints += scoutPts + balancedBonus + receivedCheerPts;
     }
   }
 

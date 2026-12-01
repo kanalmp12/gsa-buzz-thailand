@@ -208,6 +208,7 @@ export interface UserLocalBackup {
 type BackupStore = Record<string, UserLocalBackup>;
 
 const PENDING_REF_STORAGE_KEY = "gsa_buzz_pending_ref";
+const PENDING_HUNT_STORAGE_KEY = "gsa_buzz_pending_hunt";
 const PENDING_SHADOW_CLAIM_KEY = "gsa_buzz_pending_shadow_claim";
 const GACHA_TICKER_STORAGE_KEY = "gsa_buzz_gacha_ticker_v1";
 const SHADOW_CLIPS_STORAGE_KEY = "gsa_buzz_shadow_clips_v1";
@@ -726,6 +727,35 @@ export function getPendingReferralCode(): string | null {
     return window.localStorage.getItem(PENDING_REF_STORAGE_KEY);
   } catch {
     return null;
+  }
+}
+
+export function setPendingHuntCode(code: string): void {
+  if (typeof window === "undefined") return;
+  const clean = code.trim().toUpperCase();
+  if (!clean) return;
+  try {
+    window.localStorage.setItem(PENDING_HUNT_STORAGE_KEY, clean);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function getPendingHuntCode(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage.getItem(PENDING_HUNT_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function clearPendingHuntCode(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(PENDING_HUNT_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
   }
 }
 

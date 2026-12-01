@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -44,6 +44,38 @@ export interface BuzzTreePageClientProps {
 }
 
 const LOCAL_POURED_KEY_PREFIX = "gsa_buzz_tree_poured_v1:";
+const TREE_WATERER_SNAP_PREFIX = "gsa_buzz_tree_waterer_snap_v1:";
+const TREE_UNI_SNAP_PREFIX = "gsa_buzz_tree_uni_snap_v1:";
+
+interface SimpleRankSnap {
+  ranks: Record<string, number>;
+  lastDeltas: Record<string, number>;
+}
+
+function readSimpleRankSnap(key: string): SimpleRankSnap | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<SimpleRankSnap>;
+    if (!parsed || typeof parsed !== "object") return null;
+    return {
+      ranks: parsed.ranks ?? {},
+      lastDeltas: parsed.lastDeltas ?? {},
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeSimpleRankSnap(key: string, snap: SimpleRankSnap): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(snap));
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export function BuzzTreePageClient({
   initialTotalBuzzes,
@@ -63,6 +95,80 @@ export function BuzzTreePageClient({
   const [pourBurstKey, setPourBurstKey] = useState(0);
   const [lastPouredDelta, setLastPouredDelta] = useState(0);
   const [isPouring, setIsPouring] = useState(false);
+
+  // Independent 5s tap-to-reveal ▲/▼ arrow states for Top Waterers vs Top Campuses
+  const [watererDeltas, setWatererDeltas] = useState<Record<string, number>>({});
+  const [campusDeltas, setCampusDeltas] = useState<Record<string, number>>({});
+  const [showWatererArrows, setShowWatererArrows] = useState(false);
+  const [showCampusArrows, setShowCampusArrows] = useState(false);
+  const [watererQuietHint, setWatererQuietHint] = useState(false);
+  const [campusQuietHint, setCampusQuietHint] = useState(false);
+
+  const watererArrowTimerRef = useRef<number | null>(null);
+  const campusArrowTimerRef = useRef<number | null>(null);
+  const watererQuietTimerRef = useRef<number | null>(null);
+  const campusQuietTimerRef = useRef<number | null>(null);
+
+  const revealWatererArrows = useCallback((hasDeltas: boolean, showHint = true) => {
+    if (watererArrowTimerRef.current !== null) {
+      window.clearTimeout(watererArrowTimerRef.current);
+      watererArrowTimerRef.current = null;
+    }
+    if (watererQuietTimerRef.current !== null) {
+      window.clearTimeout(watererQuietTimerRef.current);
+      watererQuietTimerRef.current = null;
+    }
+    if (hasDeltas) {
+      setWatererQuietHint(false);
+      setShowWatererArrows(true);
+      watererArrowTimerRef.current = window.setTimeout(() => {
+        setShowWatererArrows(false);
+        watererArrowTimerRef.current = null;
+      }, 5000);
+    } else if (showHint) {
+      setShowWatererArrows(false);
+      setWatererQuietHint(true);
+      watererQuietTimerRef.current = window.setTimeout(() => {
+        setWatererQuietHint(false);
+        watererQuietTimerRef.current = null;
+      }, 2500);
+    }
+  }, []);
+
+  const revealCampusArrows = useCallback((hasDeltas: boolean, showHint = true) => {
+    if (campusArrowTimerRef.current !== null) {
+      window.clearTimeout(campusArrowTimerRef.current);
+      campusArrowTimerRef.current = null;
+    }
+    if (campusQuietTimerRef.current !== null) {
+      window.clearTimeout(campusQuietTimerRef.current);
+      campusQuietTimerRef.current = null;
+    }
+    if (hasDeltas) {
+      setCampusQuietHint(false);
+      setShowCampusArrows(true);
+      campusArrowTimerRef.current = window.setTimeout(() => {
+        setShowCampusArrows(false);
+        campusArrowTimerRef.current = null;
+      }, 5000);
+    } else if (showHint) {
+      setShowCampusArrows(false);
+      setCampusQuietHint(true);
+      campusQuietTimerRef.current = window.setTimeout(() => {
+        setCampusQuietHint(false);
+        campusQuietTimerRef.current = null;
+      }, 2500);
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (watererArrowTimerRef.current !== null) window.clearTimeout(watererArrowTimerRef.current);
+      if (campusArrowTimerRef.current !== null) window.clearTimeout(campusArrowTimerRef.current);
+      if (watererQuietTimerRef.current !== null) window.clearTimeout(watererQuietTimerRef.current);
+      if (campusQuietTimerRef.current !== null) window.clearTimeout(campusQuietTimerRef.current);
+    };
+  }, []);
 
   // Hydrate monotonic local poured amount so reload never loses poured fertilizer
   useEffect(() => {
@@ -125,6 +231,65 @@ export function BuzzTreePageClient({
       .slice(0, 10);
   }, [topWaterers, profile, equippedFrame, myPoured]);
 
+  // Independent rank snapshot tracking for Top Waterers & Top Campuses
+  useEffect(() => {
+    if (!profile.uid || liveWaterers.length === 0) return;
+    const key = `${TREE_WATERER_SNAP_PREFIX}${profile.uid}`;
+    const prev = readSimpleRankSnap(key);
+    const currRanks: Record<string, number> = Object.fromEntries(
+      liveWaterers.map((w, idx) => [w.uid, idx + 1]),
+    );
+    if (!prev) {
+      writeSimpleRankSnap(key, { ranks: currRanks, lastDeltas: {} });
+      return;
+    }
+    const nextDeltas: Record<string, number> = {};
+    let changed = false;
+    for (const [uid, rank] of Object.entries(currRanks)) {
+      const oldRank = prev.ranks[uid];
+      if (typeof oldRank === "number" && oldRank !== rank) {
+        nextDeltas[uid] = oldRank - rank;
+        changed = true;
+      }
+    }
+    const saved = changed ? nextDeltas : prev.lastDeltas;
+    writeSimpleRankSnap(key, { ranks: currRanks, lastDeltas: saved });
+    setWatererDeltas(saved);
+    if (Object.keys(saved).length > 0) {
+      revealWatererArrows(true, false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile.uid]);
+
+  useEffect(() => {
+    if (!profile.uid || topUniversities.length === 0) return;
+    const key = `${TREE_UNI_SNAP_PREFIX}${profile.uid}`;
+    const prev = readSimpleRankSnap(key);
+    const currRanks: Record<string, number> = Object.fromEntries(
+      topUniversities.map((u) => [u.university, u.rank]),
+    );
+    if (!prev) {
+      writeSimpleRankSnap(key, { ranks: currRanks, lastDeltas: {} });
+      return;
+    }
+    const nextDeltas: Record<string, number> = {};
+    let changed = false;
+    for (const [uni, rank] of Object.entries(currRanks)) {
+      const oldRank = prev.ranks[uni];
+      if (typeof oldRank === "number" && oldRank !== rank) {
+        nextDeltas[uni] = oldRank - rank;
+        changed = true;
+      }
+    }
+    const saved = changed ? nextDeltas : prev.lastDeltas;
+    writeSimpleRankSnap(key, { ranks: currRanks, lastDeltas: saved });
+    setCampusDeltas(saved);
+    if (Object.keys(saved).length > 0) {
+      revealCampusArrows(true, false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile.uid]);
+
   const handlePourFertilizer = async () => {
     if (pendingFertilizer <= 0 || isPouring) return;
     setIsPouring(true);
@@ -133,6 +298,9 @@ export function BuzzTreePageClient({
     const prevStage = getBuzzTreeStage(totalTreePower);
     const prevRankIdx = liveWaterers.findIndex((w) => w.uid === profile.uid);
     const prevRank = prevRankIdx >= 0 ? prevRankIdx + 1 : liveWaterers.length + 1;
+    const prevRanksByUid: Record<string, number> = Object.fromEntries(
+      liveWaterers.map((w, idx) => [w.uid, idx + 1]),
+    );
 
     const nextMyPoured = myPoured + delta;
     const nextTreeTotal = totalTreePower + delta;
@@ -152,7 +320,7 @@ export function BuzzTreePageClient({
       // ignore
     }
 
-    // Compute projected new rank for instant overtake celebration
+    // Compute projected new rank for instant overtake celebration + live ▲/▼ arrows
     const nextRanked = [...liveWaterers.filter((w) => w.uid !== profile.uid), {
       uid: profile.uid,
       nickname: profile.nickname || profile.email.split("@")[0] || "Ambassador",
@@ -160,8 +328,29 @@ export function BuzzTreePageClient({
       avatar_url: profile.avatar_url,
       avatar_frame: equippedFrame,
       buzzCount: nextMyPoured,
-    }].sort((a, b) => b.buzzCount - a.buzzCount);
+    }]
+      .sort((a, b) => b.buzzCount - a.buzzCount)
+      .slice(0, 10);
     const nextRank = nextRanked.findIndex((w) => w.uid === profile.uid) + 1;
+
+    const livePourDeltas: Record<string, number> = {};
+    const nextRanksByUid: Record<string, number> = {};
+    nextRanked.forEach((w, idx) => {
+      const r = idx + 1;
+      nextRanksByUid[w.uid] = r;
+      const before = prevRanksByUid[w.uid];
+      if (typeof before === "number" && before !== r) {
+        livePourDeltas[w.uid] = before - r;
+      }
+    });
+    if (Object.keys(livePourDeltas).length > 0) {
+      setWatererDeltas(livePourDeltas);
+      writeSimpleRankSnap(`${TREE_WATERER_SNAP_PREFIX}${profile.uid}`, {
+        ranks: nextRanksByUid,
+        lastDeltas: livePourDeltas,
+      });
+      revealWatererArrows(true, false);
+    }
 
     if (nextStage.level > prevStage.level) {
       showToast(
@@ -358,7 +547,25 @@ export function BuzzTreePageClient({
 
       {/* Two-column Community Contributors: Top Fertilizer Contributors + Top Campuses */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <section className="flex flex-col gap-3 rounded-2xl border border-[#E2E8F0] bg-white p-5">
+        <section
+          role="button"
+          tabIndex={0}
+          onClick={() =>
+            revealWatererArrows(Object.keys(watererDeltas).length > 0)
+          }
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              revealWatererArrows(Object.keys(watererDeltas).length > 0);
+            }
+          }}
+          title={
+            isTh
+              ? "แตะตารางนี้เพื่อดูลูกศรอันดับขึ้น/ลงล่าสุด (5 วินาที)"
+              : "Tap this table to peek at recent rank-shift arrows (5s)"
+          }
+          className="flex cursor-pointer flex-col gap-3 rounded-2xl border border-[#E2E8F0] bg-white p-5"
+        >
           <div className="flex items-center justify-between gap-2">
             <h2 className="thai-safe inline-flex items-center gap-2 text-sm font-bold text-[#0F172A]">
               <Droplets
@@ -370,7 +577,11 @@ export function BuzzTreePageClient({
               </span>
             </h2>
             <span className="tabular-nums text-xs text-[#64748B]">
-              {liveWaterers.length} {isTh ? "คน" : "peers"}
+              {watererQuietHint
+                ? isTh
+                  ? "อันดับคงที่ล่าสุด"
+                  : "No recent shifts"
+                : `${liveWaterers.length} ${isTh ? "คน" : "peers"}`}
             </span>
           </div>
 
@@ -387,6 +598,7 @@ export function BuzzTreePageClient({
                 const frameId = isSelf
                   ? equippedFrame
                   : ((w.avatar_frame as AvatarFrameId | undefined) ?? "none");
+                const delta = watererDeltas[w.uid] ?? 0;
                 return (
                   <li
                     key={w.uid}
@@ -397,9 +609,22 @@ export function BuzzTreePageClient({
                     }`}
                   >
                     <div className="flex min-w-0 items-center gap-2.5">
-                      <span className="tabular-nums w-6 text-xs font-bold text-[#64748B]">
-                        #{idx + 1}
-                      </span>
+                      <div className="flex min-w-[28px] flex-col items-center gap-0.5">
+                        <span className="tabular-nums text-xs font-bold text-[#64748B]">
+                          #{idx + 1}
+                        </span>
+                        {showWatererArrows && delta !== 0 ? (
+                          <span
+                            className={`gsa-card-rise tabular-nums rounded-full px-1.5 py-0.5 text-[9px] font-bold leading-none ${
+                              delta > 0
+                                ? "bg-[#E6F4EA] text-[#137333]"
+                                : "bg-[#FCE8E6] text-[#C5221F]"
+                            }`}
+                          >
+                            {delta > 0 ? `▲ +${delta}` : `▼ ${delta}`}
+                          </span>
+                        ) : null}
+                      </div>
                       <UserAvatar
                         src={w.avatar_url}
                         name={w.nickname}
@@ -433,7 +658,25 @@ export function BuzzTreePageClient({
           )}
         </section>
 
-        <section className="flex flex-col gap-3 rounded-2xl border border-[#E2E8F0] bg-white p-5">
+        <section
+          role="button"
+          tabIndex={0}
+          onClick={() =>
+            revealCampusArrows(Object.keys(campusDeltas).length > 0)
+          }
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              revealCampusArrows(Object.keys(campusDeltas).length > 0);
+            }
+          }}
+          title={
+            isTh
+              ? "แตะตารางนี้เพื่อดูลูกศรอันดับขึ้น/ลงล่าสุด (5 วินาที)"
+              : "Tap this table to peek at recent rank-shift arrows (5s)"
+          }
+          className="flex cursor-pointer flex-col gap-3 rounded-2xl border border-[#E2E8F0] bg-white p-5"
+        >
           <div className="flex items-center justify-between gap-2">
             <h2 className="thai-safe inline-flex items-center gap-2 text-sm font-bold text-[#0F172A]">
               <Building2
@@ -444,12 +687,19 @@ export function BuzzTreePageClient({
                 {isTh ? "มหาลัยที่ช่วยกันมากสุด" : "Top Contributing Campuses"}
               </span>
             </h2>
-            <Link
-              href="/community"
-              className="thai-safe text-xs font-semibold text-[#1A73E8] hover:underline"
-            >
-              {isTh ? "ดูบัลลังก์ทั้งหมด →" : "Full throne →"}
-            </Link>
+            {campusQuietHint ? (
+              <span className="gsa-card-rise thai-safe text-xs font-medium text-[#64748B]">
+                {isTh ? "อันดับคงที่ล่าสุด" : "No recent shifts"}
+              </span>
+            ) : (
+              <Link
+                href="/community"
+                onClick={(e) => e.stopPropagation()}
+                className="thai-safe text-xs font-semibold text-[#1A73E8] hover:underline"
+              >
+                {isTh ? "ดูบัลลังก์ทั้งหมด →" : "Full throne →"}
+              </Link>
+            )}
           </div>
 
           {topUniversities.length === 0 ? (
@@ -458,34 +708,50 @@ export function BuzzTreePageClient({
             </p>
           ) : (
             <ul className="flex flex-col gap-2" role="list">
-              {topUniversities.map((u) => (
-                <li
-                  key={u.university}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-[#F1F5F9] bg-[#F8FAFC] px-3 py-2.5"
-                >
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <span className="tabular-nums flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-xs font-bold text-[#0F172A] ring-1 ring-[#E2E8F0]">
-                      {u.rank}
-                    </span>
-                    <div className="min-w-0">
-                      <p className="thai-safe truncate text-xs font-semibold text-[#0F172A]">
-                        {formatUniversityCompact(u.university, locale) ||
-                          u.university}
-                      </p>
-                      <p className="tabular-nums text-[11px] text-[#64748B]">
-                        {u.contributors} {isTh ? "คนช่วยกัน" : "contributors"}
-                      </p>
+              {topUniversities.map((u) => {
+                const delta = campusDeltas[u.university] ?? 0;
+                return (
+                  <li
+                    key={u.university}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-[#F1F5F9] bg-[#F8FAFC] px-3 py-2.5"
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <div className="flex flex-col items-center gap-0.5">
+                        <span className="tabular-nums flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-xs font-bold text-[#0F172A] ring-1 ring-[#E2E8F0]">
+                          {u.rank}
+                        </span>
+                        {showCampusArrows && delta !== 0 ? (
+                          <span
+                            className={`gsa-card-rise tabular-nums rounded-full px-1.5 py-0.5 text-[9px] font-bold leading-none ${
+                              delta > 0
+                                ? "bg-[#E6F4EA] text-[#137333]"
+                                : "bg-[#FCE8E6] text-[#C5221F]"
+                            }`}
+                          >
+                            {delta > 0 ? `▲ +${delta}` : `▼ ${delta}`}
+                          </span>
+                        ) : null}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="thai-safe truncate text-xs font-semibold text-[#0F172A]">
+                          {formatUniversityCompact(u.university, locale) ||
+                            u.university}
+                        </p>
+                        <p className="tabular-nums text-[11px] text-[#64748B]">
+                          {u.contributors} {isTh ? "คนช่วยกัน" : "contributors"}
+                        </p>
+                      </div>
                     </div>
-                  </div>
-                  <span className="tabular-nums shrink-0 text-xs font-bold text-[#1A73E8]">
-                    {u.points.toLocaleString()} pts
-                  </span>
-                </li>
-              ))}
+                    <span className="tabular-nums shrink-0 text-xs font-bold text-[#1A73E8]">
+                      {u.points.toLocaleString()} pts
+                    </span>
+                  </li>
+                );
+              })}
             </ul>
           )}
 
-          <div className="pt-2">
+          <div className="pt-2" onClick={(e) => e.stopPropagation()}>
             <SquadReferralButton variant="banner" />
           </div>
         </section>

@@ -20,6 +20,10 @@ import {
   lookupOfficialGsa,
 } from "@/lib/gsa-roster";
 import {
+  clearPendingHuntCode,
+  getPendingHuntCode,
+} from "@/lib/local-backup";
+import {
   SOCIAL_PLATFORMS,
   detectSocialPlatformFromUrl,
   getSocialPlatformLabel,
@@ -56,6 +60,7 @@ export function OnboardingModal() {
   const [direction, setDirection] = useState<"forward" | "back">("forward");
 
   const [gsaId, setGsaId] = useState("");
+  const [pendingHuntCode, setPendingHuntCodeState] = useState<string | null>(null);
   const [nickname, setNickname] = useState(profile.nickname ?? "");
   const [university, setUniversity] = useState(profile.university ?? "");
   const [socialLinks, setSocialLinks] = useState<SocialLinkItem[]>(() =>
@@ -67,6 +72,18 @@ export function OnboardingModal() {
   const [draftSocialError, setDraftSocialError] = useState<string | null>(null);
 
   const [isPending, startTransition] = useTransition();
+
+  useEffect(() => {
+    if (!open) return;
+    const hunt = getPendingHuntCode();
+    if (hunt) setPendingHuntCodeState(hunt);
+  }, [open]);
+
+  useEffect(() => {
+    if (step > 0 && pendingHuntCode) {
+      clearPendingHuntCode();
+    }
+  }, [step, pendingHuntCode]);
 
   useEffect(() => {
     if (!open) return;
@@ -530,6 +547,22 @@ export function OnboardingModal() {
             {/* Step 0: GSA ID */}
             {step === 0 ? (
               <div className="mt-6 flex flex-col">
+                {pendingHuntCode && normalizedGsa !== pendingHuntCode ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGsaId(pendingHuntCode);
+                      gsaInputRef.current?.focus();
+                    }}
+                    className="thai-safe mb-3 flex w-fit cursor-pointer items-center gap-2 rounded-full border border-[#FBBC04]/70 bg-[#FEF7E0] px-3.5 py-1.5 text-xs font-semibold text-[#9A4A00] transition-colors hover:bg-[#FDE68A]"
+                  >
+                    <span>
+                      {locale === "th"
+                        ? `เพื่อนกำลังตามหารหัสนี้: ${pendingHuntCode} (แตะเพื่อเติม)`
+                        : `Friend is hunting ${pendingHuntCode} (tap to fill)`}
+                    </span>
+                  </button>
+                ) : null}
                 <div className="flex h-[52px] items-center gap-2 rounded-full bg-[#E6E6E8] px-5 lg:bg-[#F2F2F4]">
                   <input
                     ref={gsaInputRef}

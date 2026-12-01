@@ -16,7 +16,10 @@ import {
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { FOUNDING_MEMBER_LIMIT, type AvatarFrameId } from "@/lib/avatar-frames";
-import { setPendingReferralCode } from "@/lib/local-backup";
+import {
+  setPendingHuntCode,
+  setPendingReferralCode,
+} from "@/lib/local-backup";
 import type { WeekCountdown } from "@/lib/buzz";
 import { formatUniversityCompact } from "@/lib/universities";
 import type { LandingStats } from "@/types/buzz";
@@ -245,14 +248,22 @@ export function LandingClient({
   );
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [invitedByCode, setInvitedByCode] = useState<string | null>(null);
+  const [huntedTargetCode, setHuntedTargetCode] = useState<string | null>(null);
 
   useEffect(() => {
     try {
-      const ref = new URLSearchParams(window.location.search).get("ref")?.trim();
+      const params = new URLSearchParams(window.location.search);
+      const ref = params.get("ref")?.trim();
       if (ref && ref.length >= 3 && ref.length <= 32) {
         const clean = ref.toUpperCase();
         setPendingReferralCode(clean);
         setInvitedByCode(clean);
+      }
+      const hunt = params.get("hunt")?.trim();
+      if (hunt && /^GSATHB\d{4}$/i.test(hunt)) {
+        const cleanHunt = hunt.toUpperCase();
+        setPendingHuntCode(cleanHunt);
+        setHuntedTargetCode(cleanHunt);
       }
     } catch {
       // Ignore URL parsing errors
@@ -510,13 +521,17 @@ export function LandingClient({
           <div className="mx-auto grid w-full max-w-[1160px] grid-cols-1 items-center gap-12 px-5 lg:grid-cols-12 lg:gap-10 lg:px-10">
             {/* Left: Editorial Headline + Concise Value Points */}
             <div className="flex flex-col gap-7 lg:col-span-6">
-              {invitedByCode ? (
+              {huntedTargetCode || invitedByCode ? (
                 <div className="inline-flex w-fit items-center gap-2 rounded-full border border-[#FBBC04]/60 bg-[#FFFBEB] px-3.5 py-1.5 text-xs font-semibold text-[#9A4A00]">
                   <Trophy className="h-3.5 w-3.5 shrink-0 text-[#B45309]" aria-hidden="true" />
                   <span className="thai-safe">
-                    {isTh
-                      ? `เพื่อนรหัส ${invitedByCode} ชวนคุณมาช่วยแบกมหาลัย · เข้าสู่ระบบรับ +30 แต้มทันที`
-                      : `Invited by ${invitedByCode} · Sign in to claim +30 University Pts`}
+                    {huntedTargetCode
+                      ? isTh
+                        ? `เพื่อน${invitedByCode ? `รหัส ${invitedByCode}` : ""}กำลังตามหารหัส ${huntedTargetCode} ในสมุดรุ่น! เข้าสู่ระบบปลดล็อกช่องรับ +30 แต้ม`
+                        : `${invitedByCode ? `${invitedByCode} is` : "A peer is"} hunting ${huntedTargetCode} in the Mystery Dex! Sign in to unlock (+30 pts)`
+                      : isTh
+                        ? `เพื่อนรหัส ${invitedByCode} ชวนคุณมาช่วยแบกมหาลัย · เข้าสู่ระบบรับ +30 แต้มทันที`
+                        : `Invited by ${invitedByCode} · Sign in to claim +30 University Pts`}
                   </span>
                 </div>
               ) : null}

@@ -93,9 +93,13 @@ export interface CommunityClientProps {
 interface RankSnapshot {
   uniRanks: Record<string, number>;
   bossRanks: Record<string, number>;
+  seasonRanks?: Record<string, number>;
   lastUniDeltas?: Record<string, number>;
   lastBossDeltas?: Record<string, number>;
+  lastSeasonDeltas?: Record<string, number>;
 }
+
+type ArrowSectionKey = "uniThrone" | "uniTable" | "bossWeekly" | "uniSeason";
 
 function readRankSnapshot(uid: string): RankSnapshot | null {
   if (typeof window === "undefined" || !uid) return null;
@@ -108,8 +112,10 @@ function readRankSnapshot(uid: string): RankSnapshot | null {
         return {
           uniRanks: parsed.uniRanks ?? {},
           bossRanks: parsed.bossRanks ?? {},
+          seasonRanks: parsed.seasonRanks ?? {},
           lastUniDeltas: parsed.lastUniDeltas ?? {},
           lastBossDeltas: parsed.lastBossDeltas ?? {},
+          lastSeasonDeltas: parsed.lastSeasonDeltas ?? {},
         };
       }
     }
@@ -129,8 +135,10 @@ function readRankSnapshot(uid: string): RankSnapshot | null {
         return {
           uniRanks: parsed.uniRanks ?? {},
           bossRanks: parsed.bossRanks ?? {},
+          seasonRanks: parsed.seasonRanks ?? {},
           lastUniDeltas: parsed.lastUniDeltas ?? {},
           lastBossDeltas: parsed.lastBossDeltas ?? {},
+          lastSeasonDeltas: parsed.lastSeasonDeltas ?? {},
         };
       }
     }
@@ -152,11 +160,17 @@ function writeRankSnapshot(uid: string, snap: RankSnapshot): void {
     const compact: RankSnapshot = {
       uniRanks: Object.fromEntries(Object.entries(snap.uniRanks).slice(0, 15)),
       bossRanks: Object.fromEntries(Object.entries(snap.bossRanks).slice(0, 15)),
+      seasonRanks: snap.seasonRanks
+        ? Object.fromEntries(Object.entries(snap.seasonRanks).slice(0, 15))
+        : {},
       lastUniDeltas: snap.lastUniDeltas
         ? Object.fromEntries(Object.entries(snap.lastUniDeltas).slice(0, 10))
         : {},
       lastBossDeltas: snap.lastBossDeltas
         ? Object.fromEntries(Object.entries(snap.lastBossDeltas).slice(0, 10))
+        : {},
+      lastSeasonDeltas: snap.lastSeasonDeltas
+        ? Object.fromEntries(Object.entries(snap.lastSeasonDeltas).slice(0, 10))
         : {},
     };
     const encoded = encodeURIComponent(JSON.stringify(compact));
@@ -227,6 +241,9 @@ export function CommunityClient({
   // Change-only Rank-Shift FLIP Animation state (never replays on refresh when ranks are unchanged)
   const [uniRankDeltas, setUniRankDeltas] = useState<Record<string, number>>({});
   const [bossRankDeltas, setBossRankDeltas] = useState<Record<string, number>>({});
+  const [seasonRankDeltas, setSeasonRankDeltas] = useState<Record<string, number>>(
+    {},
+  );
   const [flipPhase, setFlipPhase] = useState<"idle" | "offset" | "settling">("idle");
   const [rankUpNotice, setRankUpNotice] = useState<{
     kind: "UNIVERSITY" | "LEADERBOARD";
@@ -274,6 +291,7 @@ export function CommunityClient({
 
   const { topBosses, topUniversities: serverTopUniversities } =
     liveLeaderboards.liveWeeklyArena;
+  const seasonGrandRanking = liveLeaderboards.seasonGrandRanking;
   const topUniversities = useMemo(
     () =>
       mergeUniversitiesWithLocalPoints(
@@ -284,36 +302,92 @@ export function CommunityClient({
     [profile.uid, profile.university, serverTopUniversities],
   );
 
-  // Short inline green/red rank-shift arrows (▲ / ▼) next to names:
-  // Shown automatically for 5s on entry, and re-shown for 5s whenever user taps the Throne!
-  const [showDeltaArrows, setShowDeltaArrows] = useState(false);
-  const deltaArrowTimerRef = useRef<number | null>(null);
+  // Independent per-section 5-second inline green/red rank-shift arrows (▲+X / ▼-X):
+  // Tapping any leaderboard table reveals arrows ONLY for that specific table — never all at once!
+  const [visibleArrowSections, setVisibleArrowSections] = useState<
+    Record<ArrowSectionKey, boolean>
+  >({
+    uniThrone: false,
+    uniTable: false,
+    bossWeekly: false,
+    uniSeason: false,
+  });
+  const [quietCheckSections, setQuietCheckSections] = useState<
+    Record<ArrowSectionKey, boolean>
+  >({
+    uniThrone: false,
+    uniTable: false,
+    bossWeekly: false,
+    uniSeason: false,
+  });
+  const arrowTimersRef = useRef<Partial<Record<ArrowSectionKey, number>>>({});
+  const quietTimersRef = useRef<Partial<Record<ArrowSectionKey, number>>>({});
 
-  const revealDeltaArrowsFor5s = useCallback(() => {
-    setShowDeltaArrows(true);
-    if (deltaArrowTimerRef.current !== null) {
-      window.clearTimeout(deltaArrowTimerRef.current);
-    }
-    deltaArrowTimerRef.current = window.setTimeout(() => {
-      setShowDeltaArrows(false);
-      deltaArrowTimerRef.current = null;
-    }, 5000);
-  }, []);
+  const revealSectionArrows = useCallback(
+    (section: ArrowSectionKey, hasDeltas: boolean, showQuietHint = true) => {
+      const existingArrowTimer = arrowTimersRef.current[section];
+      if (existingArrowTimer !== undefined) {
+        window.clearTimeout(existingArrowTimer);
+        delete arrowTimersRef.current[section];
+      }
+      const existingQuietTimer = quietTimersRef.current[section];
+      if (existingQuietTimer !== undefined) {
+        window.clearTimeout(existingQuietTimer);
+        delete quietTimersRef.current[section];
+      }
+
+      if (hasDeltas) {
+        setQuietCheckSections((prev) =>
+          prev[section] ? { ...prev, [section]: false } : prev,
+        );
+        setVisibleArrowSections((prev) => ({ ...prev, [section]: true }));
+        arrowTimersRef.current[section] = window.setTimeout(() => {
+          setVisibleArrowSections((prev) => ({ ...prev, [section]: false }));
+          delete arrowTimersRef.current[section];
+        }, 5000);
+      } else if (showQuietHint) {
+        setVisibleArrowSections((prev) =>
+          prev[section] ? { ...prev, [section]: false } : prev,
+        );
+        setQuietCheckSections((prev) => ({ ...prev, [section]: true }));
+        quietTimersRef.current[section] = window.setTimeout(() => {
+          setQuietCheckSections((prev) => ({ ...prev, [section]: false }));
+          delete quietTimersRef.current[section];
+        }, 2500);
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
+    const arrowTimers = arrowTimersRef.current;
+    const quietTimers = quietTimersRef.current;
     return () => {
-      if (deltaArrowTimerRef.current !== null) {
-        window.clearTimeout(deltaArrowTimerRef.current);
-        deltaArrowTimerRef.current = null;
+      for (const id of Object.values(arrowTimers)) {
+        if (typeof id === "number") window.clearTimeout(id);
+      }
+      for (const id of Object.values(quietTimers)) {
+        if (typeof id === "number") window.clearTimeout(id);
       }
     };
   }, []);
 
-  // Detect real rank changes since user's last visit (cookie + localStorage).
-  // Plays FLIP slide animation ONLY when ranks genuinely shifted; never replays on refresh.
-  // Remembers the latest shift arrows so tapping the Throne reveals who last moved up/down for 5s.
+  // Auto-peek Season arrows for 5s when opening the Season tab if Season shifts exist
   useEffect(() => {
-    if (!profile.uid || (topUniversities.length === 0 && topBosses.length === 0)) {
+    if (activeTab === "season" && Object.keys(seasonRankDeltas).length > 0) {
+      revealSectionArrows("uniSeason", true, false);
+    }
+  }, [activeTab, seasonRankDeltas, revealSectionArrows]);
+
+  // Detect real rank changes since user's last visit (cookie + localStorage) independently per table.
+  // Plays FLIP slide animation ONLY when ranks genuinely shifted; never replays on refresh.
+  useEffect(() => {
+    if (
+      !profile.uid ||
+      (topUniversities.length === 0 &&
+        topBosses.length === 0 &&
+        seasonGrandRanking.length === 0)
+    ) {
       return;
     }
     const prevSnap = readRankSnapshot(profile.uid);
@@ -322,6 +396,9 @@ export function CommunityClient({
         topUniversities.map((u) => [u.university, u.rank]),
       ),
       bossRanks: Object.fromEntries(topBosses.map((b) => [b.uid, b.rank])),
+      seasonRanks: Object.fromEntries(
+        seasonGrandRanking.map((s) => [s.university, s.rank]),
+      ),
     };
 
     if (!prevSnap) {
@@ -331,48 +408,68 @@ export function CommunityClient({
 
     const nextUniDeltas: Record<string, number> = {};
     const nextBossDeltas: Record<string, number> = {};
-    let changed = false;
+    const nextSeasonDeltas: Record<string, number> = {};
+    let uniChanged = false;
+    let bossChanged = false;
+    let seasonChanged = false;
 
     for (const u of topUniversities) {
       const prevRank = prevSnap.uniRanks[u.university];
       if (typeof prevRank === "number" && prevRank !== u.rank) {
         nextUniDeltas[u.university] = prevRank - u.rank;
-        changed = true;
+        uniChanged = true;
       }
     }
     for (const b of topBosses) {
       const prevRank = prevSnap.bossRanks[b.uid];
       if (typeof prevRank === "number" && prevRank !== b.rank) {
         nextBossDeltas[b.uid] = prevRank - b.rank;
-        changed = true;
+        bossChanged = true;
+      }
+    }
+    for (const s of seasonGrandRanking) {
+      const prevRank = prevSnap.seasonRanks?.[s.university];
+      if (typeof prevRank === "number" && prevRank !== s.rank) {
+        nextSeasonDeltas[s.university] = prevRank - s.rank;
+        seasonChanged = true;
       }
     }
 
-    const savedUniDeltas = changed
+    const savedUniDeltas = uniChanged
       ? nextUniDeltas
       : (prevSnap.lastUniDeltas ?? {});
-    const savedBossDeltas = changed
+    const savedBossDeltas = bossChanged
       ? nextBossDeltas
       : (prevSnap.lastBossDeltas ?? {});
+    const savedSeasonDeltas = seasonChanged
+      ? nextSeasonDeltas
+      : (prevSnap.lastSeasonDeltas ?? {});
 
-    // Always persist latest snapshot + latest recorded arrows immediately
+    // Persist latest snapshot + independent per-table deltas immediately
     writeRankSnapshot(profile.uid, {
       ...currentSnapBase,
       lastUniDeltas: savedUniDeltas,
       lastBossDeltas: savedBossDeltas,
+      lastSeasonDeltas: savedSeasonDeltas,
     });
-
-    const hasAnyArrows =
-      Object.keys(savedUniDeltas).length > 0 ||
-      Object.keys(savedBossDeltas).length > 0;
 
     setUniRankDeltas(savedUniDeltas);
     setBossRankDeltas(savedBossDeltas);
+    setSeasonRankDeltas(savedSeasonDeltas);
 
-    if (hasAnyArrows) {
-      revealDeltaArrowsFor5s();
+    // Auto-show for 5s on entry ONLY for sections that have recorded shifts
+    if (Object.keys(savedUniDeltas).length > 0) {
+      revealSectionArrows("uniThrone", true, false);
+      revealSectionArrows("uniTable", true, false);
+    }
+    if (Object.keys(savedBossDeltas).length > 0) {
+      revealSectionArrows("bossWeekly", true, false);
+    }
+    if (Object.keys(savedSeasonDeltas).length > 0) {
+      revealSectionArrows("uniSeason", true, false);
     }
 
+    const changed = uniChanged || bossChanged;
     if (!changed) return;
 
     // Check if user's own university or personal rank climbed
@@ -427,7 +524,6 @@ export function CommunityClient({
     () => shadowClips.filter((c) => !c.claimed_by_uid),
     [shadowClips],
   );
-  const seasonGrandRanking = liveLeaderboards.seasonGrandRanking;
   const campaignWeek = liveLeaderboards.currentCampaignWeek;
 
   const directoryAvatarByUid = useMemo(() => {
@@ -873,6 +969,13 @@ export function CommunityClient({
               </span>
             </span>
           ) : null}
+          <Link
+            href="/dex"
+            className="taste-btn thai-safe inline-flex items-center gap-1.5 rounded-xl border border-[#1A73E8]/35 bg-[#E8F0FE] px-3 py-2 text-xs font-bold text-[#174EA6] transition-colors hover:bg-[#D2E3FC]"
+          >
+            <Sparkles className="h-3.5 w-3.5 stroke-[2.2]" aria-hidden="true" />
+            <span>{isTh ? "สมุดตามหารุ่น (+30)" : "Mystery Dex (+30)"}</span>
+          </Link>
           <span className="tabular-nums rounded-xl border border-[#FBBC04]/45 bg-[#FEF7E0] px-3 py-2 text-xs font-semibold text-[#B45309]">
             Week {campaignWeek} Live · {wallet.weekly_buzz_more} Buzz More
           </span>
@@ -1225,15 +1328,23 @@ export function CommunityClient({
                           </div>
                         </div>
 
-                        {/* 3-Step Championship Podium | 2 | 1 | 3 | (Tap pedestals to reveal ▲/▼ shift arrows for 5s) */}
+                        {/* 3-Step Championship Podium | 2 | 1 | 3 | (Tap pedestals to reveal ▲/▼ shift arrows for 5s on Throne ONLY) */}
                         <div
                           role="button"
                           tabIndex={0}
-                          onClick={() => revealDeltaArrowsFor5s()}
+                          onClick={() =>
+                            revealSectionArrows(
+                              "uniThrone",
+                              Object.keys(uniRankDeltas).length > 0,
+                            )
+                          }
                           onKeyDown={(e) => {
                             if (e.key === "Enter" || e.key === " ") {
                               e.preventDefault();
-                              revealDeltaArrowsFor5s();
+                              revealSectionArrows(
+                                "uniThrone",
+                                Object.keys(uniRankDeltas).length > 0,
+                              );
                             }
                           }}
                           title={
@@ -1243,6 +1354,11 @@ export function CommunityClient({
                           }
                           className="relative z-10 grid cursor-pointer grid-cols-3 items-end gap-2 sm:gap-4"
                         >
+                          {quietCheckSections.uniThrone ? (
+                            <span className="gsa-card-rise thai-safe pointer-events-none absolute -top-2 right-0 rounded-full border border-[#E2E8F0] bg-white/95 px-2.5 py-0.5 text-[10px] font-semibold text-[#64748B] shadow-xs">
+                              {isTh ? "อันดับคงที่ล่าสุด" : "No recent shifts"}
+                            </span>
+                          ) : null}
                           {podiumSlots.map((slot) => {
                             const uni = slot.entry;
                             const shortName = uni
@@ -1274,7 +1390,7 @@ export function CommunityClient({
                                     )}
                                   </span>
                                   <div className="mt-1.5 flex flex-wrap items-center justify-center gap-1">
-                                    {showDeltaArrows && delta !== 0 ? (
+                                    {visibleArrowSections.uniThrone && delta !== 0 ? (
                                       <span
                                         className={`gsa-card-rise tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${
                                           delta > 0
@@ -1282,7 +1398,7 @@ export function CommunityClient({
                                             : "bg-[#FCE8E6] text-[#C5221F]"
                                         }`}
                                       >
-                                        {delta > 0 ? `▲+${delta}` : `▼${delta}`}
+                                        {delta > 0 ? `▲ +${delta}` : `▼ ${delta}`}
                                       </span>
                                     ) : null}
                                     <p className="thai-safe line-clamp-2 max-w-[14ch] text-xs font-bold text-[#0F172A] sm:text-sm">
@@ -1387,7 +1503,7 @@ export function CommunityClient({
                     );
                   })()}
 
-                  {/* Collapsible Top 10 University League Table with Change-Only FLIP Slide Animation */}
+                  {/* Collapsible Top 10 University League Table with Independent Tap-to-Reveal ▲/▼ Arrows */}
                   {(() => {
                     const TOP_LIMIT = 10;
                     const visibleUniversities = showAllUniversities
@@ -1421,13 +1537,41 @@ export function CommunityClient({
                             </h3>
                           </div>
                           <span className="thai-safe text-xs text-[#64748B]">
-                            {isTh
-                              ? "คะแนนเดียวเป็นกลางทุกสถาบัน"
-                              : "One unified campus score"}
+                            {quietCheckSections.uniTable
+                              ? isTh
+                                ? "อันดับคงที่ · ยังไม่มีการแซงล่าสุด"
+                                : "No recent rank shifts"
+                              : isTh
+                                ? "แตะตารางดูลูกศรขึ้น/ลง (▲▼)"
+                                : "Tap table for rank shifts (▲▼)"}
                           </span>
                         </div>
 
-                        <div className="overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+                        <div
+                          role="button"
+                          tabIndex={0}
+                          onClick={() =>
+                            revealSectionArrows(
+                              "uniTable",
+                              Object.keys(uniRankDeltas).length > 0,
+                            )
+                          }
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              revealSectionArrows(
+                                "uniTable",
+                                Object.keys(uniRankDeltas).length > 0,
+                              );
+                            }
+                          }}
+                          title={
+                            isTh
+                              ? "แตะตารางนี้เพื่อดูลูกศรอันดับขึ้น/ลงล่าสุด (5 วินาที)"
+                              : "Tap this table to peek at recent rank-shift arrows (5s)"
+                          }
+                          className="cursor-pointer overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
+                        >
                           <table className="w-full border-collapse text-left text-sm">
                             <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs font-semibold text-[#475569]">
                               <tr>
@@ -1495,7 +1639,7 @@ export function CommunityClient({
                                         >
                                           #{uni.rank}
                                         </span>
-                                        {showDeltaArrows && delta !== 0 ? (
+                                        {visibleArrowSections.uniTable && delta !== 0 ? (
                                           <span
                                             className={`gsa-card-rise tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
                                               delta > 0
@@ -1503,7 +1647,7 @@ export function CommunityClient({
                                                 : "bg-[#FCE8E6] text-[#C5221F]"
                                             }`}
                                           >
-                                            {delta > 0 ? `▲${delta}` : `▼${Math.abs(delta)}`}
+                                            {delta > 0 ? `▲ +${delta}` : `▼ ${delta}`}
                                           </span>
                                         ) : null}
                                       </div>
@@ -1574,6 +1718,20 @@ export function CommunityClient({
                                 <span className="tabular-nums rounded-md bg-[#FBBC04] px-2 py-0.5 font-bold text-[#451A03]">
                                   #{myUniOutsideTop10.rank}
                                 </span>
+                                {visibleArrowSections.uniTable &&
+                                (uniRankDeltas[myUniOutsideTop10.university] ?? 0) !== 0 ? (
+                                  <span
+                                    className={`gsa-card-rise tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                                      (uniRankDeltas[myUniOutsideTop10.university] ?? 0) > 0
+                                        ? "bg-[#E6F4EA] text-[#137333]"
+                                        : "bg-[#FCE8E6] text-[#C5221F]"
+                                    }`}
+                                  >
+                                    {(uniRankDeltas[myUniOutsideTop10.university] ?? 0) > 0
+                                      ? `▲ +${uniRankDeltas[myUniOutsideTop10.university]}`
+                                      : `▼ ${uniRankDeltas[myUniOutsideTop10.university]}`}
+                                  </span>
+                                ) : null}
                                 <span className="thai-safe font-bold text-[#0F172A]">
                                   {formatUniversityDisplay(
                                     myUniOutsideTop10.university,
@@ -1594,7 +1752,10 @@ export function CommunityClient({
 
                           {/* Expand / Collapse All Universities Button */}
                           {hiddenCount > 0 ? (
-                            <div className="border-t border-[#F1F5F9] bg-[#F8FAFC] px-4 py-2.5 text-center">
+                            <div
+                              onClick={(e) => e.stopPropagation()}
+                              className="border-t border-[#F1F5F9] bg-[#F8FAFC] px-4 py-2.5 text-center"
+                            >
                               <button
                                 type="button"
                                 aria-expanded={showAllUniversities}
@@ -1633,7 +1794,31 @@ export function CommunityClient({
 
             {/* Section 1B: Top 10 League Aces (White Light-Mode Championship Spotlight) */}
             <section className="flex flex-col gap-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() =>
+                  revealSectionArrows(
+                    "bossWeekly",
+                    Object.keys(bossRankDeltas).length > 0,
+                  )
+                }
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    revealSectionArrows(
+                      "bossWeekly",
+                      Object.keys(bossRankDeltas).length > 0,
+                    );
+                  }
+                }}
+                title={
+                  isTh
+                    ? "แตะหัวตารางหรือป้ายอันดับเพื่อดูลูกศรขึ้น/ลงรายบุคคล (5 วินาที)"
+                    : "Tap header or rank pill to peek at individual rank shifts (5s)"
+                }
+                className="flex cursor-pointer flex-wrap items-center justify-between gap-2"
+              >
                 <div>
                   <h2 className="thai-safe inline-flex items-center gap-2 text-base font-bold text-[#0F172A]">
                     <Crown className="h-4 w-4 text-[#B45309] stroke-[2]" aria-hidden="true" />
@@ -1644,12 +1829,19 @@ export function CommunityClient({
                     </span>
                   </h2>
                   <p className="thai-safe text-xs text-[#64748B]">
-                    {isTh
-                      ? "Top 3 รายบุคคลปลดล็อกกรอบราชันย์บัลลังก์ (Throne Sovereign) ตลอดสัปดาห์"
-                      : "Top 3 weekly individual leaders unlock the dynamic Throne Sovereign frame."}
+                    {quietCheckSections.bossWeekly
+                      ? isTh
+                        ? "อันดับรายบุคคลคงที่ · ยังไม่มีการแซงล่าสุด"
+                        : "Individual ranks steady — no recent shifts"
+                      : isTh
+                        ? "Top 3 รายบุคคลปลดล็อกกรอบราชันย์บัลลังก์ · แตะป้ายอันดับดูลูกศรขึ้น/ลง (▲▼)"
+                        : "Top 3 unlock Throne Sovereign · Tap rank badge for shifts (▲▼)"}
                   </p>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
+                <div
+                  className="flex flex-wrap items-center gap-2"
+                  onClick={(e) => e.stopPropagation()}
+                >
                   {topBosses.length >= 2 ? (
                     <button
                       type="button"
@@ -1779,7 +1971,16 @@ export function CommunityClient({
                           } ${entry.is_self ? "ring-2 ring-[#1A73E8]" : ""}`}
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-1.5">
+                            <div
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                revealSectionArrows(
+                                  "bossWeekly",
+                                  Object.keys(bossRankDeltas).length > 0,
+                                );
+                              }}
+                              className="flex cursor-pointer items-center gap-1.5"
+                            >
                               <span
                                 className={`tabular-nums inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${rankPill}`}
                               >
@@ -1798,7 +1999,7 @@ export function CommunityClient({
                                     : `${t.community.rankLabel}${entry.rank}`}
                                 </span>
                               </span>
-                              {showDeltaArrows && bossDelta !== 0 ? (
+                              {visibleArrowSections.bossWeekly && bossDelta !== 0 ? (
                                 <span
                                   className={`gsa-card-rise tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
                                     bossDelta > 0
@@ -1965,8 +2166,30 @@ export function CommunityClient({
                   {/* Ranks #4 - #10 */}
                   {ranksFourToTenBosses.length > 0 ? (
                     <div className="rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] p-2">
-                      <div className="px-3 py-2 text-xs font-medium text-[#64748B]">
-                        {t.community.ranks4To10}
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={() =>
+                          revealSectionArrows(
+                            "bossWeekly",
+                            Object.keys(bossRankDeltas).length > 0,
+                          )
+                        }
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            revealSectionArrows(
+                              "bossWeekly",
+                              Object.keys(bossRankDeltas).length > 0,
+                            );
+                          }
+                        }}
+                        className="flex cursor-pointer items-center justify-between px-3 py-2 text-xs font-medium text-[#64748B]"
+                      >
+                        <span>{t.community.ranks4To10}</span>
+                        <span className="thai-safe text-[11px] text-[#64748B]">
+                          {isTh ? "แตะเลขลำดับดู ▲▼" : "Tap rank for ▲▼"}
+                        </span>
                       </div>
                       <ul className="divide-y divide-[#F1F5F9]" role="list">
                         {ranksFourToTenBosses.map((entry) => {
@@ -2029,11 +2252,20 @@ export function CommunityClient({
                               }`}
                             >
                               <div className="flex min-w-0 flex-1 items-center gap-3.5">
-                                <div className="flex w-10 shrink-0 flex-col items-center gap-0.5">
+                                <div
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    revealSectionArrows(
+                                      "bossWeekly",
+                                      Object.keys(bossRankDeltas).length > 0,
+                                    );
+                                  }}
+                                  className="flex w-10 shrink-0 cursor-pointer flex-col items-center gap-0.5"
+                                >
                                   <span className="tabular-nums text-sm font-bold text-[#475569]">
                                     #{entry.rank}
                                   </span>
-                                  {showDeltaArrows && delta !== 0 ? (
+                                  {visibleArrowSections.bossWeekly && delta !== 0 ? (
                                     <span
                                       className={`gsa-card-rise tabular-nums rounded-full px-1 py-0.5 text-[9px] font-bold leading-none ${
                                         delta > 0
@@ -2041,7 +2273,7 @@ export function CommunityClient({
                                           : "bg-[#FCE8E6] text-[#C5221F]"
                                       }`}
                                     >
-                                      {delta > 0 ? `▲${delta}` : `▼${Math.abs(delta)}`}
+                                      {delta > 0 ? `▲ +${delta}` : `▼ ${delta}`}
                                     </span>
                                   ) : null}
                                 </div>
@@ -2303,12 +2535,23 @@ export function CommunityClient({
         {/* TIER 3: Season Grand University Ranking (Cumulative W1 - Present) */}
         <M3eTabPanel slot="panel" id="panel-season">
           <div className="flex flex-col gap-4 pt-4">
-            <div className="flex items-center gap-2 rounded-xl border border-[#1A73E8]/25 bg-[#E8F0FE] px-4 py-3 text-xs font-medium text-[#174EA6]">
-              <Flame className="h-4 w-4 shrink-0 stroke-[2]" aria-hidden="true" />
-              <span>
-                {locale === "th"
-                  ? `Season Grand University War (สะสมตั้งแต่ Week 1 ถึง Week ${campaignWeek}) — รวมคะแนน season_buzz_more ของสมาชิกทุกสถาบัน`
-                  : `Cumulative Season University War (Week 1 to Week ${campaignWeek}) — aggregated season_buzz_more points across all members.`}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#1A73E8]/25 bg-[#E8F0FE] px-4 py-3 text-xs font-medium text-[#174EA6]">
+              <div className="flex items-center gap-2">
+                <Flame className="h-4 w-4 shrink-0 stroke-[2]" aria-hidden="true" />
+                <span>
+                  {locale === "th"
+                    ? `Season Grand University War (สะสมตั้งแต่ Week 1 ถึง Week ${campaignWeek}) — รวมคะแนน season_buzz_more ของสมาชิกทุกสถาบัน`
+                    : `Cumulative Season University War (Week 1 to Week ${campaignWeek}) — aggregated season_buzz_more points across all members.`}
+                </span>
+              </div>
+              <span className="thai-safe shrink-0 text-[11px] font-semibold opacity-85">
+                {quietCheckSections.uniSeason
+                  ? isTh
+                    ? "อันดับรวมซีซันคงที่ล่าสุด"
+                    : "Season ranks steady"
+                  : isTh
+                    ? "แตะตารางดูลูกศรขึ้น/ลง (▲▼)"
+                    : "Tap table for ▲▼"}
               </span>
             </div>
 
@@ -2323,7 +2566,31 @@ export function CommunityClient({
                 </p>
               </div>
             ) : (
-              <div className="overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white">
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() =>
+                  revealSectionArrows(
+                    "uniSeason",
+                    Object.keys(seasonRankDeltas).length > 0,
+                  )
+                }
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    revealSectionArrows(
+                      "uniSeason",
+                      Object.keys(seasonRankDeltas).length > 0,
+                    );
+                  }
+                }}
+                title={
+                  isTh
+                    ? "แตะตารางรวมซีซันเพื่อดูลูกศรอันดับขึ้น/ลงล่าสุด (5 วินาที)"
+                    : "Tap Season table to peek at recent rank-shift arrows (5s)"
+                }
+                className="cursor-pointer overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white"
+              >
                 <table className="w-full border-collapse text-left text-sm">
                   <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs font-semibold text-[#475569]">
                     <tr>
@@ -2356,6 +2623,7 @@ export function CommunityClient({
                           6,
                           Math.round((row.total_points / leaderPoints) * 100),
                         );
+                        const seasonDelta = seasonRankDeltas[row.university] ?? 0;
 
                         return (
                           <tr
@@ -2367,20 +2635,35 @@ export function CommunityClient({
                             }`}
                           >
                             <td className="tabular-nums px-4 py-3.5 font-bold text-[#0F172A]">
-                              <span
-                                className={`inline-flex h-7 min-w-[28px] items-center justify-center gap-1 rounded-lg px-2 text-xs font-bold ${
-                                  row.rank === 1
-                                    ? "bg-[#FBBC04] text-[#451A03]"
-                                    : row.rank <= 3
-                                      ? "bg-[#E8F0FE] text-[#174EA6]"
-                                      : "bg-[#F1F5F9] text-[#475569]"
-                                }`}
-                              >
-                                {row.rank === 1 ? (
-                                  <Crown className="h-3 w-3 stroke-[2.2]" aria-hidden="true" />
+                              <div className="inline-flex items-center gap-1.5">
+                                <span
+                                  className={`inline-flex h-7 min-w-[28px] items-center justify-center gap-1 rounded-lg px-2 text-xs font-bold ${
+                                    row.rank === 1
+                                      ? "bg-[#FBBC04] text-[#451A03]"
+                                      : row.rank <= 3
+                                        ? "bg-[#E8F0FE] text-[#174EA6]"
+                                        : "bg-[#F1F5F9] text-[#475569]"
+                                  }`}
+                                >
+                                  {row.rank === 1 ? (
+                                    <Crown className="h-3 w-3 stroke-[2.2]" aria-hidden="true" />
+                                  ) : null}
+                                  <span>#{row.rank}</span>
+                                </span>
+                                {visibleArrowSections.uniSeason && seasonDelta !== 0 ? (
+                                  <span
+                                    className={`gsa-card-rise tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                                      seasonDelta > 0
+                                        ? "bg-[#E6F4EA] text-[#137333]"
+                                        : "bg-[#FCE8E6] text-[#C5221F]"
+                                    }`}
+                                  >
+                                    {seasonDelta > 0
+                                      ? `▲ +${seasonDelta}`
+                                      : `▼ ${seasonDelta}`}
+                                  </span>
                                 ) : null}
-                                <span>#{row.rank}</span>
-                              </span>
+                              </div>
                             </td>
                             <td className="px-4 py-3.5">
                               <div className="flex flex-col gap-1.5">

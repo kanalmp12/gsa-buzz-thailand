@@ -18,6 +18,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
+  Radar,
   TreePine,
   Trophy,
   User,
@@ -556,6 +557,12 @@ function AppShellInner({
       badge: 0,
     },
     {
+      href: "/dex",
+      label: locale === "th" ? "สมุดตามหารุ่น" : "Mystery Dex",
+      icon: <Radar className="h-[18px] w-[18px] text-[#1A73E8] stroke-[1.75]" aria-hidden="true" />,
+      badge: 0,
+    },
+    {
       href: "/tree",
       label: locale === "th" ? "ต้นไม้ Buzz Tree" : "Buzz Tree",
       icon: <TreePine className="h-[18px] w-[18px] text-[#188038] stroke-[1.75]" aria-hidden="true" />,
@@ -729,6 +736,30 @@ function AppShellInner({
               >
                 <Trophy slot="icon" className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />
                 {t.nav.community}
+              </M3eNavItem>
+
+              <M3eNavItem
+                href="/dex"
+                selected={isRouteActive("/dex")}
+                onClick={(e) => {
+                  e.preventDefault();
+                  router.push("/dex");
+                }}
+              >
+                <Radar slot="icon" className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />
+                {locale === "th" ? "สมุดตามหารุ่น" : "Mystery Dex"}
+              </M3eNavItem>
+
+              <M3eNavItem
+                href="/tree"
+                selected={isRouteActive("/tree")}
+                onClick={(e) => {
+                  e.preventDefault();
+                  router.push("/tree");
+                }}
+              >
+                <TreePine slot="icon" className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />
+                {locale === "th" ? "ต้นไม้ Buzz Tree" : "Buzz Tree"}
               </M3eNavItem>
 
               <M3eNavItem

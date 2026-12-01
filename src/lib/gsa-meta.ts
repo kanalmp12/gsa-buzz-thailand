@@ -30,6 +30,7 @@ export interface GsaUserMeta {
   storyShareDays?: string[];
   dailyQuestClaimDate?: string;
   referredBy?: string;
+  referredDate?: string;
   treeFertilizerPoured?: number;
   cheersSent?: GsaCheerDayMeta[];
   reactions: Record<string, string>;
@@ -93,6 +94,7 @@ export function extractGsaUserMeta(rawSocialLinks: unknown): GsaUserMeta {
     storyShareDays: [],
     dailyQuestClaimDate: undefined,
     referredBy: undefined,
+    referredDate: undefined,
     treeFertilizerPoured: 0,
     cheersSent: [],
     reactions: {},
@@ -160,6 +162,7 @@ export function extractGsaUserMeta(rawSocialLinks: unknown): GsaUserMeta {
         ),
         dailyQuestClaimDate: sanitizeDateString(rec.dailyQuestClaimDate),
         referredBy: rawReferredBy,
+        referredDate: sanitizeDateString(rec.referredDate),
         treeFertilizerPoured: Math.max(
           0,
           Math.floor(Number(rec.treeFertilizerPoured ?? 0) || 0),
