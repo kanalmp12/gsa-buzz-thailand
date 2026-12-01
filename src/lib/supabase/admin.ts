@@ -29,6 +29,7 @@ export function isAuthorizedAdmin(options: {
   headerSecret?: string | null;
   bearerToken?: string | null;
   userGsaId?: string | null;
+  userEmail?: string | null;
 }): boolean {
   const expectedSecret = (process.env.ADMIN_API_SECRET ?? "").trim();
   if (expectedSecret.length > 0) {
@@ -48,6 +49,18 @@ export function isAuthorizedAdmin(options: {
       .map((s) => normalizeGsaId(s))
       .filter(Boolean);
     if (allowlist.includes(normalizedUser)) {
+      return true;
+    }
+  }
+
+  const adminEmailsRaw = (process.env.ADMIN_EMAILS ?? "").trim();
+  if (adminEmailsRaw.length > 0 && options.userEmail) {
+    const normalizedEmail = options.userEmail.trim().toLowerCase();
+    const emailAllowlist = adminEmailsRaw
+      .split(",")
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean);
+    if (emailAllowlist.includes(normalizedEmail)) {
       return true;
     }
   }

@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { toast } from "@yusufceng1z/ding-react";
 import { M3eCard } from "@m3e/react/card";
 import { M3eFilterChip, M3eFilterChipSet } from "@m3e/react/chips";
 import { M3eHeading } from "@m3e/react/heading";
@@ -15,22 +14,26 @@ import {
   Award,
   Building2,
   CheckCircle2,
+  Clock,
   Crown,
   Flame,
   Gift,
   Heart,
   Lock,
   Medal,
+  Pencil,
   Search,
   Share2,
   ShieldCheck,
   Sparkles,
+  TableProperties,
   Trophy,
   Users,
   Video,
   X,
 } from "lucide-react";
 import { fetchDirectoryClipsAction } from "@/app/actions";
+import { OwnerLeaderboardModal } from "@/components/community/OwnerLeaderboardModal";
 import { ClipQueueCard } from "@/components/hub/ClipQueueCard";
 import {
   KudosDrawer,
@@ -55,6 +58,7 @@ import {
 } from "@/lib/achievements";
 import {
   MIN_WATCH_DURATION_SEC,
+  formatRelativeBangkok,
   getBangkokWeekCountdown,
 } from "@/lib/buzz";
 import {
@@ -82,6 +86,7 @@ export interface CommunityClientProps {
   leaderboards: ThreeTierLeaderboards;
   directory: DirectoryMember[];
   weekId: string;
+  isOwnerAdmin?: boolean;
 }
 
 function getPodiumTheme(rank: number) {
@@ -112,6 +117,7 @@ function getPodiumTheme(rank: number) {
 export function CommunityClient({
   leaderboards,
   directory,
+  isOwnerAdmin = false,
 }: CommunityClientProps) {
   const { locale, t } = useLocale();
   const isTh = locale === "th";
@@ -136,20 +142,24 @@ export function CommunityClient({
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedUniversity, setSelectedUniversity] = useState<string>("ALL");
 
-  // Local Hall of Fame state (supports immediate update after admin backfill)
+  // Live leaderboards & Hall of Fame state (supports immediate update after Owner edits)
+  const [liveLeaderboards, setLiveLeaderboards] =
+    useState<ThreeTierLeaderboards>(leaderboards);
   const [hallOfFame, setHallOfFame] = useState<HallOfFameEntry[]>(
     leaderboards.weeklyHallOfFame,
   );
-  const [showBackfillForm, setShowBackfillForm] = useState(false);
-  const [backfillWeek, setBackfillWeek] = useState("1");
-  const [backfillBossGsa, setBackfillBossGsa] = useState("");
-  const [backfillBossName, setBackfillBossName] = useState("");
-  const [backfillBossUni, setBackfillBossUni] = useState("");
-  const [backfillBossHoney, setBackfillBossHoney] = useState("20");
-  const [backfillTopUni, setBackfillTopUni] = useState("");
-  const [backfillTopUniPts, setBackfillTopUniPts] = useState("500");
-  const [backfillSecret, setBackfillSecret] = useState("");
-  const [isSavingHof, setIsSavingHof] = useState(false);
+  const [ownerModalOpen, setOwnerModalOpen] = useState(false);
+  const [ownerModalTab, setOwnerModalTab] = useState<
+    "universities" | "users" | "week-hof" | "overrides"
+  >("universities");
+  const [ownerEditHof, setOwnerEditHof] = useState<HallOfFameEntry | null>(
+    null,
+  );
+
+  useEffect(() => {
+    setLiveLeaderboards(leaderboards);
+    setHallOfFame(leaderboards.weeklyHallOfFame);
+  }, [leaderboards]);
 
   // Full Ambassador Profile Modal + Directory clips lookup
   const [selectedMember, setSelectedMember] = useState<DirectoryMember | null>(
@@ -175,7 +185,7 @@ export function CommunityClient({
   const isDailyCapped = false;
 
   const { topBosses, topUniversities: serverTopUniversities } =
-    leaderboards.liveWeeklyArena;
+    liveLeaderboards.liveWeeklyArena;
   const topUniversities = useMemo(
     () =>
       mergeUniversitiesWithLocalPoints(
@@ -193,8 +203,8 @@ export function CommunityClient({
     () => shadowClips.filter((c) => !c.claimed_by_uid),
     [shadowClips],
   );
-  const seasonGrandRanking = leaderboards.seasonGrandRanking;
-  const campaignWeek = leaderboards.currentCampaignWeek;
+  const seasonGrandRanking = liveLeaderboards.seasonGrandRanking;
+  const campaignWeek = liveLeaderboards.currentCampaignWeek;
 
   const directoryAvatarByUid = useMemo(() => {
     const map = new Map<string, string | null>();
@@ -332,78 +342,13 @@ export function CommunityClient({
     if (e.nativeEvent.isComposing || e.keyCode === 229) return;
   };
 
-  const handleBackfillSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    if (isSavingHof) return;
-
-    setIsSavingHof(true);
-    const toastId = toast.loading(
-      locale === "th" ? "กำลังบันทึกทำเนียบแชมป์..." : "Saving champion record...",
-    );
-
-    try {
-      const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-      };
-      if (backfillSecret.trim()) {
-        headers["x-admin-secret"] = backfillSecret.trim();
-      }
-
-      const res = await fetch("/api/admin/hall-of-fame", {
-        method: "POST",
-        headers,
-        body: JSON.stringify({
-          action: "upsert",
-          week_number: Number(backfillWeek),
-          boss_gsa_id: backfillBossGsa.trim(),
-          boss_nickname: backfillBossName.trim(),
-          boss_university: backfillBossUni.trim(),
-          boss_honey_earned: Number(backfillBossHoney),
-          top_university: backfillTopUni.trim(),
-          top_university_buzz_more: Number(backfillTopUniPts),
-        }),
-      });
-      const json = (await res.json()) as {
-        ok: boolean;
-        data?: HallOfFameEntry;
-        error?: string;
-      };
-
-      if (!res.ok || !json.ok || !json.data) {
-        toast.update(toastId, {
-          type: "error",
-          title: json.error ?? "Failed to save Hall of Fame entry",
-          duration: 5500,
-        });
-        setIsSavingHof(false);
-        return;
-      }
-
-      const saved = json.data;
-      setHallOfFame((prev) =>
-        [...prev.filter((h) => h.week_number !== saved.week_number), saved].sort(
-          (a, b) => a.week_number - b.week_number,
-        ),
-      );
-      toast.update(toastId, {
-        type: "success",
-        title: `Week ${saved.week_number} Hall of Fame saved`,
-        duration: 4000,
-      });
-      setBackfillBossGsa("");
-      setBackfillBossName("");
-      setBackfillBossUni("");
-      setBackfillTopUni("");
-      refreshAppData();
-    } catch {
-      toast.update(toastId, {
-        type: "error",
-        title: "Network error while saving Hall of Fame entry",
-        duration: 5000,
-      });
-    } finally {
-      setIsSavingHof(false);
-    }
+  const openOwnerManager = (
+    tab: "universities" | "users" | "week-hof" | "overrides" = "universities",
+    editHof: HallOfFameEntry | null = null,
+  ) => {
+    setOwnerModalTab(tab);
+    setOwnerEditHof(editHof);
+    setOwnerModalOpen(true);
   };
 
   const handleOpenMemberProfile = async (member: DirectoryMember) => {
@@ -520,6 +465,27 @@ export function CommunityClient({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {isOwnerAdmin ? (
+            <button
+              type="button"
+              onClick={() => openOwnerManager("universities")}
+              className="thai-safe inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#1A73E8] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#1557B0]"
+            >
+              <TableProperties className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+              <span>
+                {isTh ? "อัปเดตตารางคะแนน (Owner)" : "Update Scoreboard"}
+              </span>
+            </button>
+          ) : null}
+          {liveLeaderboards.lastUpdatedAt ? (
+            <span className="thai-safe inline-flex items-center gap-1 rounded-xl border border-[#34A853]/30 bg-[#E6F4EA] px-2.5 py-2 text-xs font-medium text-[#188038]">
+              <Clock className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+              <span>
+                {isTh ? "อัปเดตล่าสุด " : "Updated "}
+                {formatRelativeBangkok(liveLeaderboards.lastUpdatedAt, locale)}
+              </span>
+            </span>
+          ) : null}
           <span className="tabular-nums rounded-xl border border-[#FBBC04]/45 bg-[#FEF7E0] px-3 py-2 text-xs font-semibold text-[#B45309]">
             Week {campaignWeek} Live · {wallet.weekly_buzz_more} Buzz More
           </span>
@@ -1224,144 +1190,17 @@ export function CommunityClient({
 
               <button
                 type="button"
-                onClick={() => setShowBackfillForm((prev) => !prev)}
+                onClick={() => openOwnerManager("week-hof")}
                 className="thai-safe inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
               >
                 <ShieldCheck className="h-4 w-4 text-[#1A73E8]" aria-hidden="true" />
                 <span>
-                  {showBackfillForm
-                    ? locale === "th"
-                      ? "ซ่อนฟอร์มแอดมิน"
-                      : "Hide Admin Form"
-                    : locale === "th"
-                      ? "บันทึกแชมป์ย้อนหลัง (Admin)"
-                      : "Backfill W1–W6 (Admin)"}
+                  {locale === "th"
+                    ? "จัดการตารางและทำเนียบแชมป์ (Owner)"
+                    : "Manage Scoreboard & Hall of Fame (Owner)"}
                 </span>
               </button>
             </div>
-
-            {showBackfillForm ? (
-              <form
-                onSubmit={(e) => void handleBackfillSubmit(e)}
-                className="grid grid-cols-1 gap-3 rounded-2xl border border-[#1A73E8]/30 bg-[#F8FAFC] p-4 sm:grid-cols-2 lg:grid-cols-3"
-              >
-                <div className="sm:col-span-2 lg:col-span-3">
-                  <p className="thai-safe text-xs font-semibold text-[#1A73E8]">
-                    {locale === "th"
-                      ? "กรอกข้อมูลแชมป์เก่า (W1–W6) เข้าตาราง weekly_hall_of_fame (ต้องมี ADMIN_API_SECRET หรือรหัส GSA ที่อยู่ใน ADMIN_GSA_IDS)"
-                      : "Upsert a past weekly champion into weekly_hall_of_fame (requires ADMIN_API_SECRET or ADMIN_GSA_IDS allowlist)."}
-                  </p>
-                </div>
-
-                <label className="flex flex-col gap-1 text-xs font-medium text-[#475569]">
-                  <span>Week #</span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={52}
-                    required
-                    value={backfillWeek}
-                    onChange={(e) => setBackfillWeek(e.target.value)}
-                    className="min-h-[42px] rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A]"
-                  />
-                </label>
-
-                <label className="flex flex-col gap-1 text-xs font-medium text-[#475569]">
-                  <span>Boss Nickname *</span>
-                  <input
-                    type="text"
-                    required
-                    value={backfillBossName}
-                    onChange={(e) => setBackfillBossName(e.target.value)}
-                    placeholder="e.g. อาร์ม"
-                    className="min-h-[42px] rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A]"
-                  />
-                </label>
-
-                <label className="flex flex-col gap-1 text-xs font-medium text-[#475569]">
-                  <span>Boss GSA ID (optional)</span>
-                  <input
-                    type="text"
-                    value={backfillBossGsa}
-                    onChange={(e) => setBackfillBossGsa(e.target.value)}
-                    placeholder="GSATHB2134"
-                    className="min-h-[42px] rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A]"
-                  />
-                </label>
-
-                <label className="flex flex-col gap-1 text-xs font-medium text-[#475569]">
-                  <span>Boss Honey Earned *</span>
-                  <input
-                    type="number"
-                    min={0}
-                    required
-                    value={backfillBossHoney}
-                    onChange={(e) => setBackfillBossHoney(e.target.value)}
-                    className="min-h-[42px] rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A]"
-                  />
-                </label>
-
-                <label className="flex flex-col gap-1 text-xs font-medium text-[#475569]">
-                  <span>Top University *</span>
-                  <input
-                    type="text"
-                    required
-                    value={backfillTopUni}
-                    onChange={(e) => setBackfillTopUni(e.target.value)}
-                    placeholder="Chulalongkorn University"
-                    className="min-h-[42px] rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A]"
-                  />
-                </label>
-
-                <label className="flex flex-col gap-1 text-xs font-medium text-[#475569]">
-                  <span>Top University Buzz More *</span>
-                  <input
-                    type="number"
-                    min={0}
-                    required
-                    value={backfillTopUniPts}
-                    onChange={(e) => setBackfillTopUniPts(e.target.value)}
-                    className="min-h-[42px] rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A]"
-                  />
-                </label>
-
-                <label className="flex flex-col gap-1 text-xs font-medium text-[#475569]">
-                  <span>Boss University (optional)</span>
-                  <input
-                    type="text"
-                    value={backfillBossUni}
-                    onChange={(e) => setBackfillBossUni(e.target.value)}
-                    placeholder="SUT"
-                    className="min-h-[42px] rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A]"
-                  />
-                </label>
-
-                <label className="flex flex-col gap-1 text-xs font-medium text-[#475569]">
-                  <span>Admin Secret (if not allowlisted)</span>
-                  <input
-                    type="password"
-                    value={backfillSecret}
-                    onChange={(e) => setBackfillSecret(e.target.value)}
-                    placeholder="x-admin-secret"
-                    className="min-h-[42px] rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A]"
-                  />
-                </label>
-
-                <div className="flex items-end">
-                  <button
-                    type="submit"
-                    disabled={isSavingHof}
-                    className="min-h-[42px] w-full rounded-xl bg-[#1A73E8] px-4 text-sm font-semibold text-white hover:bg-[#1557B0] disabled:opacity-60"
-                  >
-                    {isSavingHof
-                      ? "Saving..."
-                      : locale === "th"
-                        ? "บันทึกแชมป์สัปดาห์นี้"
-                        : "Save Champion"}
-                  </button>
-                </div>
-              </form>
-            ) : null}
 
             {hallOfFame.length === 0 ? (
               <div className="rounded-2xl border border-[#E2E8F0] bg-white px-4 py-10 text-center">
@@ -1435,7 +1274,19 @@ export function CommunityClient({
                             {uniDisplay}
                           </td>
                           <td className="tabular-nums px-4 py-3 text-right font-bold text-[#1A73E8]">
-                            {row.top_university_buzz_more.toLocaleString()}
+                            <div className="inline-flex items-center justify-end gap-2">
+                              <span>{row.top_university_buzz_more.toLocaleString()}</span>
+                              {isOwnerAdmin ? (
+                                <button
+                                  type="button"
+                                  aria-label={`Edit Week ${row.week_number}`}
+                                  onClick={() => openOwnerManager("week-hof", row)}
+                                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-[#475569] hover:border-[#1A73E8] hover:text-[#1A73E8]"
+                                >
+                                  <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                                </button>
+                              ) : null}
+                            </div>
                           </td>
                         </tr>
                       );
@@ -1553,6 +1404,9 @@ export function CommunityClient({
                             </td>
                             <td className="tabular-nums px-4 py-3.5 text-right text-[#475569]">
                               {row.member_count}
+                            </td>
+                            <td className="tabular-nums px-4 py-3.5 text-right text-[#475569]">
+                              {row.avg_points_per_member.toLocaleString()}
                             </td>
                             <td className="tabular-nums px-4 py-3.5 text-right font-bold text-[#1A73E8]">
                               {row.total_points.toLocaleString()}
@@ -2100,6 +1954,23 @@ export function CommunityClient({
         source={selectedDirectoryBuzz?.source ?? "DIRECTORY"}
         onClose={() => setSelectedDirectoryBuzz(null)}
         onConfirmed={handleDirectoryBuzzConfirmed}
+      />
+
+      <OwnerLeaderboardModal
+        open={ownerModalOpen}
+        onClose={() => setOwnerModalOpen(false)}
+        isOwnerAdmin={isOwnerAdmin}
+        leaderboards={liveLeaderboards}
+        directory={directory}
+        hallOfFame={hallOfFame}
+        initialTab={ownerModalTab}
+        initialEditHof={ownerEditHof}
+        onLeaderboardsUpdated={(next) => {
+          setLiveLeaderboards(next);
+          setHallOfFame(next.weeklyHallOfFame);
+        }}
+        onHallOfFameUpdated={setHallOfFame}
+        onRefreshAppData={refreshAppData}
       />
     </div>
   );

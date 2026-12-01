@@ -3,16 +3,20 @@ import {
   BUZZ_MORE_RETRO_POINTS,
   BUZZ_MORE_STANDARD_POINTS,
   CURRENT_CAMPAIGN_WEEK,
+  GSA_ID_REGEX,
   getBangkokDateString,
   getBangkokWeekId,
+  normalizeGsaId,
 } from "@/lib/buzz";
 import { fetchAllPublicUsers } from "@/lib/public-users";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { extractGsaUserMeta } from "@/lib/gsa-meta";
 import { sanitizeSocialLinks } from "@/lib/social";
+import { findUniversityEntry } from "@/lib/universities";
 import type {
   ClipItem,
   LeaderboardEntry,
+  LeaderboardOverrideItem,
   SeasonGrandRankingEntry,
   UniversityRankingEntry,
 } from "@/types/buzz";
@@ -38,6 +42,8 @@ export interface UnifiedScoringSnapshot {
   currentCampaignWeek: number;
   weekId: string;
   bangkokDate: string;
+  lastUpdatedAt: string | null;
+  activeOverridesCount: number;
   topBosses: LeaderboardEntry[];
   topUniversities: UniversityRankingEntry[];
   seasonGrandRanking: SeasonGrandRankingEntry[];
@@ -84,27 +90,58 @@ export async function computeUnifiedScoringSnapshot(
 ): Promise<UnifiedScoringSnapshot> {
   const weekId = getBangkokWeekId();
   const bangkokDate = getBangkokDateString();
-  const currentCampaignWeek = CURRENT_CAMPAIGN_WEEK;
+  let currentCampaignWeek = CURRENT_CAMPAIGN_WEEK;
 
   let usersRows: Array<Record<string, unknown>> = [];
   let clipsRows: Array<Record<string, unknown>> = [];
   let supportsRows: Array<Record<string, unknown>> = [];
+  let overrideRows: LeaderboardOverrideItem[] = [];
 
   try {
     const db = createAdminClient() ?? supabase;
-    const [publicUsers, clipsRes, supportsRes] = await Promise.all([
-      fetchAllPublicUsers(supabase),
-      db
-        .from("clips")
-        .select("*")
-        .order("created_at", { ascending: false })
-        .limit(1000),
-      db
-        .from("supports")
-        .select("*")
-        .order("created_at", { ascending: false })
-        .limit(2000),
-    ]);
+    const [publicUsers, clipsRes, supportsRes, configRes, overridesRes] =
+      await Promise.all([
+        fetchAllPublicUsers(supabase),
+        db
+          .from("clips")
+          .select("*")
+          .order("created_at", { ascending: false })
+          .limit(1000),
+        db
+          .from("supports")
+          .select("*")
+          .order("created_at", { ascending: false })
+          .limit(2000),
+        (async () => {
+          try {
+            return await db
+              .from("campaign_config")
+              .select("current_campaign_week")
+              .eq("id", 1)
+              .maybeSingle();
+          } catch {
+            return { data: null, error: true };
+          }
+        })(),
+        (async () => {
+          try {
+            return await db
+              .from("leaderboard_overrides")
+              .select("*")
+              .order("updated_at", { ascending: false });
+          } catch {
+            return { data: [], error: true };
+          }
+        })(),
+      ]);
+
+    const cfgWeek = Number(
+      (configRes.data as { current_campaign_week?: unknown } | null)
+        ?.current_campaign_week ?? NaN,
+    );
+    if (Number.isInteger(cfgWeek) && cfgWeek >= 1 && cfgWeek <= 52) {
+      currentCampaignWeek = cfgWeek;
+    }
 
     usersRows = publicUsers.rows;
     clipsRows = (
@@ -113,9 +150,35 @@ export async function computeUnifiedScoringSnapshot(
     supportsRows = (
       supportsRes.error ? [] : (supportsRes.data ?? [])
     ) as Array<Record<string, unknown>>;
+    overrideRows = (
+      overridesRes.error || !Array.isArray(overridesRes.data)
+        ? []
+        : overridesRes.data
+    ).map((row: Record<string, unknown>) => ({
+      id: String(row.id ?? ""),
+      target_type:
+        row.target_type === "USER" ? "USER" : "UNIVERSITY",
+      target_key: String(row.target_key ?? "").trim(),
+      display_label: String(row.display_label ?? "").trim(),
+      scope:
+        row.scope === "WEEKLY" || row.scope === "SEASON" ? row.scope : "BOTH",
+      mode: row.mode === "DELTA" ? "DELTA" : "SET",
+      points_value: Number(row.points_value ?? 0) || 0,
+      honey_value:
+        row.honey_value === null || row.honey_value === undefined
+          ? null
+          : Number(row.honey_value) || 0,
+      note: String(row.note ?? ""),
+      updated_by: String(row.updated_by ?? "OWNER"),
+      updated_at: String(row.updated_at ?? new Date().toISOString()),
+    }));
   } catch {
     // Safe defaults — never throw 500
   }
+
+  const lastUpdatedAt =
+    overrideRows.length > 0 ? overrideRows[0].updated_at : null;
+  const activeOverridesCount = overrideRows.length;
 
   // Index users by uid
   interface UserAgg {
@@ -328,6 +391,71 @@ export async function computeUnifiedScoringSnapshot(
     }
   }
 
+  // Apply Owner USER leaderboard overrides (BOTH first, then WEEKLY)
+  const userOverrides = overrideRows
+    .filter(
+      (ov) =>
+        ov.target_type === "USER" &&
+        (ov.scope === "BOTH" || ov.scope === "WEEKLY"),
+    )
+    .sort((a, b) => (a.scope === b.scope ? 0 : a.scope === "BOTH" ? -1 : 1));
+
+  for (const ov of userOverrides) {
+    const rawKey = ov.target_key.trim();
+    if (!rawKey) continue;
+    const normalizedKeyGsa = normalizeGsaId(rawKey);
+    let targetUser = usersMap.get(rawKey);
+    if (!targetUser && normalizedKeyGsa) {
+      for (const candidate of usersMap.values()) {
+        if (
+          candidate.gsa_id &&
+          normalizeGsaId(candidate.gsa_id) === normalizedKeyGsa
+        ) {
+          targetUser = candidate;
+          break;
+        }
+      }
+    }
+    if (!targetUser) {
+      const syntheticUid = rawKey;
+      const isGsaKey = GSA_ID_REGEX.test(normalizedKeyGsa);
+      targetUser = {
+        uid: syntheticUid,
+        gsa_id: isGsaKey ? normalizedKeyGsa : "",
+        nickname: ov.display_label || rawKey,
+        university: "",
+        social_handle: null,
+        social_links: [],
+        avatar_url: null,
+        avatar_frame: "none",
+        totalPoints: 0,
+        clipCount: 0,
+        supportCount: 0,
+        dailySupportCount: 0,
+        honeyEarned: 0,
+      };
+      usersMap.set(syntheticUid, targetUser);
+    }
+
+    if (ov.mode === "SET") {
+      targetUser.totalPoints = Math.max(0, Math.round(ov.points_value));
+      if (ov.honey_value !== null) {
+        targetUser.honeyEarned = Math.max(0, Math.round(ov.honey_value));
+      }
+    } else {
+      targetUser.totalPoints = Math.max(
+        0,
+        targetUser.totalPoints + Math.round(ov.points_value),
+      );
+      if (ov.honey_value !== null) {
+        targetUser.honeyEarned = Math.max(
+          0,
+          targetUser.honeyEarned + Math.round(ov.honey_value),
+        );
+      }
+    }
+  }
+
   // Build per-user lookup maps
   const userPointsByUid: Record<string, number> = {};
   const userSupportCountByUid: Record<string, number> = {};
@@ -429,12 +557,120 @@ export async function computeUnifiedScoringSnapshot(
   const calcUnifiedUniScore = (pts: number, contributors: number) =>
     pts + (contributors <= 2 && pts >= 30 ? 20 : 0);
 
-  const sortedUnis = Array.from(uniMap.values())
-    .filter((u) => u.totalPoints > 0 || u.contributors > 0)
-    .map((u) => ({
-      ...u,
-      unifiedScore: calcUnifiedUniScore(u.totalPoints, Math.max(1, u.contributors)),
-    }))
+  const normalizeUniLookupKey = (raw: string): string => {
+    const trimmed = raw.trim();
+    if (!trimmed) return "";
+    const catalogMatch = findUniversityEntry(trimmed);
+    if (catalogMatch) return catalogMatch.abbrEn.toLowerCase();
+    return trimmed.toLowerCase();
+  };
+
+  interface UniScoreWorkingRow {
+    university: string;
+    unifiedScore: number;
+    totalHoney: number;
+    contributors: number;
+    members: number;
+    contributorList: Array<{
+      uid: string;
+      nickname: string;
+      avatar_url: string | null;
+      avatar_frame: string;
+      points: number;
+    }>;
+  }
+
+  const buildBaseUniRows = (): Map<string, UniScoreWorkingRow> => {
+    const map = new Map<string, UniScoreWorkingRow>();
+    for (const u of uniMap.values()) {
+      const lookupKey = normalizeUniLookupKey(u.university);
+      if (!lookupKey) continue;
+      const baseScore = calcUnifiedUniScore(
+        u.totalPoints,
+        Math.max(1, u.contributors),
+      );
+      const existing = map.get(lookupKey);
+      if (existing) {
+        existing.unifiedScore += baseScore;
+        existing.totalHoney += u.totalHoney;
+        existing.contributors += u.contributors;
+        existing.members += u.members;
+        existing.contributorList.push(...u.contributorList);
+      } else {
+        map.set(lookupKey, {
+          university: u.university,
+          unifiedScore: baseScore,
+          totalHoney: u.totalHoney,
+          contributors: u.contributors,
+          members: u.members,
+          contributorList: [...u.contributorList],
+        });
+      }
+    }
+    return map;
+  };
+
+  const applyUniversityOverrides = (
+    rowsMap: Map<string, UniScoreWorkingRow>,
+    targetScope: "WEEKLY" | "SEASON",
+  ) => {
+    const relevant = overrideRows
+      .filter(
+        (ov) =>
+          ov.target_type === "UNIVERSITY" &&
+          (ov.scope === "BOTH" || ov.scope === targetScope),
+      )
+      .sort((a, b) => (a.scope === b.scope ? 0 : a.scope === "BOTH" ? -1 : 1));
+
+    for (const ov of relevant) {
+      const key = normalizeUniLookupKey(ov.target_key || ov.display_label);
+      if (!key) continue;
+      let entry = rowsMap.get(key);
+      if (!entry) {
+        entry = {
+          university: ov.display_label || ov.target_key,
+          unifiedScore: 0,
+          totalHoney: 0,
+          contributors: 0,
+          members: 1,
+          contributorList: [],
+        };
+        rowsMap.set(key, entry);
+      }
+      if (ov.mode === "SET") {
+        entry.unifiedScore = Math.max(0, Math.round(ov.points_value));
+        if (ov.honey_value !== null) {
+          entry.totalHoney = Math.max(0, Math.round(ov.honey_value));
+        }
+      } else {
+        entry.unifiedScore = Math.max(
+          0,
+          entry.unifiedScore + Math.round(ov.points_value),
+        );
+        if (ov.honey_value !== null) {
+          entry.totalHoney = Math.max(
+            0,
+            entry.totalHoney + Math.round(ov.honey_value),
+          );
+        }
+      }
+    }
+  };
+
+  const weeklyUniMap = buildBaseUniRows();
+  applyUniversityOverrides(weeklyUniMap, "WEEKLY");
+
+  const seasonUniMap = buildBaseUniRows();
+  applyUniversityOverrides(seasonUniMap, "SEASON");
+
+  const myUniLookupKey = normalizeUniLookupKey(myUniversity);
+  const isMyUniMatch = (uniName: string) =>
+    Boolean(
+      myUniLookupKey && normalizeUniLookupKey(uniName) === myUniLookupKey,
+    );
+
+  const sortedWeeklyUnis = Array.from(weeklyUniMap.values())
+    .filter((u) => u.unifiedScore > 0 || u.contributors > 0)
     .sort(
       (a, b) =>
         b.unifiedScore - a.unifiedScore ||
@@ -442,33 +678,41 @@ export async function computeUnifiedScoringSnapshot(
         a.university.localeCompare(b.university),
     );
 
-  const topUniversities: UniversityRankingEntry[] = sortedUnis.map((u, idx) => {
-    const activeCount = Math.max(1, u.contributors);
-    return {
-      rank: idx + 1,
-      university: u.university,
-      weekly_buzz_more: u.unifiedScore,
-      campus_power_score: u.unifiedScore,
-      avg_points_per_member: Math.round(u.unifiedScore / activeCount),
-      total_honey: u.totalHoney,
-      contributor_count: activeCount,
-      top_contributor_avatars: [...u.contributorList]
-        .sort((a, b) => b.points - a.points)
-        .slice(0, 4)
-        .map((c) => ({
-          uid: c.uid,
-          nickname: c.nickname,
-          avatar_url: c.avatar_url,
-          avatar_frame: c.avatar_frame,
-        })),
-      is_my_university: Boolean(
-        myUniversity &&
-          u.university.trim().toLowerCase() === myUniversity.trim().toLowerCase(),
-      ),
-    };
-  });
+  const sortedSeasonUnis = Array.from(seasonUniMap.values())
+    .filter((u) => u.unifiedScore > 0 || u.contributors > 0)
+    .sort(
+      (a, b) =>
+        b.unifiedScore - a.unifiedScore ||
+        b.members - a.members ||
+        a.university.localeCompare(b.university),
+    );
 
-  const seasonGrandRanking: SeasonGrandRankingEntry[] = sortedUnis.map(
+  const topUniversities: UniversityRankingEntry[] = sortedWeeklyUnis.map(
+    (u, idx) => {
+      const activeCount = Math.max(1, u.contributors);
+      return {
+        rank: idx + 1,
+        university: u.university,
+        weekly_buzz_more: u.unifiedScore,
+        campus_power_score: u.unifiedScore,
+        avg_points_per_member: Math.round(u.unifiedScore / activeCount),
+        total_honey: u.totalHoney,
+        contributor_count: u.contributors,
+        top_contributor_avatars: [...u.contributorList]
+          .sort((a, b) => b.points - a.points)
+          .slice(0, 4)
+          .map((c) => ({
+            uid: c.uid,
+            nickname: c.nickname,
+            avatar_url: c.avatar_url,
+            avatar_frame: c.avatar_frame,
+          })),
+        is_my_university: isMyUniMatch(u.university),
+      };
+    },
+  );
+
+  const seasonGrandRanking: SeasonGrandRankingEntry[] = sortedSeasonUnis.map(
     (u, idx) => ({
       rank: idx + 1,
       university: u.university,
@@ -477,10 +721,7 @@ export async function computeUnifiedScoringSnapshot(
       avg_points_per_member: Math.round(
         u.unifiedScore / Math.max(1, u.members),
       ),
-      is_my_university: Boolean(
-        myUniversity &&
-          u.university.trim().toLowerCase() === myUniversity.trim().toLowerCase(),
-      ),
+      is_my_university: isMyUniMatch(u.university),
     }),
   );
 
@@ -524,6 +765,8 @@ export async function computeUnifiedScoringSnapshot(
     currentCampaignWeek,
     weekId,
     bangkokDate,
+    lastUpdatedAt,
+    activeOverridesCount,
     topBosses,
     topUniversities,
     seasonGrandRanking,
