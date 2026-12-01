@@ -7,6 +7,7 @@ import {
   getBangkokDateString,
   getBangkokWeekId,
 } from "@/lib/buzz";
+import { syncOwnSupportStatsToPublicMeta } from "@/lib/sync-self-stats";
 
 function isSchemaFallbackError(err: { code?: string; message?: string } | null): boolean {
   if (!err) return false;
@@ -220,6 +221,8 @@ export async function POST(request: Request) {
             // Non-critical if legacy columns differ
           }
 
+          await syncOwnSupportStatsToPublicMeta(supabase, user.id);
+
           return NextResponse.json({
             ok: true,
             fallback: true,
@@ -246,6 +249,8 @@ export async function POST(request: Request) {
         { status: 400 },
       );
     }
+
+    await syncOwnSupportStatsToPublicMeta(supabase, user.id);
 
     const rpcPayload = (rpcRes.data ?? {}) as Record<string, unknown>;
     return NextResponse.json({

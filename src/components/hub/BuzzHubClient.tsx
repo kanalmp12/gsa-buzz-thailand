@@ -73,7 +73,6 @@ import {
   getBuzzPinCooldownStatus,
   getDailySkippedIds,
   getLocalSupportedClipIds,
-  getLocalUniversityBonus,
   getLocalVipPin,
   mergeUniversitiesWithLocalPoints,
   recordDailySkip,
@@ -911,7 +910,6 @@ export function BuzzHubClient({
     [mergedWaveClips, supportedSet],
   );
 
-  const localUniBonus = getLocalUniversityBonus(profile.uid, profile.university);
   const myUniCompact = formatUniversityCompact(profile.university, locale);
   const liveUniStanding = useMemo(() => {
     if (!initialUniversityStanding && !profile.university) return null;
@@ -919,11 +917,10 @@ export function BuzzHubClient({
       rank: initialUniversityStanding?.rank ?? 0,
       university:
         initialUniversityStanding?.university || profile.university || "",
-      weekly_buzz_more:
-        (initialUniversityStanding?.weekly_buzz_more ?? 0) + localUniBonus,
+      weekly_buzz_more: initialUniversityStanding?.weekly_buzz_more ?? 0,
       total_universities: initialUniversityStanding?.total_universities ?? 0,
     };
-  }, [initialUniversityStanding, profile.university, localUniBonus]);
+  }, [initialUniversityStanding, profile.university]);
 
   const waveFilterOptions: { value: WaveFilterValue; label: string }[] = [
     { value: "ALL", label: t.hub.waveAll },

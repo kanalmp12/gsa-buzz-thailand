@@ -13,6 +13,7 @@ import { extractGsaUserMeta } from "@/lib/gsa-meta";
 import { FOUNDING_MEMBER_LIMIT } from "@/lib/avatar-frames";
 import { fetchAllPublicUsers } from "@/lib/public-users";
 import { computeUnifiedScoringSnapshot } from "@/lib/scoring";
+import { syncOwnSupportStatsToPublicMeta } from "@/lib/sync-self-stats";
 import { AppShellLoader } from "@/components/shell/AppShellLoader";
 import type {
   ClipItem,
@@ -87,6 +88,10 @@ export default async function AuthenticatedAppLayout({
   } catch {
     profile = null;
   }
+
+  // Mirror caller's own verified supports/honey into globally readable `_gsa_meta`
+  // so every other ambassador immediately sees identical universal scores even under strict supports RLS.
+  await syncOwnSupportStatsToPublicMeta(supabase, user.id);
 
   let myClips: ClipItem[] = [];
   let fallbackWeeklyBuzz = 0;

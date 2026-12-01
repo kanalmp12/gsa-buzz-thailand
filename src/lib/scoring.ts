@@ -96,44 +96,98 @@ export async function computeUnifiedScoringSnapshot(
   let clipsRows: Array<Record<string, unknown>> = [];
   let supportsRows: Array<Record<string, unknown>> = [];
   let overrideRows: LeaderboardOverrideItem[] = [];
+  let bossRpcRows: Array<Record<string, unknown>> = [];
+  let legacyLeaderRpcRows: Array<Record<string, unknown>> = [];
+  let uniRpcRows: Array<Record<string, unknown>> = [];
+  let hiveStatusTotalBuzzes = 0;
+
+  const adminClient = createAdminClient();
+  const hasAdminClient = Boolean(adminClient);
 
   try {
-    const db = createAdminClient() ?? supabase;
-    const [publicUsers, clipsRes, supportsRes, configRes, overridesRes] =
-      await Promise.all([
-        fetchAllPublicUsers(supabase),
-        db
-          .from("clips")
-          .select("*")
-          .order("created_at", { ascending: false })
-          .limit(1000),
-        db
-          .from("supports")
-          .select("*")
-          .order("created_at", { ascending: false })
-          .limit(2000),
-        (async () => {
-          try {
-            return await db
-              .from("campaign_config")
-              .select("current_campaign_week")
-              .eq("id", 1)
-              .maybeSingle();
-          } catch {
-            return { data: null, error: true };
-          }
-        })(),
-        (async () => {
-          try {
-            return await db
-              .from("leaderboard_overrides")
-              .select("*")
-              .order("updated_at", { ascending: false });
-          } catch {
-            return { data: [], error: true };
-          }
-        })(),
-      ]);
+    const db = adminClient ?? supabase;
+    const [
+      publicUsers,
+      clipsRes,
+      supportsRes,
+      configRes,
+      overridesRes,
+      bossRpcRes,
+      legacyRpcRes,
+      uniRpcRes,
+      hiveRes,
+    ] = await Promise.all([
+      fetchAllPublicUsers(supabase),
+      db
+        .from("clips")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(1000),
+      db
+        .from("supports")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(2000),
+      (async () => {
+        try {
+          return await db
+            .from("campaign_config")
+            .select("current_campaign_week")
+            .eq("id", 1)
+            .maybeSingle();
+        } catch {
+          return { data: null, error: true };
+        }
+      })(),
+      (async () => {
+        try {
+          return await db
+            .from("leaderboard_overrides")
+            .select("*")
+            .order("updated_at", { ascending: false });
+        } catch {
+          return { data: [], error: true };
+        }
+      })(),
+      // Global SECURITY DEFINER RPCs (bypass supports/users RLS identically for ALL signed-in users!)
+      (async () => {
+        if (hasAdminClient) return { data: [], error: false };
+        try {
+          return await supabase.rpc("get_weekly_boss_leaderboard", {
+            p_week_id: weekId,
+          });
+        } catch {
+          return { data: [], error: true };
+        }
+      })(),
+      (async () => {
+        if (hasAdminClient) return { data: [], error: false };
+        try {
+          return await supabase.rpc("get_weekly_leaderboard_v2", {
+            p_week_id: weekId,
+          });
+        } catch {
+          return { data: [], error: true };
+        }
+      })(),
+      (async () => {
+        if (hasAdminClient) return { data: [], error: false };
+        try {
+          return await supabase.rpc("get_university_rankings", {
+            p_week_id: weekId,
+          });
+        } catch {
+          return { data: [], error: true };
+        }
+      })(),
+      (async () => {
+        try {
+          return await supabase.rpc("get_buzzer_hive_status");
+        } catch {
+          return { data: null, error: true };
+        }
+      })(),
+    ]);
 
     const cfgWeek = Number(
       (configRes.data as { current_campaign_week?: unknown } | null)
@@ -150,6 +204,27 @@ export async function computeUnifiedScoringSnapshot(
     supportsRows = (
       supportsRes.error ? [] : (supportsRes.data ?? [])
     ) as Array<Record<string, unknown>>;
+    bossRpcRows = (
+      bossRpcRes.error || !Array.isArray(bossRpcRes.data) ? [] : bossRpcRes.data
+    ) as Array<Record<string, unknown>>;
+    legacyLeaderRpcRows = (
+      legacyRpcRes.error || !Array.isArray(legacyRpcRes.data)
+        ? []
+        : legacyRpcRes.data
+    ) as Array<Record<string, unknown>>;
+    uniRpcRows = (
+      uniRpcRes.error || !Array.isArray(uniRpcRes.data) ? [] : uniRpcRes.data
+    ) as Array<Record<string, unknown>>;
+
+    const hiveData = hiveRes.error ? null : hiveRes.data;
+    const hiveRow = Array.isArray(hiveData) ? hiveData[0] : hiveData;
+    hiveStatusTotalBuzzes = Math.max(
+      0,
+      Number(
+        (hiveRow as { total_buzzes?: unknown } | null)?.total_buzzes ?? 0,
+      ) || 0,
+    );
+
     overrideRows = (
       overridesRes.error || !Array.isArray(overridesRes.data)
         ? []
@@ -176,6 +251,22 @@ export async function computeUnifiedScoringSnapshot(
     // Safe defaults — never throw 500
   }
 
+  // Detect whether `supportsRows` contains global rows across ALL users or is
+  // RLS-restricted to only the currently logged-in user (supporter_uid = auth.uid() OR creator_uid = auth.uid()).
+  // CRITICAL: When RLS-restricted, NEVER add `supportsRows` onto rankings — otherwise every user sees themselves as #1!
+  const hasGlobalSupportsVisibility =
+    hasAdminClient ||
+    supportsRows.some((r) => {
+      const sup = String(r.supporter_uid ?? "");
+      const crt = String(r.creator_uid ?? "");
+      return (
+        Boolean(currentUserId) &&
+        sup.length > 0 &&
+        sup !== currentUserId &&
+        crt !== currentUserId
+      );
+    });
+
   const lastUpdatedAt =
     overrideRows.length > 0 ? overrideRows[0].updated_at : null;
   const activeOverridesCount = overrideRows.length;
@@ -190,6 +281,7 @@ export async function computeUnifiedScoringSnapshot(
     social_links: unknown;
     avatar_url: string | null;
     avatar_frame: string;
+    dirTotalSupports: number;
     totalPoints: number;
     clipCount: number;
     supportCount: number;
@@ -232,11 +324,19 @@ export async function computeUnifiedScoringSnapshot(
       social_links: row.social_links,
       avatar_url: typeof row.avatar_url === "string" ? row.avatar_url : null,
       avatar_frame: extractGsaUserMeta(row.social_links).equippedFrame ?? "none",
+      dirTotalSupports: Math.max(
+        0,
+        Number(row.total_supports_all_time ?? 0) || 0,
+      ),
       totalPoints: 0,
       clipCount: 0,
       supportCount: 0,
       dailySupportCount: 0,
-      honeyEarned: Number(row.weekly_honey_earned ?? 0),
+      // Only trust direct `weekly_honey_earned` column when admin client returned it for ALL users;
+      // in RLS mode `users` SELECT only exposes `weekly_honey_earned` for `currentUserId`.
+      honeyEarned: hasAdminClient
+        ? Math.max(0, Number(row.weekly_honey_earned ?? 0) || 0)
+        : 0,
     });
   }
 
@@ -290,6 +390,7 @@ export async function computeUnifiedScoringSnapshot(
         social_links: [],
         avatar_url: null,
         avatar_frame: "none",
+        dirTotalSupports: 0,
         totalPoints: 0,
         clipCount: 0,
         supportCount: 0,
@@ -301,97 +402,176 @@ export async function computeUnifiedScoringSnapshot(
       u.university = normalizedClip.creator_university.trim();
     }
 
-    // Submitting a mission clip = +15 pts
+    // Submitting a mission clip = +15 pts (public `clips` table — 100% symmetric for all users)
     u.clipCount += 1;
     u.totalPoints += CLIP_SUBMIT_POINTS;
   }
 
-  // Aggregate supports (buzz_logs):
-  // Standard = +10 pts, Retro (W1-W6) = +15 pts, 2x Bounty (0-2 buzzes) = 2x,
-  // Honey awarded = +10 pts per Honey, Fake flagged = -30 pts penalty.
-  // Track per-clip support order chronologically (oldest first) so early rescuers get 2x Bounty.
-  const supportsChrono = [...supportsRows].reverse();
-  const clipSupportOrderCount = new Map<string, number>();
+  if (hasGlobalSupportsVisibility) {
+    // Full global `supports` visibility (service-role admin OR public supports SELECT policy active):
+    // Standard = +10 pts, Retro (W1-W6) = +15 pts, Bounty rescue (0-2 buzzes) = +5 bonus,
+    // Honey awarded = +10 pts per Honey, Fake flagged = -30 pts penalty.
+    const supportsChrono = [...supportsRows].reverse();
+    const clipSupportOrderCount = new Map<string, number>();
 
-  for (const row of supportsChrono) {
-    const supporterUid = String(row.supporter_uid ?? "");
-    const clipId = String(row.clip_id ?? "");
-    if (!supporterUid) continue;
+    for (const row of supportsChrono) {
+      const supporterUid = String(row.supporter_uid ?? "");
+      const clipId = String(row.clip_id ?? "");
+      if (!supporterUid) continue;
 
-    let u = usersMap.get(supporterUid);
-    if (!u) {
-      u = {
-        uid: supporterUid,
-        gsa_id: String(row.supporter_gsa_id ?? ""),
-        nickname: String(row.supporter_name ?? "Ambassador"),
-        university: String(row.supporter_university ?? "").trim(),
-        social_handle: null,
-        social_links: [],
-        avatar_url: null,
-        avatar_frame: "none",
-        totalPoints: 0,
-        clipCount: 0,
-        supportCount: 0,
-        dailySupportCount: 0,
-        honeyEarned: 0,
-      };
-      usersMap.set(supporterUid, u);
+      let u = usersMap.get(supporterUid);
+      if (!u) {
+        u = {
+          uid: supporterUid,
+          gsa_id: String(row.supporter_gsa_id ?? ""),
+          nickname: String(row.supporter_name ?? "Ambassador"),
+          university: String(row.supporter_university ?? "").trim(),
+          social_handle: null,
+          social_links: [],
+          avatar_url: null,
+          avatar_frame: "none",
+          dirTotalSupports: 0,
+          totalPoints: 0,
+          clipCount: 0,
+          supportCount: 0,
+          dailySupportCount: 0,
+          honeyEarned: 0,
+        };
+        usersMap.set(supporterUid, u);
+      }
+
+      const isFake = Boolean(row.is_flagged_fake);
+      if (isFake) {
+        u.totalPoints = Math.max(0, u.totalPoints - FAKE_BUZZ_PENALTY_POINTS);
+        continue;
+      }
+
+      const clip = clipById.get(clipId);
+      const isRetro = clip
+        ? (clip.mission_week ?? currentCampaignWeek) < currentCampaignWeek
+        : false;
+      const basePts = isRetro ? BUZZ_MORE_RETRO_POINTS : BUZZ_MORE_STANDARD_POINTS;
+
+      const priorCountOnClip = clipSupportOrderCount.get(clipId) ?? 0;
+      clipSupportOrderCount.set(clipId, priorCountOnClip + 1);
+      const isBountyRescue = priorCountOnClip <= BOUNTY_MAX_BUZZ_COUNT;
+      const earnedPts = isBountyRescue ? basePts + 5 : basePts;
+
+      const honeyAwarded = Number(row.honey_awarded ?? 0);
+
+      u.supportCount += 1;
+      u.totalPoints += earnedPts + honeyAwarded * HONEY_POINT_VALUE;
+      if (honeyAwarded > 0) {
+        u.honeyEarned = Math.max(u.honeyEarned, honeyAwarded);
+      }
+
+      const createdDateBkk = getBangkokDateFromIso(
+        typeof row.created_at === "string" ? row.created_at : null,
+      );
+      if (createdDateBkk === bangkokDate) {
+        u.dailySupportCount += 1;
+      }
     }
 
-    const isFake = Boolean(row.is_flagged_fake);
-    if (isFake) {
-      // 3x Penalty (-30 pts) for fake / missing real-app comments
-      u.totalPoints = Math.max(0, u.totalPoints - FAKE_BUZZ_PENALTY_POINTS);
-      continue;
+    // Also credit existing DB weekly_honey_earned if supports table didn't have honey_awarded column
+    for (const u of usersMap.values()) {
+      if (u.honeyEarned > 0 && u.totalPoints < u.honeyEarned * HONEY_POINT_VALUE) {
+        u.totalPoints += u.honeyEarned * HONEY_POINT_VALUE;
+      }
+    }
+  } else {
+    // STRICT RLS UNIVERSAL FALLBACK MODE:
+    // Every user is scored 100% SYMMETRICALLY from global SECURITY DEFINER RPCs
+    // (`get_weekly_boss_leaderboard`, `get_weekly_leaderboard_v2`, `get_ambassador_directory_v2`)
+    // + globally readable `_gsa_meta` inside `users.social_links` + public `clips`.
+    // Zero per-user RLS skew — User A, User B, ..., User Z see IDENTICAL scores & rankings!
+    const bossRpcByUid = new Map<
+      string,
+      { points: number; honey: number; supports: number }
+    >();
+    for (const row of bossRpcRows) {
+      const uid = String(row.uid ?? "");
+      const rnk = Number(row.rank ?? 999);
+      // Only include global Top 10 rows (exclude caller-only `is_self` outside Top 10 to preserve 100% symmetry!)
+      if (!uid || rnk > 10) continue;
+      bossRpcByUid.set(uid, {
+        points: Math.max(0, Number(row.weekly_buzz_more ?? 0) || 0),
+        honey: Math.max(0, Number(row.weekly_honey_earned ?? 0) || 0),
+        supports: Math.max(0, Number(row.weekly_support_count ?? 0) || 0),
+      });
     }
 
-    const clip = clipById.get(clipId);
-    const isRetro = clip
-      ? (clip.mission_week ?? currentCampaignWeek) < currentCampaignWeek
-      : false;
-    const basePts = isRetro ? BUZZ_MORE_RETRO_POINTS : BUZZ_MORE_STANDARD_POINTS;
-
-    const priorCountOnClip = clipSupportOrderCount.get(clipId) ?? 0;
-    clipSupportOrderCount.set(clipId, priorCountOnClip + 1);
-    const isBountyRescue = priorCountOnClip <= BOUNTY_MAX_BUZZ_COUNT;
-    // Fair balanced economy: +5 rescue bonus instead of runaway 2x doubling
-    const earnedPts = isBountyRescue ? basePts + 5 : basePts;
-
-    const honeyAwarded = Number(row.honey_awarded ?? 0);
-
-    u.supportCount += 1;
-    u.totalPoints += earnedPts + honeyAwarded * HONEY_POINT_VALUE;
-    if (honeyAwarded > 0) {
-      u.honeyEarned = Math.max(u.honeyEarned, honeyAwarded);
+    const legacySupportsByUid = new Map<string, number>();
+    for (const row of legacyLeaderRpcRows) {
+      const uid = String(row.uid ?? "");
+      const rnk = Number(row.rank ?? 999);
+      if (!uid || rnk > 10) continue;
+      legacySupportsByUid.set(
+        uid,
+        Math.max(0, Number(row.weekly_support_count ?? 0) || 0),
+      );
     }
 
-    const createdDateBkk = getBangkokDateFromIso(
-      typeof row.created_at === "string" ? row.created_at : null,
-    );
-    if (createdDateBkk === bangkokDate) {
-      u.dailySupportCount += 1;
+    for (const u of usersMap.values()) {
+      const meta = extractGsaUserMeta(u.social_links);
+      const rpc = bossRpcByUid.get(u.uid);
+      const legacySup = legacySupportsByUid.get(u.uid) ?? 0;
+
+      const globalSupports = Math.max(
+        rpc?.supports ?? 0,
+        legacySup,
+        u.dirTotalSupports,
+        meta.syncedSupportCount ?? 0,
+      );
+      const globalHoney = Math.max(
+        rpc?.honey ?? 0,
+        meta.syncedHoneyEarned ?? 0,
+      );
+      const derivedSupportPts = Math.max(
+        globalSupports * BUZZ_MORE_STANDARD_POINTS,
+        meta.syncedSupportPoints ?? 0,
+      );
+      const supportAndHoneyPts = Math.max(
+        rpc?.points ?? 0,
+        derivedSupportPts + globalHoney * HONEY_POINT_VALUE,
+      );
+
+      u.supportCount = globalSupports;
+      u.honeyEarned = globalHoney;
+      u.totalPoints += supportAndHoneyPts;
+    }
+
+    // Track caller's own daily count strictly for personal Hub UI counter (NEVER modifies rankings)
+    if (currentUserId) {
+      const selfAgg = usersMap.get(currentUserId);
+      if (selfAgg) {
+        let myDaily = 0;
+        for (const row of supportsRows) {
+          if (String(row.supporter_uid ?? "") !== currentUserId) continue;
+          if (Boolean(row.is_flagged_fake)) continue;
+          const createdDateBkk = getBangkokDateFromIso(
+            typeof row.created_at === "string" ? row.created_at : null,
+          );
+          if (createdDateBkk === bangkokDate) myDaily += 1;
+        }
+        selfAgg.dailySupportCount = myDaily;
+      }
     }
   }
 
-  // Also credit existing DB weekly_honey_earned if supports table didn't have honey_awarded column
-  for (const u of usersMap.values()) {
-    if (u.honeyEarned > 0 && u.totalPoints < u.honeyEarned * HONEY_POINT_VALUE) {
-      u.totalPoints += u.honeyEarned * HONEY_POINT_VALUE;
-    }
-  }
-
-  // Cross-device bonus points (check-in, quests, gacha, story share, reactions, referrals)
+  // Cross-device bonus points (check-in, quests, gacha, story share, Buzz Pin speed bounty, referrals)
   // Balanced anti-runaway cap: side bonuses are capped at min(100, max(40, 60% of core points))
-  // so genuine Buzzing, Clips & Honey drive rankings fairly and challengers can catch #1!
   const tableBonusByUid = new Map<string, number>();
-  try {
-    const db = createAdminClient() ?? supabase;
-    const { data } = await db.from("user_bonus_points").select("uid, points");
-    for (const row of (data ?? []) as Array<{ uid: string; points: number }>) {
-      tableBonusByUid.set(String(row.uid), Math.max(0, Number(row.points) || 0));
+  if (hasGlobalSupportsVisibility) {
+    try {
+      const db = adminClient ?? supabase;
+      const { data } = await db.from("user_bonus_points").select("uid, points");
+      for (const row of (data ?? []) as Array<{ uid: string; points: number }>) {
+        tableBonusByUid.set(String(row.uid), Math.max(0, Number(row.points) || 0));
+      }
+    } catch {
+      // table not migrated yet — fall back to _gsa_meta seamlessly
     }
-  } catch {
-    // table not migrated yet — fall back to _gsa_meta seamlessly
   }
 
   for (const u of usersMap.values()) {
@@ -443,6 +623,7 @@ export async function computeUnifiedScoringSnapshot(
         social_links: [],
         avatar_url: null,
         avatar_frame: "none",
+        dirTotalSupports: 0,
         totalPoints: 0,
         clipCount: 0,
         supportCount: 0,
@@ -623,6 +804,45 @@ export async function computeUnifiedScoringSnapshot(
         });
       }
     }
+
+    // In strict RLS mode, also cross-verify with global Top 20 `get_university_rankings` (SECURITY DEFINER)
+    // so campuses with un-backfilled members still display accurate global totals symmetrically for everyone.
+    if (!hasGlobalSupportsVisibility && uniRpcRows.length > 0) {
+      for (const rpcRow of uniRpcRows) {
+        const rnk = Number(rpcRow.rank ?? 999);
+        if (rnk > 20) continue; // preserve 100% symmetry across callers
+        const uniName = String(rpcRow.university ?? "").trim();
+        const key = normalizeUniLookupKey(uniName);
+        if (!key) continue;
+        const rpcHoney = Math.max(0, Number(rpcRow.total_honey ?? 0) || 0);
+        const rpcContributors = Math.max(
+          0,
+          Number(rpcRow.contributor_count ?? 0) || 0,
+        );
+        const rpcRawPts = Math.max(
+          0,
+          Number(rpcRow.weekly_buzz_more ?? 0) || 0,
+        );
+        const existing = map.get(key);
+        if (existing) {
+          existing.totalHoney = Math.max(existing.totalHoney, rpcHoney);
+          existing.contributors = Math.max(existing.contributors, rpcContributors);
+          if (existing.unifiedScore === 0 && rpcRawPts > 0) {
+            existing.unifiedScore = rpcRawPts;
+          }
+        } else if (rpcRawPts > 0) {
+          map.set(key, {
+            university: uniName,
+            unifiedScore: rpcRawPts,
+            totalHoney: rpcHoney,
+            contributors: Math.max(1, rpcContributors),
+            members: Math.max(1, rpcContributors),
+            contributorList: [],
+          });
+        }
+      }
+    }
+
     return map;
   };
 
@@ -744,22 +964,34 @@ export async function computeUnifiedScoringSnapshot(
 
   const topUniversityName = topUniversities[0]?.university ?? null;
 
-  // Determine "King of the Day" (highest dailySupportCount today UTC+7, falling back to top supporter with a clip)
+  // Determine "King of the Day" symmetrically across all accounts:
+  // When full global supports visibility is active, rank by today's UTC+7 dailySupportCount;
+  // under strict RLS, rank symmetrically by global supportCount & totalPoints so everyone sees the same King.
   const kingCandidates = Array.from(usersMap.values())
-    .filter((u) => u.dailySupportCount > 0 || u.supportCount > 0)
-    .sort(
-      (a, b) =>
-        b.dailySupportCount - a.dailySupportCount ||
-        b.supportCount - a.supportCount ||
-        b.totalPoints - a.totalPoints,
+    .filter((u) =>
+      hasGlobalSupportsVisibility
+        ? u.dailySupportCount > 0 || u.supportCount > 0
+        : u.supportCount > 0 || u.totalPoints > 0,
+    )
+    .sort((a, b) =>
+      hasGlobalSupportsVisibility
+        ? b.dailySupportCount - a.dailySupportCount ||
+          b.supportCount - a.supportCount ||
+          b.totalPoints - a.totalPoints
+        : b.supportCount - a.supportCount || b.totalPoints - a.totalPoints,
     );
 
-  const kingUser =
-    kingCandidates.find((u) => u.dailySupportCount > 0 && latestClipByUid.has(u.uid)) ??
-    kingCandidates.find((u) => u.dailySupportCount > 0) ??
-    kingCandidates.find((u) => latestClipByUid.has(u.uid)) ??
-    kingCandidates[0] ??
-    null;
+  const kingUser = hasGlobalSupportsVisibility
+    ? kingCandidates.find(
+        (u) => u.dailySupportCount > 0 && latestClipByUid.has(u.uid),
+      ) ??
+      kingCandidates.find((u) => u.dailySupportCount > 0) ??
+      kingCandidates.find((u) => latestClipByUid.has(u.uid)) ??
+      kingCandidates[0] ??
+      null
+    : kingCandidates.find((u) => latestClipByUid.has(u.uid)) ??
+      kingCandidates[0] ??
+      null;
 
   const kingClip = kingUser ? (latestClipByUid.get(kingUser.uid) ?? null) : null;
   const dailyKing: DailyKingInfo | null = kingUser
@@ -770,13 +1002,25 @@ export async function computeUnifiedScoringSnapshot(
         university: kingUser.university,
         avatar_url: kingUser.avatar_url,
         avatar_frame: kingUser.avatar_frame,
-        daily_count: kingUser.dailySupportCount,
+        daily_count: hasGlobalSupportsVisibility
+          ? kingUser.dailySupportCount
+          : kingUser.supportCount,
         all_time_count: kingUser.supportCount,
         latest_clip: kingClip
           ? { ...kingClip, creator_avatar_url: kingUser.avatar_url }
           : null,
       }
     : null;
+
+  let globalSupportSum = 0;
+  for (const u of usersMap.values()) {
+    globalSupportSum += u.supportCount;
+  }
+  const totalSupportsAllTime = Math.max(
+    hiveStatusTotalBuzzes,
+    globalSupportSum,
+    hasGlobalSupportsVisibility ? supportsRows.length : 0,
+  );
 
   return {
     currentCampaignWeek,
@@ -795,6 +1039,6 @@ export async function computeUnifiedScoringSnapshot(
     userHoneyByUid,
     userAvatarByUid,
     userFrameByUid,
-    totalSupportsAllTime: supportsRows.length,
+    totalSupportsAllTime,
   };
 }

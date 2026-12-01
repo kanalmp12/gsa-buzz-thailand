@@ -13,6 +13,9 @@ export interface GsaPeerCommentMeta {
 export interface GsaUserMeta {
   platform: typeof GSA_META_PLATFORM;
   bonusPoints: number;
+  syncedSupportCount?: number;
+  syncedSupportPoints?: number;
+  syncedHoneyEarned?: number;
   equippedFrame?: AvatarFrameId;
   referredBy?: string;
   treeFertilizerPoured?: number;
@@ -25,6 +28,9 @@ export function extractGsaUserMeta(rawSocialLinks: unknown): GsaUserMeta {
   const empty: GsaUserMeta = {
     platform: GSA_META_PLATFORM,
     bonusPoints: 0,
+    syncedSupportCount: 0,
+    syncedSupportPoints: 0,
+    syncedHoneyEarned: 0,
     equippedFrame: "none",
     referredBy: undefined,
     treeFertilizerPoured: 0,
@@ -67,6 +73,18 @@ export function extractGsaUserMeta(rawSocialLinks: unknown): GsaUserMeta {
       return {
         platform: GSA_META_PLATFORM,
         bonusPoints: Math.max(0, Math.floor(Number(rec.bonusPoints ?? 0) || 0)),
+        syncedSupportCount: Math.max(
+          0,
+          Math.floor(Number(rec.syncedSupportCount ?? 0) || 0),
+        ),
+        syncedSupportPoints: Math.max(
+          0,
+          Math.floor(Number(rec.syncedSupportPoints ?? 0) || 0),
+        ),
+        syncedHoneyEarned: Math.max(
+          0,
+          Math.floor(Number(rec.syncedHoneyEarned ?? 0) || 0),
+        ),
         equippedFrame: sanitizeAvatarFrameId(rec.equippedFrame),
         referredBy: rawReferredBy,
         treeFertilizerPoured: Math.max(
@@ -119,6 +137,9 @@ export function attachExistingGsaMeta(
   const meta = extractGsaUserMeta(existingRawLinks);
   const hasMeta =
     meta.bonusPoints > 0 ||
+    (meta.syncedSupportCount ?? 0) > 0 ||
+    (meta.syncedSupportPoints ?? 0) > 0 ||
+    (meta.syncedHoneyEarned ?? 0) > 0 ||
     (meta.equippedFrame && meta.equippedFrame !== "none") ||
     Boolean(meta.referredBy) ||
     (meta.treeFertilizerPoured ?? 0) > 0 ||
