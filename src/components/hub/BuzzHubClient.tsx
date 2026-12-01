@@ -177,6 +177,8 @@ export function BuzzHubClient({
   } | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [quickStartDismissed, setQuickStartDismissed] = useState(false);
+  const focusStageRef = useRef<HTMLElement | null>(null);
 
   // Inline 2-step confirmation for Guaranteed 10-Buzz VIP Pin activation
   const [confirmSpotlightClipId, setConfirmSpotlightClipId] = useState<
@@ -934,8 +936,152 @@ export function BuzzHubClient({
         </section>
       ) : null}
 
+      {/* First-Session Quick-Start Card (Auto-Hides Once Both First Clip & First Buzz Are Done) */}
+      {!quickStartDismissed && (myClips.length === 0 || totalHelpedCount === 0) ? (
+        <section
+          aria-label={isTh ? "ภารกิจเริ่มต้นสำหรับสมาชิกใหม่" : "New member quick start"}
+          className="gsa-card-rise flex flex-col gap-3 rounded-2xl border border-[#CBD5E1] bg-white p-4 shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)]"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="tabular-nums inline-flex items-center rounded-full bg-[#E8F0FE] px-2.5 py-0.5 text-[11px] font-bold text-[#174EA6]">
+                {(myClips.length > 0 ? 1 : 0) + (totalHelpedCount > 0 ? 1 : 0)}/2
+              </span>
+              <h2 className="thai-safe text-sm font-bold text-[#0F172A]">
+                {isTh
+                  ? "เริ่มต้นใน 2 นาที — 2 ขั้นตอนแรกให้คลิปคุณขึ้นฟีดทันที"
+                  : "Get started in 2 minutes — 2 quick wins"}
+              </h2>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setQuickStartDismissed(true)}
+              className="thai-safe cursor-pointer text-xs font-medium text-[#64748B] hover:text-[#0F172A]"
+            >
+              {isTh ? "ซ่อนไว้ก่อน" : "Dismiss"}
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            {/* Quick Win 1: Submit 1st Free Clip */}
+            <div
+              className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-3 ${
+                myClips.length > 0
+                  ? "border-[#BBF7D0] bg-[#F0FDF4]"
+                  : "border-[#E2E8F0] bg-[#F8FAFC]"
+              }`}
+            >
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span
+                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                    myClips.length > 0
+                      ? "bg-[#188038] text-white"
+                      : "bg-[#1A73E8] text-white"
+                  }`}
+                >
+                  {myClips.length > 0 ? (
+                    <CheckCircle2 className="h-4 w-4 stroke-[2.2]" aria-hidden="true" />
+                  ) : (
+                    "1"
+                  )}
+                </span>
+                <div className="min-w-0">
+                  <p className="thai-safe truncate text-xs font-bold text-[#0F172A]">
+                    {myClips.length > 0
+                      ? isTh
+                        ? "ลงคลิปแรกเรียบร้อยแล้ว"
+                        : "First clip submitted"
+                      : isTh
+                        ? "ลงคลิปแรกฟรีทันที (ตั๋ว #1 ฟรี)"
+                        : "Submit your 1st clip free"}
+                  </p>
+                  <p className="thai-safe truncate text-[11px] text-[#64748B]">
+                    {isTh
+                      ? "วางลิงก์ TikTok / Reels 10 วิ ให้เพื่อนช่วยดัน"
+                      : "Paste TikTok / Reels link in 10 seconds"}
+                  </p>
+                </div>
+              </div>
+
+              {myClips.length === 0 ? (
+                <button
+                  type="button"
+                  onClick={() => openSubmitSheet(1)}
+                  className="taste-btn thai-safe inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1 rounded-full bg-[#1A73E8] px-3.5 text-xs font-semibold text-white hover:bg-[#1557B0]"
+                >
+                  <Plus className="h-3.5 w-3.5 stroke-[2.2]" aria-hidden="true" />
+                  <span>{isTh ? "ลงคลิป" : "Submit"}</span>
+                </button>
+              ) : null}
+            </div>
+
+            {/* Quick Win 2: Send 1st Buzz */}
+            <div
+              className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-3 ${
+                totalHelpedCount > 0
+                  ? "border-[#BBF7D0] bg-[#F0FDF4]"
+                  : "border-[#E2E8F0] bg-[#F8FAFC]"
+              }`}
+            >
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span
+                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                    totalHelpedCount > 0
+                      ? "bg-[#188038] text-white"
+                      : "bg-[#0F172A] text-white"
+                  }`}
+                >
+                  {totalHelpedCount > 0 ? (
+                    <CheckCircle2 className="h-4 w-4 stroke-[2.2]" aria-hidden="true" />
+                  ) : (
+                    "2"
+                  )}
+                </span>
+                <div className="min-w-0">
+                  <p className="thai-safe truncate text-xs font-bold text-[#0F172A]">
+                    {totalHelpedCount > 0
+                      ? isTh
+                        ? "ช่วยดันคลิปแรกแล้ว"
+                        : "First Buzz sent"
+                      : isTh
+                        ? "ช่วยดันคลิปเพื่อน 1 คลิป"
+                        : "Buzz 1 peer clip"}
+                  </p>
+                  <p className="thai-safe truncate text-[11px] text-[#64748B]">
+                    {isTh
+                      ? "แตะคลิปด้านล่าง ดู 25 วิ รับแต้มมหาลัย + รดน้ำต้นไม้"
+                      : "Watch 25s below to earn points & water Buzz Tree"}
+                  </p>
+                </div>
+              </div>
+
+              {totalHelpedCount === 0 && activeFocusClip ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    focusStageRef.current?.scrollIntoView({
+                      behavior: "smooth",
+                      block: "start",
+                    })
+                  }
+                  className="taste-btn thai-safe inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[#CBD5E1] bg-white px-3.5 text-xs font-semibold text-[#0F172A] hover:bg-[#F1F5F9]"
+                >
+                  <span>{isTh ? "ไปดูคลิป" : "Start"}</span>
+                  <ArrowRight className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+                </button>
+              ) : null}
+            </div>
+          </div>
+        </section>
+      ) : null}
+
       {/* Row 2 (MAIN STAGE — Immediately Above the Fold): Active Focus Clip + Calm Up Next */}
-      <section aria-label="Active Focus Clip" className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+      <section
+        ref={focusStageRef}
+        aria-label="Active Focus Clip"
+        className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12"
+      >
         <div className="flex flex-col gap-3 lg:col-span-8">
           {isRefreshing ? (
             <QueueCardsSkullet loading={true} />

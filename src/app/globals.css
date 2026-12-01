@@ -563,3 +563,171 @@ m3e-linear-progress-indicator {
 .mobile-nav-safe-pad {
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
 }
+
+/* =========================================================================
+   Modern Web Guidance: Native <dialog> Top-Layer Entry & Exit Animations
+   Uses @starting-style + overlay + transition-behavior: allow-discrete
+   with data-closing exit fallback for Firefox / Safari.
+   ========================================================================= */
+dialog.gsa-dialog {
+  margin: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  max-width: min(560px, calc(100vw - 24px));
+  width: 100%;
+  max-height: min(86dvh, 720px);
+  overflow: visible;
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.24s;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  transition-behavior: allow-discrete;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.gsa-dialog {
+    transform: translateY(16px) scale(0.97);
+  }
+}
+
+dialog.gsa-dialog[open]:where(:not([data-closing])) {
+  opacity: 1;
+}
+
+@starting-style {
+  dialog.gsa-dialog[open]:where(:not([data-closing])) {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.gsa-dialog[open]:where(:not([data-closing])) {
+    transform: translateY(0) scale(1);
+  }
+
+  @starting-style {
+    dialog.gsa-dialog[open]:where(:not([data-closing])) {
+      transform: translateY(16px) scale(0.97);
+    }
+  }
+}
+
+dialog.gsa-dialog::backdrop {
+  background-color: rgb(15 23 42 / 0);
+  transition-property: background-color, display, overlay;
+  transition-duration: 0.24s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+dialog.gsa-dialog[open]:where(:not([data-closing]))::backdrop {
+  background-color: rgb(15 23 42 / 0.45);
+}
+
+@starting-style {
+  dialog.gsa-dialog[open]:where(:not([data-closing]))::backdrop {
+    background-color: rgb(15 23 42 / 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.gsa-dialog,
+  dialog.gsa-dialog::backdrop {
+    transition-duration: 0.1s;
+  }
+}
+
+/* =========================================================================
+   Modern Web Guidance: Post-Interaction Form Validation (:user-invalid)
+   ========================================================================= */
+.gsa-field-error {
+  display: none;
+  color: #b91c1c;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  margin-top: 0.25rem;
+}
+
+.gsa-field-input:is(:user-invalid, .user-invalid-fallback) {
+  border-color: #dc2626;
+  background-color: #fef2f2;
+}
+
+.gsa-field-input:is(:user-invalid, .user-invalid-fallback) + .gsa-field-error,
+.gsa-field-group:has(.gsa-field-input:is(:user-invalid, .user-invalid-fallback)) .gsa-field-error {
+  display: flex;
+}
+
+.gsa-field-input:is(:user-valid, .user-valid-fallback) {
+  border-color: #16a34a;
+}
+
+/* =========================================================================
+   Modern Web Guidance: Natural Tactile Micro-Interactions (Compositor-Only)
+   ========================================================================= */
+@keyframes gsa-bee-pop {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.22);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes gsa-honey-settle {
+  0% {
+    opacity: 0.4;
+    transform: scale(0.92);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes gsa-card-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .gsa-bee-pop {
+    animation: gsa-bee-pop 280ms ease-out;
+    animation-timing-function: linear(0, 0.45 15%, 1.12 38%, 0.96 62%, 1.01 82%, 1);
+  }
+
+  .gsa-honey-spark {
+    animation: gsa-honey-settle 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .gsa-card-rise {
+    animation: gsa-card-rise 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+

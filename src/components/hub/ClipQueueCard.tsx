@@ -647,7 +647,13 @@ export function ClipQueueCard({
           </div>
         ) : null}
 
-        <ClipSocial clipId={clip.clip_id} isOwnClip={isOwnClip} />
+        <ClipSocial
+          clipId={clip.clip_id}
+          isOwnClip={isOwnClip}
+          clipLabel={`W${clipMissionWeek} #${clip.mission_number}`}
+          bestRemaining={clip.best_feedback_remaining}
+          tipRemaining={clip.helpful_tip_remaining}
+        />
 
         {/* Step-by-Step Engagement Controls */}
         {!showPeerActionControls ? (

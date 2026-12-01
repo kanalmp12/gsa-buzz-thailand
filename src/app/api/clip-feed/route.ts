@@ -115,7 +115,7 @@ export async function GET(request: Request) {
       const { data } = await db
         .from("supports")
         .select(
-          "support_id, clip_id, supporter_uid, supporter_name, supporter_gsa_id, supporter_university, creator_uid, week_id, kudos_message, created_at, is_flagged_fake",
+          "support_id, clip_id, supporter_uid, supporter_name, supporter_gsa_id, supporter_university, creator_uid, week_id, kudos_message, created_at, is_flagged_fake, reward_type, honey_awarded",
         )
         .in("clip_id", ids)
         .order("created_at", { ascending: false })

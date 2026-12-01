@@ -117,7 +117,7 @@ function FullProfileVideoCard({
   const compactUni = formatUniversityCompact(clip.creator_university, locale);
 
   return (
-    <article className="flex flex-col justify-between overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)]">
+    <article className="taste-card-interactive gsa-card-rise flex flex-col overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)]">
       {/* Top Creator + Mission Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F1F5F9] bg-white px-4 py-3">
         <div className="flex min-w-0 items-center gap-2.5">
@@ -154,9 +154,9 @@ function FullProfileVideoCard({
         </div>
       </div>
 
-      {/* Always-Full Vertical Video Stage (Never Collapsed, Zero Fold Button) */}
+      {/* Always-Full Vertical Video Stage (Uniform Aspect Ratio on Every Card) */}
       {embedMeta.embedUrl ? (
-        <div className="relative aspect-[9/16] min-h-[500px] max-h-[680px] w-full bg-black">
+        <div className="relative aspect-[9/16] min-h-[500px] max-h-[640px] w-full bg-black">
           <iframe
             src={embedMeta.embedUrl}
             title={`Week ${clipWeek} Mission #${clip.mission_number}`}
@@ -167,7 +167,7 @@ function FullProfileVideoCard({
           />
         </div>
       ) : (
-        <div className="relative flex min-h-[420px] flex-col items-center justify-center gap-3 bg-[#0F172A] p-6 text-center text-white">
+        <div className="relative flex aspect-[9/16] min-h-[500px] max-h-[640px] flex-col items-center justify-center gap-3 bg-[#0F172A] p-6 text-center text-white">
           {embedMeta.thumbnailUrl ? (
             <img
               src={embedMeta.thumbnailUrl}
@@ -197,16 +197,22 @@ function FullProfileVideoCard({
         </div>
       )}
 
-      {/* Bottom Meta, Comments & Bee Reactions Directly Below Own Clip */}
+      {/* Uniform Bottom Meta, Bee Reactions & Click-to-Open Comments + Honey Dialog */}
       <div className="flex flex-col gap-3 border-t border-[#F1F5F9] p-4">
-        <ClipSocial clipId={clip.clip_id} isOwnClip={true} />
+        <ClipSocial
+          clipId={clip.clip_id}
+          isOwnClip={true}
+          clipLabel={`W${clipWeek} #${clip.mission_number}`}
+          bestRemaining={clip.best_feedback_remaining}
+          tipRemaining={clip.helpful_tip_remaining}
+        />
         {clip.help_prompt ? (
           <div className="flex items-start gap-2 rounded-xl bg-[#F8FAFC] px-3 py-2 text-xs text-[#0F172A]">
             <MessageSquareQuote
               className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1A73E8]"
               aria-hidden="true"
             />
-            <span className="thai-safe">{clip.help_prompt}</span>
+            <span className="thai-safe line-clamp-2">{clip.help_prompt}</span>
           </div>
         ) : null}
 
@@ -271,7 +277,8 @@ function FullProfileVideoCard({
 export function ProfileVideoGallery() {
   const { locale, t } = useLocale();
   const isTh = locale === "th";
-  const { profile, wallet, myClips, openSubmitSheet } = useAppShell();
+  const { profile, equippedFrame, wallet, myClips, openSubmitSheet } =
+    useAppShell();
 
   const sortedClips = useMemo(
     () =>
@@ -301,8 +308,8 @@ export function ProfileVideoGallery() {
           </div>
           <p className="thai-safe mt-0.5 text-xs text-[#64748B]">
             {isTh
-              ? "แสดงคลิปทั้งหมดแบบเต็มจอ พร้อมกดเล่นและเปิดลิงก์ต้นฉบับได้ทันที"
-              : "All submitted clips displayed in full vertical view, ready to play."}
+              ? "กดดูคอมเมนต์และมอบ Honey ให้เพื่อนได้ทันทีจากใต้แต่ละคลิป"
+              : "Open comments and award Honey to supporters right from each clip."}
           </p>
         </div>
 
@@ -335,13 +342,14 @@ export function ProfileVideoGallery() {
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+        <div className="grid grid-cols-1 items-start gap-5 md:grid-cols-2">
           {sortedClips.map((clip) => (
             <FullProfileVideoCard
               key={clip.clip_id}
               clip={clip}
               currentCampaignWeek={wallet.current_campaign_week}
               creatorAvatarUrl={profile.avatar_url}
+              creatorFrame={equippedFrame}
             />
           ))}
         </div>

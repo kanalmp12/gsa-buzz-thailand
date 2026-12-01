@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useId, useState, useTransition } from "react";
 import Link from "next/link";
 import { toast } from "@yusufceng1z/ding-react";
 import {
+  AlertCircle,
   ArrowLeft,
   BookOpen,
   Bug,
@@ -11,7 +12,6 @@ import {
   Clock,
   Lightbulb,
   Send,
-  Sparkles,
   Wrench,
 } from "lucide-react";
 import { submitSystemFeedbackAction } from "@/app/actions";
@@ -22,6 +22,7 @@ import { formatRelativeBangkok } from "@/lib/buzz";
 import {
   mergeFeedbackWithLocalBackup,
   saveLocalFeedback,
+  syncLocalBonusPointsToServer,
 } from "@/lib/local-backup";
 import type { SystemFeedbackItem, SystemFeedbackType } from "@/types/buzz";
 
@@ -41,6 +42,19 @@ export function FeedbackClient({ initialHistory }: FeedbackClientProps) {
   const [history, setHistory] = useState<SystemFeedbackItem[]>(initialHistory);
   const [isPending, startTransition] = useTransition();
 
+  // Post-interaction validation state (never flashes red before blur or submit)
+  const [titleTouched, setTitleTouched] = useState(false);
+  const [detailsTouched, setDetailsTouched] = useState(false);
+  const [submitAttempted, setSubmitAttempted] = useState(false);
+
+  const pageId = useId();
+  const titleId = useId();
+  const titleHintId = useId();
+  const titleErrorId = useId();
+  const detailsId = useId();
+  const detailsHintId = useId();
+  const detailsErrorId = useId();
+
   useEffect(() => {
     setHistory(mergeFeedbackWithLocalBackup(profile.uid, initialHistory));
   }, [profile.uid, initialHistory]);
@@ -51,61 +65,61 @@ export function FeedbackClient({ initialHistory }: FeedbackClientProps) {
     titleEn: string;
     descTh: string;
     descEn: string;
-    rewardBadge: string;
+    rewardText: string;
     bonusPoints: number;
     icon: typeof Bug;
   }[] = [
     {
       id: "BUG",
-      titleTh: "แจ้งบัคระบบ (Bug Report)",
+      titleTh: "แจ้งบัคระบบ",
       titleEn: "Bug Report",
-      descTh: "พบปุ่มกดไม่ได้ Error หรือการคำนวณแต้มผิดพลาด",
-      descEn: "Broken UI, unexpected errors, or score calculation issues",
-      rewardBadge: "+3 Honey · +30 Buzz More",
+      descTh: "ปุ่มกดไม่ได้ Error หรือแต้มไม่ตรง",
+      descEn: "Broken control, error, or score mismatch",
+      rewardText: "+30 pts",
       bonusPoints: 30,
       icon: Bug,
     },
     {
       id: "SUGGESTION",
-      titleTh: "เสนอฟีเจอร์ใหม่ (Feature Idea)",
-      titleEn: "Feature Suggestion",
-      descTh: "ไอเดียระบบใหม่ที่ช่วยให้เพื่อน 500 คนซัพพอร์ตกันสนุกขึ้น",
-      descEn: "New mechanics or tools to help 500 ambassadors connect",
-      rewardBadge: "+2 Honey · +25 Buzz More",
+      titleTh: "เสนอฟีเจอร์",
+      titleEn: "Feature Idea",
+      descTh: "ไอเดียระบบใหม่ให้ช่วยกันได้สนุกขึ้น",
+      descEn: "New capability for the community",
+      rewardText: "+25 pts",
       bonusPoints: 25,
       icon: Lightbulb,
     },
     {
       id: "UX_IDEA",
-      titleTh: "ปรับปรุงหน้าจอ (UX / Design)",
-      titleEn: "UX & Design Polish",
-      descTh: "จุดที่ยังอ่านงงบนมือถือ/ไอแพด หรืออยากให้ใช้งานง่ายขึ้น",
-      descEn: "Layout, mobile/iPad usability, or clarity improvements",
-      rewardBadge: "+1 Honey · +15 Buzz More",
+      titleTh: "ปรับ UX / หน้าจอ",
+      titleEn: "UX Polish",
+      descTh: "จุดที่ยังงงหรืออยากให้ใช้ง่ายขึ้น",
+      descEn: "Clarity, layout, or mobile flow",
+      rewardText: "+15 pts",
       bonusPoints: 15,
       icon: Wrench,
     },
   ];
 
+  const cleanTitle = title.trim();
+  const cleanDetails = details.trim();
+  const titleInvalid =
+    (titleTouched || submitAttempted) && cleanTitle.length < 3;
+  const detailsInvalid =
+    (detailsTouched || submitAttempted) && cleanDetails.length < 10;
+
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const cleanTitle = title.trim();
-    const cleanDetails = details.trim();
+    setSubmitAttempted(true);
+    setTitleTouched(true);
+    setDetailsTouched(true);
 
     if (cleanTitle.length < 3) {
-      toast.warning(
-        isTh
-          ? "กรุณาระบุหัวข้อสั้นๆ อย่างน้อย 3 ตัวอักษร"
-          : "Please enter a short title (at least 3 characters).",
-      );
+      document.getElementById(titleId)?.focus();
       return;
     }
     if (cleanDetails.length < 10) {
-      toast.warning(
-        isTh
-          ? "กรุณาอธิบายรายละเอียดอย่างน้อย 10 ตัวอักษร"
-          : "Please describe the details (at least 10 characters).",
-      );
+      document.getElementById(detailsId)?.focus();
       return;
     }
 
@@ -145,6 +159,7 @@ export function FeedbackClient({ initialHistory }: FeedbackClientProps) {
       };
 
       saveLocalFeedback(profile.uid, finalItem, profile.university, bonusPts);
+      void syncLocalBonusPointsToServer(profile.uid);
       setHistory((prev) => [
         finalItem,
         ...prev.filter((item) => item.feedback_id !== finalItem.feedback_id),
@@ -156,82 +171,81 @@ export function FeedbackClient({ initialHistory }: FeedbackClientProps) {
       }));
       setTitle("");
       setDetails("");
+      setTitleTouched(false);
+      setDetailsTouched(false);
+      setSubmitAttempted(false);
       toast.success(
         isTh
-          ? `บันทึกข้อเสนอแนะเรียบร้อย (+${bonusPts} แต้มให้มหาลัยของคุณ)`
-          : `Report saved (+${bonusPts} pts credited to your university)`,
-        { duration: 5500 },
+          ? `ส่งรายงานเรียบร้อย (+${bonusPts} แต้มมหาลัย)`
+          : `Report submitted (+${bonusPts} university pts)`,
+        { duration: 5000 },
       );
     });
   }
 
   return (
     <div className="flex flex-col gap-6 pb-10">
-      {/* Top Bar */}
+      {/* Top Navigation Strip */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
           href="/hub"
-          className="taste-btn thai-safe inline-flex items-center gap-2 rounded-full border border-[#E2E8F0] bg-white px-4 py-2 text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+          className="taste-btn thai-safe inline-flex min-h-[38px] items-center gap-2 rounded-full border border-[#E2E8F0] bg-white px-4 text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
         >
-          <ArrowLeft className="h-4 w-4 stroke-[2]" aria-hidden="true" />
-          <span>{isTh ? "กลับหน้า Buzz Hub" : "Back to Buzz Hub"}</span>
+          <ArrowLeft className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+          <span>{isTh ? "กลับหน้าหลัก" : "Back to Hub"}</span>
         </Link>
 
         <Link
           href="/guide"
-          className="taste-btn thai-safe inline-flex items-center gap-2 rounded-full border border-[#E2E8F0] bg-white px-4 py-2 text-xs font-semibold text-[#1A73E8] hover:bg-[#F0F7FF]"
+          className="taste-btn thai-safe inline-flex min-h-[38px] items-center gap-2 rounded-full border border-[#E2E8F0] bg-white px-4 text-xs font-semibold text-[#1A73E8] hover:bg-[#F0F7FF]"
         >
           <BookOpen className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
-          <span>
-            {isTh
-              ? "อ่านคัมภีร์ขึ้นฟีด & นโยบายระบบ"
-              : "Leader Playbook & Policies"}
-          </span>
+          <span>{isTh ? "คัมภีร์การเล่น" : "Playbook"}</span>
         </Link>
       </div>
 
-      {/* Bounty Banner */}
-      <section className="relative overflow-hidden rounded-3xl border border-[#FBBC04]/60 bg-gradient-to-br from-[#FEF7E0] via-white to-[#F8FAFC] p-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-start gap-4">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#0F172A] text-[#FBBC04]">
-              <Sparkles className="h-6 w-6 stroke-[2]" aria-hidden="true" />
-            </div>
-            <div>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FBBC04] px-3 py-0.5 text-[11px] font-bold text-[#451A03]">
-                {isTh
-                  ? "GSA Buzz Bug & Idea Bounty"
-                  : "GSA Buzz Bug & Idea Bounty"}
-              </span>
-              <h1 className="thai-safe mt-1 text-xl font-extrabold tracking-tight text-[#0F172A] md:text-2xl">
-                {isTh
-                  ? "แจ้งบัคระบบ หรือเสนอแนะไอเดีย รับคะแนนพิเศษจากแอดมิน"
-                  : "Report Bugs or Suggest Features for Admin Bonus Points"}
-              </h1>
-              <p className="thai-safe mt-1 max-w-2xl text-xs leading-relaxed text-[#475569]">
-                {isTh
-                  ? "ทุกข้อเสนอแนะและรายงานบัคที่ช่วยให้ GSA Buzz ใช้งานได้ดีขึ้น จะได้รับการตรวจสอบจากทีมแอดมิน พร้อมมอบโบนัส Honey (+1 ถึง +3) และแต้มมหาวิทยาลัย (+15 ถึง +30 Buzz More) เข้าบัญชีของคุณโดยตรง และปลดล็อกตราความสำเร็จ ‘นักล่าบัคและสถาปนิกแห่งรังผึ้ง’"
-                  : "Every verified bug report or actionable feature suggestion earns direct Admin Bonus Honey (+1 to +3) and University Buzz More points (+15 to +30), plus unlocks the Hive Architect & Bug Hunter achievement badge."}
-              </p>
-            </div>
+      {/* Editorial Header (Calm Neutral Surface, Clear Reward Summary) */}
+      <header className="taste-enter-1 flex flex-col gap-3 rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+        <div className="flex flex-wrap items-baseline justify-between gap-3">
+          <div>
+            <h1 className="thai-safe text-xl font-bold tracking-[-0.02em] text-[#0F172A] sm:text-2xl">
+              {isTh
+                ? "แจ้งบัคและเสนอแนะปรับปรุงเว็บ"
+                : "Report a Bug or Suggest an Improvement"}
+            </h1>
+            <p className="thai-safe mt-1 max-w-2xl text-xs leading-relaxed text-[#64748B]">
+              {isTh
+                ? "ทุกปัญหาที่เจอหรือไอเดียที่ส่งเข้ามาช่วยให้ GSA Buzz ใช้งานง่ายขึ้นสำหรับเพื่อนทุกคน พร้อมรับแต้มมหาวิทยาลัยทันทีและลุ้นโบนัส Honey จากแอดมิน"
+                : "Every actionable bug report or UX idea improves GSA Buzz for the community and earns instant university points plus admin Honey review."}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
+            <span className="tabular-nums inline-flex items-center gap-1 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1 text-[#0F172A]">
+              <BuzzBoltIcon className="h-3.5 w-3.5" />
+              <span>+15 ถึง +30 pts</span>
+            </span>
+            <span className="tabular-nums inline-flex items-center gap-1 rounded-full bg-[#FEF7E0] px-3 py-1 text-[#9A4A00]">
+              <HoneyIcon className="h-3.5 w-3.5" />
+              <span>{isTh ? "โบนัส +1–3 Honey" : "+1–3 Honey bonus"}</span>
+            </span>
           </div>
         </div>
-      </section>
+      </header>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Left: Submission Form */}
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+        {/* Left: Clean Submission Form */}
         <div className="lg:col-span-7">
           <form
             onSubmit={handleSubmit}
-            className="flex flex-col gap-5 rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
+            noValidate
+            className="taste-enter-2 flex flex-col gap-5 rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
           >
-            {/* Step 1: Category Selection */}
-            <div className="flex flex-col gap-2">
-              <span className="thai-safe text-xs font-bold uppercase tracking-wider text-[#1A73E8]">
-                {isTh
-                  ? "1. เลือกประเภทสิ่งที่ต้องการแจ้ง"
-                  : "1. Choose Report Category"}
-              </span>
+            {/* Category Selector */}
+            <fieldset className="flex flex-col gap-2.5 border-0 p-0">
+              <legend className="thai-safe text-xs font-semibold text-[#0F172A]">
+                {isTh ? "เลือกประเภทเรื่องที่ต้องการแจ้ง" : "Report Category"}
+              </legend>
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                 {categories.map((item) => {
                   const Icon = item.icon;
@@ -240,25 +254,26 @@ export function FeedbackClient({ initialHistory }: FeedbackClientProps) {
                     <button
                       key={item.id}
                       type="button"
+                      aria-pressed={active}
                       onClick={() => setCategory(item.id)}
-                      className={`flex flex-col justify-between gap-2.5 rounded-2xl border p-3.5 text-left transition-all ${
+                      className={`taste-btn flex cursor-pointer flex-col justify-between gap-2.5 rounded-2xl border p-3.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8] ${
                         active
-                          ? "border-[#0F172A] bg-[#F8FAFC] ring-2 ring-[#0F172A]/10"
+                          ? "border-[#0F172A] bg-[#F8FAFC] ring-1 ring-[#0F172A]/10"
                           : "border-[#E2E8F0] bg-white hover:border-[#CBD5E1]"
                       }`}
                     >
-                      <div className="flex items-center justify-between">
+                      <div className="flex items-center justify-between gap-2">
                         <div
-                          className={`flex h-9 w-9 items-center justify-center rounded-xl ${
+                          className={`flex h-8 w-8 items-center justify-center rounded-xl ${
                             active
-                              ? "bg-[#0F172A] text-[#FBBC04]"
+                              ? "bg-[#0F172A] text-white"
                               : "bg-[#F1F5F9] text-[#475569]"
                           }`}
                         >
                           <Icon className="h-4 w-4 stroke-[2]" aria-hidden="true" />
                         </div>
-                        <span className="rounded-full bg-[#FEF7E0] px-2 py-0.5 text-[10px] font-bold text-[#9A4A00]">
-                          {item.rewardBadge}
+                        <span className="tabular-nums rounded-full bg-[#F1F5F9] px-2 py-0.5 text-[11px] font-semibold text-[#0F172A]">
+                          {item.rewardText}
                         </span>
                       </div>
                       <div>
@@ -273,48 +288,36 @@ export function FeedbackClient({ initialHistory }: FeedbackClientProps) {
                   );
                 })}
               </div>
-            </div>
+            </fieldset>
 
-            {/* Step 2: Which page / area */}
+            {/* Related Area */}
             <div className="flex flex-col gap-1.5">
               <label
-                htmlFor="fb-page"
+                htmlFor={pageId}
                 className="thai-safe text-xs font-semibold text-[#0F172A]"
               >
-                {isTh
-                  ? "2. หน้าหรือส่วนที่เกี่ยวข้อง"
-                  : "2. Related Page or Feature"}
+                {isTh ? "หน้าที่พบปัญหาหรืออยากให้ปรับ" : "Related Page"}
               </label>
               <select
-                id="fb-page"
+                id={pageId}
                 value={pageContext}
                 onChange={(e) => setPageContext(e.target.value)}
-                className="min-h-[44px] w-full rounded-xl border border-[#CBD5E1] bg-white px-3.5 text-sm text-[#0F172A] outline-none focus:border-[#1A73E8]"
+                className="min-h-[44px] w-full rounded-xl border border-[#CBD5E1] bg-white px-3.5 text-sm text-[#0F172A] transition-colors focus:border-[#1A73E8] focus:outline-none"
               >
                 <option value="/hub">
-                  {isTh
-                    ? "หน้าฟีดหลัก & คิวช่วยดันคลิป (Buzz Hub)"
-                    : "Buzz Hub & Waterfall Queue"}
+                  {isTh ? "หน้าแรกช่วยดันคลิป (Buzz Hub)" : "Buzz Hub"}
                 </option>
                 <option value="/submit">
-                  {isTh
-                    ? "หน้าต่างส่งลิงก์ภารกิจ / คลังย้อนหลัง (Submit Mission)"
-                    : "Submit Mission & Backlog Vault"}
+                  {isTh ? "หน้าต่างลงคลิปภารกิจ (Submit)" : "Submit Clip"}
                 </option>
                 <option value="/community">
-                  {isTh
-                    ? "หน้าตารางอันดับ 3 ระดับ & ทำเนียบ (Leaderboards & Community)"
-                    : "3-Tier Leaderboards & Community"}
-                </option>
-                <option value="/inbox">
-                  {isTh
-                    ? "หน้ากล่อง Kudos & การมอบ Honey (Kudos Inbox)"
-                    : "Kudos Inbox & Honey Awards"}
+                  {isTh ? "อันดับมหาลัย & ทำเนียบ (Rankings)" : "Rankings & Directory"}
                 </option>
                 <option value="/profile">
-                  {isTh
-                    ? "หน้าโปรไฟล์ & ตราความสำเร็จ (Profile & Achievements)"
-                    : "Profile & Achievements"}
+                  {isTh ? "หน้าโปรไฟล์ & กรอบ (Profile)" : "Profile & Frames"}
+                </option>
+                <option value="/tree">
+                  {isTh ? "ต้นไม้ Buzz Tree" : "Buzz Tree"}
                 </option>
                 <option value="other">
                   {isTh ? "อื่นๆ / ภาพรวมทั้งเว็บ" : "Other / General"}
@@ -322,92 +325,157 @@ export function FeedbackClient({ initialHistory }: FeedbackClientProps) {
               </select>
             </div>
 
-            {/* Step 3: Short Title */}
-            <div className="flex flex-col gap-1.5">
+            {/* Summary Title (Post-Interaction Validation) */}
+            <div className="gsa-field-group flex flex-col gap-1">
               <label
-                htmlFor="fb-title"
+                htmlFor={titleId}
                 className="thai-safe text-xs font-semibold text-[#0F172A]"
               >
-                {isTh
-                  ? "3. หัวข้อสั้นๆ (สรุปปัญหาหรือไอเดีย)"
-                  : "3. Short Summary Title"}
+                {isTh ? "หัวข้อสั้นๆ" : "Short Summary"}
               </label>
+              <span id={titleHintId} className="thai-safe text-[11px] text-[#64748B]">
+                {isTh
+                  ? "สรุปปัญหาหรือไอเดียใน 1 บรรทัด (อย่างน้อย 3 ตัวอักษร)"
+                  : "Summarize the issue or idea in one line (at least 3 characters)."}
+              </span>
               <input
-                id="fb-title"
+                id={titleId}
                 type="text"
+                required
+                minLength={3}
                 maxLength={120}
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
+                onBlur={() => setTitleTouched(true)}
+                aria-invalid={titleInvalid ? "true" : "false"}
+                aria-describedby={
+                  titleInvalid ? `${titleHintId} ${titleErrorId}` : titleHintId
+                }
                 placeholder={
                   isTh
-                    ? "เช่น อยากให้มีตัวกรองคลิปตามมหาวิทยาลัย หรือ พบบัคปุ่ม..."
-                    : "e.g. Add university filter on Wave Feed, or button issue on iPad..."
+                    ? "เช่น อยากให้กรองคลิปตามแพลตฟอร์ม หรือปุ่มบน iPhone กดไม่ติด"
+                    : "e.g. Filter clips by platform, or button issue on Safari"
                 }
-                className="thai-safe min-h-[46px] w-full rounded-xl border border-[#CBD5E1] bg-white px-3.5 text-sm text-[#0F172A] outline-none placeholder:text-xs placeholder:text-[#94A3B8] focus:border-[#1A73E8]"
+                className={`gsa-field-input thai-safe mt-0.5 min-h-[46px] w-full rounded-xl border bg-white px-3.5 text-sm text-[#0F172A] placeholder:text-xs placeholder:text-[#94A3B8] transition-colors focus:border-[#1A73E8] focus:outline-none ${
+                  titleInvalid
+                    ? "user-invalid-fallback border-[#DC2626] bg-[#FEF2F2]"
+                    : "border-[#CBD5E1]"
+                }`}
               />
+              {titleInvalid ? (
+                <div
+                  id={titleErrorId}
+                  role="alert"
+                  className="mt-1 flex items-center gap-1.5 text-xs font-medium text-[#B91C1C]"
+                >
+                  <AlertCircle
+                    className="h-3.5 w-3.5 shrink-0 stroke-[2]"
+                    aria-hidden="true"
+                  />
+                  <span className="thai-safe">
+                    {isTh
+                      ? "กรุณากรอกหัวข้ออย่างน้อย 3 ตัวอักษร"
+                      : "Please enter a title of at least 3 characters."}
+                  </span>
+                </div>
+              ) : null}
             </div>
 
-            {/* Step 4: Detailed Description */}
-            <div className="flex flex-col gap-1.5">
-              <div className="flex items-center justify-between">
+            {/* Detailed Description (Post-Interaction Validation) */}
+            <div className="gsa-field-group flex flex-col gap-1">
+              <div className="flex items-center justify-between gap-2">
                 <label
-                  htmlFor="fb-details"
+                  htmlFor={detailsId}
                   className="thai-safe text-xs font-semibold text-[#0F172A]"
                 >
-                  {isTh
-                    ? "4. รายละเอียด (ขั้นตอนที่เจอปัญหา หรือสิ่งที่อยากให้ปรับ)"
-                    : "4. Details & Steps to Reproduce"}
+                  {isTh ? "รายละเอียดเพิ่มเติม" : "Details"}
                 </label>
-                <span className="tabular-nums text-xs text-[#64748B]">
-                  {details.trim().length}/1500
+                <span className="tabular-nums text-[11px] text-[#94A3B8]">
+                  {cleanDetails.length}/1500
                 </span>
               </div>
+              <span id={detailsHintId} className="thai-safe text-[11px] text-[#64748B]">
+                {isTh
+                  ? "บอกขั้นตอนที่เจอหรืออุปกรณ์ที่ใช้ (อย่างน้อย 10 ตัวอักษร)"
+                  : "Include steps, device, or how the idea should work (at least 10 characters)."}
+              </span>
               <textarea
-                id="fb-details"
+                id={detailsId}
                 rows={4}
+                required
+                minLength={10}
                 maxLength={1500}
                 value={details}
                 onChange={(e) => setDetails(e.target.value)}
+                onBlur={() => setDetailsTouched(true)}
+                aria-invalid={detailsInvalid ? "true" : "false"}
+                aria-describedby={
+                  detailsInvalid
+                    ? `${detailsHintId} ${detailsErrorId}`
+                    : detailsHintId
+                }
                 placeholder={
                   isTh
-                    ? "อธิบายสิ่งที่เกิดขึ้น อุปกรณ์ที่ใช้ (เช่น iPad Safari / มือถือ) หรือไอเดียที่อยากเสนอ..."
-                    : "Describe what happened, your device/browser, or how your proposed feature should work..."
+                    ? "อธิบายสิ่งที่เกิดขึ้น หรือสิ่งที่อยากให้ปรับปรุง..."
+                    : "Describe what happened or how your proposed improvement should work..."
                 }
-                className="thai-safe w-full resize-none rounded-xl border border-[#CBD5E1] bg-white p-3.5 text-sm text-[#0F172A] outline-none placeholder:text-xs placeholder:text-[#94A3B8] focus:border-[#1A73E8]"
+                className={`gsa-field-input thai-safe mt-0.5 w-full resize-none rounded-xl border bg-white p-3.5 text-sm text-[#0F172A] placeholder:text-xs placeholder:text-[#94A3B8] transition-colors focus:border-[#1A73E8] focus:outline-none ${
+                  detailsInvalid
+                    ? "user-invalid-fallback border-[#DC2626] bg-[#FEF2F2]"
+                    : "border-[#CBD5E1]"
+                }`}
               />
+              {detailsInvalid ? (
+                <div
+                  id={detailsErrorId}
+                  role="alert"
+                  className="mt-1 flex items-center gap-1.5 text-xs font-medium text-[#B91C1C]"
+                >
+                  <AlertCircle
+                    className="h-3.5 w-3.5 shrink-0 stroke-[2]"
+                    aria-hidden="true"
+                  />
+                  <span className="thai-safe">
+                    {isTh
+                      ? "กรุณาอธิบายรายละเอียดอย่างน้อย 10 ตัวอักษรเพื่อให้ทีมแก้ได้ตรงจุด"
+                      : "Please provide at least 10 characters so the team can act on it."}
+                  </span>
+                </div>
+              ) : null}
             </div>
 
             <div className="flex items-center justify-end pt-1">
               <button
                 type="submit"
                 disabled={isPending}
-                className="taste-btn thai-safe inline-flex min-h-[46px] items-center gap-2 rounded-full bg-[#1A73E8] px-6 text-xs font-bold text-white shadow-[0_2px_8px_rgba(26,115,232,0.25)] hover:bg-[#1557B0] disabled:opacity-50"
+                className="taste-btn thai-safe inline-flex min-h-[46px] cursor-pointer items-center gap-2 rounded-full bg-[#1A73E8] px-6 text-xs font-bold text-white shadow-[0_2px_8px_rgba(26,115,232,0.25)] hover:bg-[#1557B0] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Send className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
                 <span>
                   {isPending
                     ? isTh
-                      ? "กำลังส่งรายงาน..."
+                      ? "กำลังส่ง..."
                       : "Submitting..."
                     : isTh
-                      ? "ส่งรายงานเพื่อรับคะแนนพิเศษ"
-                      : "Submit Report for Admin Bounty"}
+                      ? "ส่งรายงาน"
+                      : "Submit Report"}
                 </span>
               </button>
             </div>
           </form>
         </div>
 
-        {/* Right: My Submitted Reports & Bounty Status */}
+        {/* Right: Submitted Reports History */}
         <div className="lg:col-span-5">
-          <div className="flex h-full flex-col gap-4 rounded-2xl border border-[#E2E8F0] bg-white p-6">
-            <div className="flex items-center justify-between">
+          <section
+            aria-label={isTh ? "ประวัติการแจ้งของคุณ" : "Your submitted reports"}
+            className="taste-enter-3 flex flex-col gap-4 rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
+          >
+            <div className="flex items-center justify-between gap-2">
               <h2 className="thai-safe text-base font-bold text-[#0F172A]">
-                {isTh
-                  ? "ประวัติการแจ้งบัค & โบนัสของคุณ"
-                  : "Your Submitted Reports & Bounties"}
+                {isTh ? "รายงานที่คุณส่งไว้" : "Your Reports"}
               </h2>
-              <span className="tabular-nums rounded-full bg-[#F1F5F9] px-2.5 py-0.5 text-xs font-bold text-[#0F172A]">
+              <span className="tabular-nums rounded-full bg-[#F1F5F9] px-2.5 py-0.5 text-xs font-semibold text-[#0F172A]">
                 {history.length}
               </span>
             </div>
@@ -417,22 +485,22 @@ export function FeedbackClient({ initialHistory }: FeedbackClientProps) {
                 {history.map((item) => {
                   const isRewarded = item.status === "REWARDED";
                   return (
-                    <div
+                    <article
                       key={item.feedback_id}
-                      className="flex flex-col gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5"
+                      className="gsa-card-rise flex flex-col gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="rounded-full border border-[#E2E8F0] bg-white px-2.5 py-0.5 text-[10px] font-bold text-[#0F172A]">
+                        <span className="rounded-md border border-[#E2E8F0] bg-white px-2 py-0.5 text-[10px] font-semibold text-[#475569]">
                           {item.category}
                         </span>
                         {isRewarded ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-[#E6F4EA] px-2.5 py-0.5 text-[11px] font-bold text-[#188038]">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#E6F4EA] px-2.5 py-0.5 text-[11px] font-semibold text-[#137333]">
                             <CheckCircle2
                               className="h-3 w-3 stroke-[2.2]"
                               aria-hidden="true"
                             />
                             <span>
-                              {isTh ? "อนุมัติโบนัสแล้ว" : "Bounty Awarded"}
+                              {isTh ? "รับโบนัสแล้ว" : "Rewarded"}
                             </span>
                           </span>
                         ) : (
@@ -442,21 +510,21 @@ export function FeedbackClient({ initialHistory }: FeedbackClientProps) {
                               aria-hidden="true"
                             />
                             <span>
-                              {isTh ? "รอแอดมินตรวจสอบ" : "Pending Review"}
+                              {isTh ? "รอตรวจสอบ" : "Pending"}
                             </span>
                           </span>
                         )}
                       </div>
 
-                      <p className="thai-safe text-sm font-bold text-[#0F172A]">
+                      <p className="thai-safe text-sm font-semibold text-[#0F172A]">
                         {item.title}
                       </p>
-                      <p className="thai-safe line-clamp-3 text-xs text-[#475569]">
+                      <p className="thai-safe line-clamp-3 text-xs leading-relaxed text-[#475569]">
                         {item.details}
                       </p>
 
                       {isRewarded ? (
-                        <div className="mt-1 flex flex-wrap items-center gap-2 rounded-lg border border-[#FBBC04]/45 bg-[#FEF7E0] px-3 py-1.5 text-xs font-bold text-[#451A03]">
+                        <div className="mt-0.5 flex flex-wrap items-center gap-2 rounded-lg border border-[#FBBC04]/45 bg-[#FEF7E0] px-2.5 py-1 text-xs font-semibold text-[#451A03]">
                           <span className="inline-flex items-center gap-1">
                             <HoneyIcon className="h-3.5 w-3.5" />+
                             {item.bonus_honey_awarded} Honey
@@ -464,7 +532,7 @@ export function FeedbackClient({ initialHistory }: FeedbackClientProps) {
                           <span>·</span>
                           <span className="inline-flex items-center gap-1">
                             <BuzzBoltIcon className="h-3.5 w-3.5" />+
-                            {item.bonus_buzz_more_awarded} Buzz More
+                            {item.bonus_buzz_more_awarded} pts
                           </span>
                         </div>
                       ) : null}
@@ -472,29 +540,27 @@ export function FeedbackClient({ initialHistory }: FeedbackClientProps) {
                       <span className="text-[11px] text-[#94A3B8]">
                         {formatRelativeBangkok(item.created_at, locale)}
                       </span>
-                    </div>
+                    </article>
                   );
                 })}
               </div>
             ) : (
-              <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[#E2E8F0] bg-[#F8FAFC] p-8 text-center">
+              <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[#E2E8F0] bg-[#F8FAFC] px-6 py-10 text-center">
                 <Bug
                   className="h-6 w-6 text-[#94A3B8] stroke-[1.75]"
                   aria-hidden="true"
                 />
                 <p className="thai-safe text-sm font-semibold text-[#0F172A]">
-                  {isTh
-                    ? "ยังไม่มีประวัติการส่งรายงาน"
-                    : "No reports submitted yet"}
+                  {isTh ? "ยังไม่มีประวัติการส่งรายงาน" : "No reports yet"}
                 </p>
                 <p className="thai-safe max-w-xs text-xs text-[#64748B]">
                   {isTh
-                    ? "ส่งรายงานบัคหรือไอเดียแรกของคุณด้านซ้าย เพื่อปลดล็อกตราความสำเร็จและลุ้นรับแต้มพิเศษจากแอดมิน!"
-                    : "Submit your first bug report or idea on the left to earn bonus points from the admin team."}
+                    ? "ส่งรายงานบัคหรือไอเดียด้านซ้ายเพื่อช่วยพัฒนาเว็บและรับแต้มมหาลัย"
+                    : "Submit your first report on the left to help improve GSA Buzz."}
                 </p>
               </div>
             )}
-          </div>
+          </section>
         </div>
       </div>
     </div>
