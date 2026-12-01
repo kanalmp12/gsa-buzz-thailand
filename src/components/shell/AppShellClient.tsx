@@ -1,6 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { SsgoiLayoutBoundary } from "@ssgoi/react";
@@ -15,6 +23,7 @@ import {
   Gift,
   Hexagon,
   Inbox,
+  Menu,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
@@ -22,6 +31,7 @@ import {
   TreePine,
   Trophy,
   User,
+  X,
   Zap,
 } from "lucide-react";
 import { HoneyIcon } from "@/components/icons/PlatformIcons";
@@ -158,11 +168,67 @@ function AppShellInner({
   const [shadowClips, setShadowClips] = useState<ShadowBoostClip[]>([]);
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
+  const mobileMenuDialogRef = useRef<HTMLDialogElement | null>(null);
+  const mobileMenuTitleId = useId();
 
   const [submitSheetOpen, setSubmitSheetOpen] = useState(false);
   const [preferredMission, setPreferredMission] = useState<1 | 2 | 3 | undefined>(
     undefined,
   );
+
+  useEffect(() => {
+    const dialog = mobileMenuDialogRef.current;
+    if (!dialog) return;
+    if (mobileMenuOpen) {
+      if (!dialog.open) dialog.showModal();
+    } else if (dialog.open) {
+      dialog.close();
+    }
+  }, [mobileMenuOpen]);
+
+  useEffect(() => {
+    const dialog = mobileMenuDialogRef.current;
+    if (!dialog) return;
+    const onClose = () => {
+      dialog.returnValue = "";
+      setMobileMenuOpen(false);
+    };
+    dialog.addEventListener("close", onClose);
+
+    let cleanupOutside: (() => void) | undefined;
+    if (
+      typeof HTMLDialogElement !== "undefined" &&
+      !("closedBy" in HTMLDialogElement.prototype)
+    ) {
+      const outside = (e: PointerEvent) => {
+        const r = dialog.getBoundingClientRect();
+        return (
+          e.clientX < r.left ||
+          e.clientX > r.right ||
+          e.clientY < r.top ||
+          e.clientY > r.bottom
+        );
+      };
+      let pressedOutside = false;
+      const onDown = (e: PointerEvent) => {
+        pressedOutside = outside(e);
+      };
+      const onUp = (e: PointerEvent) => {
+        if (pressedOutside && outside(e) && dialog.open) dialog.close();
+      };
+      dialog.addEventListener("pointerdown", onDown);
+      dialog.addEventListener("pointerup", onUp);
+      cleanupOutside = () => {
+        dialog.removeEventListener("pointerdown", onDown);
+        dialog.removeEventListener("pointerup", onUp);
+      };
+    }
+    return () => {
+      dialog.removeEventListener("close", onClose);
+      cleanupOutside?.();
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -662,11 +728,11 @@ function AppShellInner({
             </button>
           </div>
 
-          {/* Navigation Items (Expanded M3E Rail vs Compact Icon Rail) */}
+          {/* Navigation Items (Expanded M3E Rail vs Compact Icon Rail — scrollable on iPad/short viewports) */}
           {sidebarCollapsed ? (
             <nav
               aria-label="Primary navigation"
-              className="flex flex-1 flex-col items-center gap-1.5 px-2 pt-1"
+              className="flex min-h-0 flex-1 flex-col items-center gap-1.5 overflow-y-auto overscroll-contain px-2 pb-2 pt-1"
             >
               {navLinks.map((item) => {
                 const active = isRouteActive(item.href);
@@ -677,7 +743,7 @@ function AppShellInner({
                     title={item.label}
                     aria-label={item.label}
                     aria-current={active ? "page" : undefined}
-                    className={`taste-btn relative flex h-11 w-11 items-center justify-center rounded-xl transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8] ${
+                    className={`taste-btn relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8] ${
                       active
                         ? "bg-[#E8F0FE] text-[#1A73E8]"
                         : "text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
@@ -697,10 +763,11 @@ function AppShellInner({
               })}
             </nav>
           ) : (
-            <M3eNavRail
-              mode="expanded"
-              aria-label="Primary navigation"
-              className="flex-1 px-2"
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+              <M3eNavRail
+                mode="expanded"
+                aria-label="Primary navigation"
+                className="px-2"
               style={
                 {
                   "--m3e-nav-rail-container-color": "var(--surface-card)",
@@ -819,12 +886,13 @@ function AppShellInner({
                 <Bug slot="icon" className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />
                 {locale === "th" ? "แจ้งบัค (+โบนัส)" : "Bug Bounty"}
               </M3eNavItem>
-            </M3eNavRail>
+              </M3eNavRail>
+            </div>
           )}
 
           {/* Desktop Footer: Daily Check-In Streak + Honey Gacha + Wallet + Profile */}
           {sidebarCollapsed ? (
-            <div className="flex flex-col items-center gap-2 border-t border-[#E2E8F0] px-2 py-3">
+            <div className="flex shrink-0 flex-col items-center gap-2 border-t border-[#E2E8F0] px-2 py-2.5">
               <button
                 type="button"
                 onClick={performCheckIn}
@@ -1062,39 +1130,43 @@ function AppShellInner({
               } as React.CSSProperties
             }
           >
-            <div slot="leading" className="pl-2">
+            <div slot="leading" className="flex items-center gap-1.5 pl-2">
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(true)}
+                aria-label={locale === "th" ? "เปิดเมนูทั้งหมด" : "Open all pages menu"}
+                className="taste-btn flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] text-[#0F172A] hover:bg-[#F1F5F9]"
+              >
+                <Menu className="h-4 w-4 stroke-[1.75]" aria-hidden="true" />
+              </button>
               <BuzzLogoMark size="sm" />
             </div>
             <span slot="title" className="text-base font-bold tracking-tight text-[#0F172A]">
               {t.brand.name}
             </span>
             <div slot="trailing" className="flex items-center gap-1.5 pr-2">
-              <button
-                type="button"
-                onClick={openGiftBoxModal}
-                aria-label={locale === "th" ? "กล่องรางวัลรอรับ" : "Gift Vault"}
-                className={`relative inline-flex min-h-[30px] items-center gap-1 rounded-lg border px-2 py-1 text-xs font-semibold ${
-                  pendingGifts.length > 0
-                    ? "border-[#D97706]/35 bg-[#FFFBEB] text-[#92400E]"
-                    : "border-black/6 bg-[#FAF9F6] text-[#475569]"
-                }`}
-              >
-                <Gift className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
-                {pendingGifts.length > 0 ? (
+              {pendingGifts.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={openGiftBoxModal}
+                  aria-label={locale === "th" ? "กล่องรางวัลรอรับ" : "Gift Vault"}
+                  className="relative inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#D97706]/35 bg-[#FFFBEB] px-2 py-1 text-xs font-semibold text-[#92400E]"
+                >
+                  <Gift className="h-3.5 w-3.5 stroke-[1.75]" aria-hidden="true" />
                   <span className="tabular-nums">{pendingGifts.length}</span>
-                ) : null}
-              </button>
+                </button>
+              ) : null}
               <button
                 type="button"
                 onClick={performCheckIn}
                 aria-label={locale === "th" ? "เช็กอินรายวัน" : "Daily Check-In"}
-                className={`tabular-nums inline-flex min-h-[30px] items-center gap-1 rounded-lg border px-2 py-1 text-xs font-semibold ${
+                className={`tabular-nums inline-flex min-h-[32px] items-center gap-1 rounded-lg border px-2 py-1 text-xs font-semibold ${
                   habitState.checkedInToday
                     ? "border-[#E2E8F0] bg-[#F8FAFC] text-[#C5221F]"
                     : "border-[#FBBC04] bg-[#FFFBEB] text-[#9A4A00]"
                 }`}
               >
-                <Flame className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+                <Flame className="h-3.5 w-3.5 stroke-[1.75]" aria-hidden="true" />
                 <span>
                   {habitState.checkedInToday
                     ? habitState.streakCount
@@ -1105,13 +1177,11 @@ function AppShellInner({
                 type="button"
                 onClick={openGachaModal}
                 aria-label={locale === "th" ? "กาชารังผึ้ง" : "Honey Gacha"}
-                className="tabular-nums inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-[#FBBC04]/45 bg-[#FEF7E0] px-2 py-1 text-xs font-semibold text-[#451A03]"
+                className="tabular-nums inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#FBBC04]/45 bg-[#FEF7E0] px-2 py-1 text-xs font-semibold text-[#451A03]"
               >
                 <HoneyIcon className="h-3.5 w-3.5" />
                 <span>{wallet.honey_spendable}</span>
               </button>
-              <ThemeToggleCompact className="h-8 w-8 rounded-lg" />
-              <LocaleSwitcher compact />
               <Link
                 href="/profile"
                 aria-label={t.nav.profile}
@@ -1126,6 +1196,96 @@ function AppShellInner({
               </Link>
             </div>
           </M3eAppBar>
+
+          {/* Native <dialog> Full-Access Mobile Navigation Sheet (Tree, Mystery Dex, Guide, Feedback & Tools) */}
+          <dialog
+            ref={mobileMenuDialogRef}
+            aria-labelledby={mobileMenuTitleId}
+            {...({ closedby: "any" } as Record<string, string>)}
+            className="gsa-native-dialog m-auto w-[min(92vw,380px)] rounded-2xl border border-[#E2E8F0] bg-white p-0 text-[#0F172A] shadow-xl md:hidden"
+          >
+            <div className="flex flex-col gap-4 p-5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <BuzzLogoMark size="sm" />
+                  <div>
+                    <h1
+                      id={mobileMenuTitleId}
+                      className="thai-safe text-base font-semibold text-[#0F172A]"
+                    >
+                      {locale === "th" ? "เมนูทั้งหมด" : "All pages"}
+                    </h1>
+                    <p className="tabular-nums text-xs text-[#64748B]">
+                      {wallet.weekly_buzz_more.toLocaleString()} pts · {wallet.honey_spendable} Honey
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  aria-label={locale === "th" ? "ปิดเมนู" : "Close menu"}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] text-[#475569]"
+                >
+                  <X className="h-4 w-4 stroke-[1.75]" aria-hidden="true" />
+                </button>
+              </div>
+
+              <nav aria-label="Mobile full navigation" className="grid grid-cols-1 gap-1.5">
+                {navLinks.map((item) => {
+                  const active = isRouteActive(item.href);
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={() => setMobileMenuOpen(false)}
+                      className={`thai-safe flex min-h-[44px] items-center justify-between gap-3 rounded-xl px-3.5 py-2 text-sm font-medium transition-colors ${
+                        active
+                          ? "bg-[#E8F0FE] text-[#174EA6]"
+                          : "bg-[#F8FAFC] text-[#0F172A] hover:bg-[#F1F5F9]"
+                      }`}
+                    >
+                      <span className="flex items-center gap-3">
+                        <span className="flex h-5 w-5 items-center justify-center">
+                          {item.icon}
+                        </span>
+                        <span>{item.label}</span>
+                      </span>
+                      {item.href === "/dex" ? (
+                        <span className="tabular-nums rounded-md bg-[#E8F0FE] px-2 py-0.5 text-[11px] font-medium text-[#174EA6]">
+                          +30 pts
+                        </span>
+                      ) : item.badge > 0 ? (
+                        <span className="tabular-nums rounded-full bg-[#EA4335] px-2 py-0.5 text-[11px] font-semibold text-white">
+                          {item.badge > 99 ? "99+" : item.badge}
+                        </span>
+                      ) : null}
+                    </Link>
+                  );
+                })}
+              </nav>
+
+              <div className="flex items-center justify-between gap-2 border-t border-[#E2E8F0] pt-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    openGiftBoxModal();
+                  }}
+                  className="thai-safe inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-medium text-[#0F172A]"
+                >
+                  <Gift className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
+                  <span>
+                    {locale === "th" ? "กล่องรางวัล" : "Gift Vault"}
+                    {pendingGifts.length > 0 ? ` (${pendingGifts.length})` : ""}
+                  </span>
+                </button>
+                <div className="flex items-center gap-1.5">
+                  <ThemeToggleCompact className="h-9 w-9 rounded-lg" />
+                  <LocaleSwitcher compact />
+                </div>
+              </div>
+            </div>
+          </dialog>
 
           <main
             className={`relative z-0 mx-auto w-full flex-1 overflow-x-clip px-4 pb-28 pt-5 transition-[max-width] duration-200 md:px-8 md:pb-12 md:pt-7 ${

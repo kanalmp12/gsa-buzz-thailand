@@ -52,6 +52,9 @@ export interface UnifiedScoringSnapshot {
   topBosses: LeaderboardEntry[];
   topUniversities: UniversityRankingEntry[];
   seasonGrandRanking: SeasonGrandRankingEntry[];
+  recentBossDeltas: Record<string, number>;
+  recentUniDeltas: Record<string, number>;
+  recentSeasonDeltas: Record<string, number>;
   topUniversityName: string | null;
   dailyKing: DailyKingInfo | null;
   userPointsByUid: Record<string, number>;
@@ -1073,6 +1076,149 @@ export async function computeUnifiedScoringSnapshot(
       }
     : null;
 
+  // Compute symmetric server-side "Today's Rank Shifts" (prior-to-today rank minus current rank)
+  // so brand-new browsers (e.g. Safari with fresh storage) still see real ▲+X / ▼-X movements!
+  const todayPointsByUid = new Map<string, number>();
+  const addTodayPts = (uid: string, pts: number) => {
+    if (!uid || pts <= 0) return;
+    todayPointsByUid.set(uid, (todayPointsByUid.get(uid) ?? 0) + pts);
+  };
+
+  for (const row of clipsRows) {
+    const creatorUid = String(row.creator_uid ?? "");
+    if (!creatorUid) continue;
+    const createdBkk = getBangkokDateFromIso(
+      typeof row.created_at === "string" ? row.created_at : null,
+    );
+    if (createdBkk === bangkokDate) {
+      addTodayPts(creatorUid, CLIP_SUBMIT_POINTS);
+    }
+  }
+
+  if (hasGlobalSupportsVisibility) {
+    for (const row of supportsRows) {
+      if (Boolean(row.is_flagged_fake)) continue;
+      const supUid = String(row.supporter_uid ?? "");
+      if (!supUid) continue;
+      const createdBkk = getBangkokDateFromIso(
+        typeof row.created_at === "string" ? row.created_at : null,
+      );
+      if (createdBkk === bangkokDate) {
+        const honey = Number(row.honey_awarded ?? 0);
+        addTodayPts(supUid, BUZZ_MORE_STANDARD_POINTS + honey * HONEY_POINT_VALUE);
+      }
+    }
+  }
+
+  for (const sender of usersMap.values()) {
+    const senderMeta = extractGsaUserMeta(sender.social_links);
+    if (senderMeta.lastCheckInDate === bangkokDate) {
+      addTodayPts(sender.uid, 15);
+    }
+    if (senderMeta.dailyQuestClaimDate === bangkokDate) {
+      addTodayPts(sender.uid, 20);
+    }
+    if (senderMeta.storyShareDays?.includes(bangkokDate)) {
+      addTodayPts(sender.uid, 20);
+    }
+    for (const dayEntry of senderMeta.cheersSent ?? []) {
+      if (dayEntry.date !== bangkokDate) continue;
+      addTodayPts(sender.uid, Math.min(25, dayEntry.uids.length * 5));
+      for (const targetUid of dayEntry.uids) {
+        if (targetUid && targetUid !== sender.uid) {
+          addTodayPts(targetUid, 3);
+        }
+      }
+    }
+    const recruitGsa = normalizeGsaId(sender.gsa_id);
+    if (
+      recruitGsa &&
+      GSA_ID_REGEX.test(recruitGsa) &&
+      senderMeta.referredBy &&
+      senderMeta.referredDate === bangkokDate
+    ) {
+      const refGsa = normalizeGsaId(senderMeta.referredBy);
+      const scoutUid = refGsa && refGsa !== recruitGsa ? scoutUidByGsaId.get(refGsa) : undefined;
+      if (scoutUid && scoutUid !== sender.uid) {
+        const isBounty = isDailyWantedCode(recruitGsa, senderMeta.referredDate);
+        addTodayPts(
+          scoutUid,
+          SCOUT_UNLOCK_POINTS + (isBounty ? SCOUT_DAILY_BOUNTY_BONUS : 0),
+        );
+      }
+    }
+  }
+
+  const priorUsersSorted = Array.from(usersMap.values())
+    .filter((u) => u.totalPoints > 0 || u.supportCount > 0 || u.clipCount > 0)
+    .map((u) => ({
+      uid: u.uid,
+      university: u.university,
+      priorPoints: Math.max(0, u.totalPoints - (todayPointsByUid.get(u.uid) ?? 0)),
+      supportCount: u.supportCount,
+      honeyEarned: u.honeyEarned,
+    }))
+    .sort(
+      (a, b) =>
+        b.priorPoints - a.priorPoints ||
+        b.supportCount - a.supportCount ||
+        b.honeyEarned - a.honeyEarned,
+    );
+
+  const priorBossRankByUid = new Map<string, number>();
+  priorUsersSorted.forEach((u, idx) => {
+    priorBossRankByUid.set(u.uid, idx + 1);
+  });
+
+  const recentBossDeltas: Record<string, number> = {};
+  for (const b of topBosses) {
+    const prevRank = priorBossRankByUid.get(b.uid);
+    if (typeof prevRank === "number" && prevRank !== b.rank) {
+      recentBossDeltas[b.uid] = prevRank - b.rank;
+    }
+  }
+
+  const priorUniContributors = new Map<string, { university: string; list: Array<{ points: number }> }>();
+  for (const u of priorUsersSorted) {
+    const uni = u.university.trim();
+    if (!uni) continue;
+    const key = normalizeUniLookupKey(uni);
+    if (!key) continue;
+    const prev = priorUniContributors.get(key) ?? { university: uni, list: [] };
+    prev.list.push({ points: u.priorPoints });
+    priorUniContributors.set(key, prev);
+  }
+  const priorUniSorted = Array.from(priorUniContributors.entries())
+    .map(([key, val]) => ({
+      key,
+      university: val.university,
+      score: calcFairSquadUniScore(val.list),
+    }))
+    .sort((a, b) => b.score - a.score || a.university.localeCompare(b.university));
+
+  const priorUniRankByKey = new Map<string, number>();
+  priorUniSorted.forEach((u, idx) => {
+    priorUniRankByKey.set(u.key, idx + 1);
+  });
+
+  const recentUniDeltas: Record<string, number> = {};
+  for (const u of topUniversities) {
+    const key = normalizeUniLookupKey(u.university);
+    const prevRank = priorUniRankByKey.get(key);
+    if (typeof prevRank === "number" && prevRank !== u.rank) {
+      recentUniDeltas[u.university] = prevRank - u.rank;
+    }
+  }
+
+  const recentSeasonDeltas: Record<string, number> = {};
+  for (const s of seasonGrandRanking) {
+    const key = normalizeUniLookupKey(s.university);
+    const prevRank = priorUniRankByKey.get(key);
+    if (typeof prevRank === "number" && prevRank !== s.rank) {
+      recentSeasonDeltas[s.university] = prevRank - s.rank;
+    }
+  }
+
   let globalSupportSum = 0;
   for (const u of usersMap.values()) {
     globalSupportSum += u.supportCount;
@@ -1092,6 +1238,9 @@ export async function computeUnifiedScoringSnapshot(
     topBosses,
     topUniversities,
     seasonGrandRanking,
+    recentBossDeltas,
+    recentUniDeltas,
+    recentSeasonDeltas,
     topUniversityName,
     dailyKing,
     userPointsByUid,

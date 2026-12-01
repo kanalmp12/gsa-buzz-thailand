@@ -252,9 +252,12 @@ export interface ThreeTierLeaderboards {
   liveWeeklyArena: {
     topBosses: LeaderboardEntry[];
     topUniversities: UniversityRankingEntry[];
+    recentBossDeltas?: Record<string, number>;
+    recentUniDeltas?: Record<string, number>;
   };
   weeklyHallOfFame: HallOfFameEntry[];
   seasonGrandRanking: SeasonGrandRankingEntry[];
+  recentSeasonDeltas?: Record<string, number>;
 }
 
 export interface DirectoryMember {

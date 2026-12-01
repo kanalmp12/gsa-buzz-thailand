@@ -401,8 +401,32 @@ export function CommunityClient({
       ),
     };
 
+    const serverUniDeltas =
+      liveLeaderboards.liveWeeklyArena.recentUniDeltas ?? {};
+    const serverBossDeltas =
+      liveLeaderboards.liveWeeklyArena.recentBossDeltas ?? {};
+    const serverSeasonDeltas = liveLeaderboards.recentSeasonDeltas ?? {};
+
     if (!prevSnap) {
-      writeRankSnapshot(profile.uid, currentSnapBase);
+      writeRankSnapshot(profile.uid, {
+        ...currentSnapBase,
+        lastUniDeltas: serverUniDeltas,
+        lastBossDeltas: serverBossDeltas,
+        lastSeasonDeltas: serverSeasonDeltas,
+      });
+      setUniRankDeltas(serverUniDeltas);
+      setBossRankDeltas(serverBossDeltas);
+      setSeasonRankDeltas(serverSeasonDeltas);
+      if (Object.keys(serverUniDeltas).length > 0) {
+        revealSectionArrows("uniThrone", true, false);
+        revealSectionArrows("uniTable", true, false);
+      }
+      if (Object.keys(serverBossDeltas).length > 0) {
+        revealSectionArrows("bossWeekly", true, false);
+      }
+      if (Object.keys(serverSeasonDeltas).length > 0) {
+        revealSectionArrows("uniSeason", true, false);
+      }
       return;
     }
 
@@ -437,13 +461,19 @@ export function CommunityClient({
 
     const savedUniDeltas = uniChanged
       ? nextUniDeltas
-      : (prevSnap.lastUniDeltas ?? {});
+      : Object.keys(prevSnap.lastUniDeltas ?? {}).length > 0
+        ? (prevSnap.lastUniDeltas ?? {})
+        : serverUniDeltas;
     const savedBossDeltas = bossChanged
       ? nextBossDeltas
-      : (prevSnap.lastBossDeltas ?? {});
+      : Object.keys(prevSnap.lastBossDeltas ?? {}).length > 0
+        ? (prevSnap.lastBossDeltas ?? {})
+        : serverBossDeltas;
     const savedSeasonDeltas = seasonChanged
       ? nextSeasonDeltas
-      : (prevSnap.lastSeasonDeltas ?? {});
+      : Object.keys(prevSnap.lastSeasonDeltas ?? {}).length > 0
+        ? (prevSnap.lastSeasonDeltas ?? {})
+        : serverSeasonDeltas;
 
     // Persist latest snapshot + independent per-table deltas immediately
     writeRankSnapshot(profile.uid, {
@@ -1330,29 +1360,18 @@ export function CommunityClient({
 
                         {/* 3-Step Championship Podium | 2 | 1 | 3 | (Tap pedestals to reveal ▲/▼ shift arrows for 5s on Throne ONLY) */}
                         <div
-                          role="button"
-                          tabIndex={0}
                           onClick={() =>
                             revealSectionArrows(
                               "uniThrone",
                               Object.keys(uniRankDeltas).length > 0,
                             )
                           }
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter" || e.key === " ") {
-                              e.preventDefault();
-                              revealSectionArrows(
-                                "uniThrone",
-                                Object.keys(uniRankDeltas).length > 0,
-                              );
-                            }
-                          }}
                           title={
                             isTh
                               ? "แตะแท่นบัลลังก์เพื่อดูลูกศรอันดับขึ้น/ลงล่าสุด (5 วินาที)"
                               : "Tap the throne to peek at recent rank-shift arrows (5s)"
                           }
-                          className="relative z-10 grid cursor-pointer grid-cols-3 items-end gap-2 sm:gap-4"
+                          className="relative z-10 grid touch-manipulation cursor-pointer grid-cols-3 items-end gap-2 sm:gap-4"
                         >
                           {quietCheckSections.uniThrone ? (
                             <span className="gsa-card-rise thai-safe pointer-events-none absolute -top-2 right-0 rounded-full border border-[#E2E8F0] bg-white/95 px-2.5 py-0.5 text-[10px] font-semibold text-[#64748B] shadow-xs">
@@ -1536,41 +1555,39 @@ export function CommunityClient({
                                 : `University League · Top ${Math.min(TOP_LIMIT, topUniversities.length)}`}
                             </h3>
                           </div>
-                          <span className="thai-safe text-xs text-[#64748B]">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              revealSectionArrows(
+                                "uniTable",
+                                Object.keys(uniRankDeltas).length > 0,
+                              )
+                            }
+                            className="thai-safe touch-manipulation cursor-pointer rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 text-[11px] font-medium text-[#475569] hover:bg-[#F1F5F9]"
+                          >
                             {quietCheckSections.uniTable
                               ? isTh
-                                ? "อันดับคงที่ · ยังไม่มีการแซงล่าสุด"
-                                : "No recent rank shifts"
+                                ? "อันดับคงที่ล่าสุด"
+                                : "No recent shifts"
                               : isTh
-                                ? "แตะตารางดูลูกศรขึ้น/ลง (▲▼)"
-                                : "Tap table for rank shifts (▲▼)"}
-                          </span>
+                                ? "ดูอันดับขยับ ▲▼"
+                                : "Peek shifts ▲▼"}
+                          </button>
                         </div>
 
                         <div
-                          role="button"
-                          tabIndex={0}
                           onClick={() =>
                             revealSectionArrows(
                               "uniTable",
                               Object.keys(uniRankDeltas).length > 0,
                             )
                           }
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter" || e.key === " ") {
-                              e.preventDefault();
-                              revealSectionArrows(
-                                "uniTable",
-                                Object.keys(uniRankDeltas).length > 0,
-                              );
-                            }
-                          }}
                           title={
                             isTh
                               ? "แตะตารางนี้เพื่อดูลูกศรอันดับขึ้น/ลงล่าสุด (5 วินาที)"
                               : "Tap this table to peek at recent rank-shift arrows (5s)"
                           }
-                          className="cursor-pointer overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
+                          className="touch-manipulation cursor-pointer overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
                         >
                           <table className="w-full border-collapse text-left text-sm">
                             <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs font-semibold text-[#475569]">
@@ -1795,29 +1812,18 @@ export function CommunityClient({
             {/* Section 1B: Top 10 League Aces (White Light-Mode Championship Spotlight) */}
             <section className="flex flex-col gap-4">
               <div
-                role="button"
-                tabIndex={0}
                 onClick={() =>
                   revealSectionArrows(
                     "bossWeekly",
                     Object.keys(bossRankDeltas).length > 0,
                   )
                 }
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    revealSectionArrows(
-                      "bossWeekly",
-                      Object.keys(bossRankDeltas).length > 0,
-                    );
-                  }
-                }}
                 title={
                   isTh
                     ? "แตะหัวตารางหรือป้ายอันดับเพื่อดูลูกศรขึ้น/ลงรายบุคคล (5 วินาที)"
                     : "Tap header or rank pill to peek at individual rank shifts (5s)"
                 }
-                className="flex cursor-pointer flex-wrap items-center justify-between gap-2"
+                className="flex touch-manipulation cursor-pointer flex-wrap items-center justify-between gap-2"
               >
                 <div>
                   <h2 className="thai-safe inline-flex items-center gap-2 text-base font-bold text-[#0F172A]">
@@ -1829,19 +1835,33 @@ export function CommunityClient({
                     </span>
                   </h2>
                   <p className="thai-safe text-xs text-[#64748B]">
-                    {quietCheckSections.bossWeekly
-                      ? isTh
-                        ? "อันดับรายบุคคลคงที่ · ยังไม่มีการแซงล่าสุด"
-                        : "Individual ranks steady — no recent shifts"
-                      : isTh
-                        ? "Top 3 รายบุคคลปลดล็อกกรอบราชันย์บัลลังก์ · แตะป้ายอันดับดูลูกศรขึ้น/ลง (▲▼)"
-                        : "Top 3 unlock Throne Sovereign · Tap rank badge for shifts (▲▼)"}
+                    {isTh
+                      ? "Top 3 รายบุคคลปลดล็อกกรอบราชันย์บัลลังก์ (Throne Sovereign) ตลอดสัปดาห์"
+                      : "Top 3 weekly individual leaders unlock the dynamic Throne Sovereign frame."}
                   </p>
                 </div>
                 <div
                   className="flex flex-wrap items-center gap-2"
                   onClick={(e) => e.stopPropagation()}
                 >
+                  <button
+                    type="button"
+                    onClick={() =>
+                      revealSectionArrows(
+                        "bossWeekly",
+                        Object.keys(bossRankDeltas).length > 0,
+                      )
+                    }
+                    className="thai-safe touch-manipulation cursor-pointer rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1.5 text-[11px] font-medium text-[#475569] hover:bg-[#F1F5F9]"
+                  >
+                    {quietCheckSections.bossWeekly
+                      ? isTh
+                        ? "อันดับคงที่ล่าสุด"
+                        : "No recent shifts"
+                      : isTh
+                        ? "ดูอันดับขยับ ▲▼"
+                        : "Peek shifts ▲▼"}
+                  </button>
                   {topBosses.length >= 2 ? (
                     <button
                       type="button"
@@ -2544,15 +2564,24 @@ export function CommunityClient({
                     : `Cumulative Season University War (Week 1 to Week ${campaignWeek}) — aggregated season_buzz_more points across all members.`}
                 </span>
               </div>
-              <span className="thai-safe shrink-0 text-[11px] font-semibold opacity-85">
+              <button
+                type="button"
+                onClick={() =>
+                  revealSectionArrows(
+                    "uniSeason",
+                    Object.keys(seasonRankDeltas).length > 0,
+                  )
+                }
+                className="thai-safe touch-manipulation shrink-0 cursor-pointer rounded-full border border-[#1A73E8]/30 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#174EA6] hover:bg-[#F8FAFC]"
+              >
                 {quietCheckSections.uniSeason
                   ? isTh
                     ? "อันดับรวมซีซันคงที่ล่าสุด"
                     : "Season ranks steady"
                   : isTh
-                    ? "แตะตารางดูลูกศรขึ้น/ลง (▲▼)"
-                    : "Tap table for ▲▼"}
-              </span>
+                    ? "ดูอันดับขยับ ▲▼"
+                    : "Peek shifts ▲▼"}
+              </button>
             </div>
 
             {seasonGrandRanking.length === 0 ? (
@@ -2567,29 +2596,18 @@ export function CommunityClient({
               </div>
             ) : (
               <div
-                role="button"
-                tabIndex={0}
                 onClick={() =>
                   revealSectionArrows(
                     "uniSeason",
                     Object.keys(seasonRankDeltas).length > 0,
                   )
                 }
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    revealSectionArrows(
-                      "uniSeason",
-                      Object.keys(seasonRankDeltas).length > 0,
-                    );
-                  }
-                }}
                 title={
                   isTh
                     ? "แตะตารางรวมซีซันเพื่อดูลูกศรอันดับขึ้น/ลงล่าสุด (5 วินาที)"
                     : "Tap Season table to peek at recent rank-shift arrows (5s)"
                 }
-                className="cursor-pointer overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white"
+                className="touch-manipulation cursor-pointer overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white"
               >
                 <table className="w-full border-collapse text-left text-sm">
                   <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs font-semibold text-[#475569]">

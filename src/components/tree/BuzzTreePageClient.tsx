@@ -548,23 +548,15 @@ export function BuzzTreePageClient({
       {/* Two-column Community Contributors: Top Fertilizer Contributors + Top Campuses */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <section
-          role="button"
-          tabIndex={0}
           onClick={() =>
             revealWatererArrows(Object.keys(watererDeltas).length > 0)
           }
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              revealWatererArrows(Object.keys(watererDeltas).length > 0);
-            }
-          }}
           title={
             isTh
               ? "แตะตารางนี้เพื่อดูลูกศรอันดับขึ้น/ลงล่าสุด (5 วินาที)"
               : "Tap this table to peek at recent rank-shift arrows (5s)"
           }
-          className="flex cursor-pointer flex-col gap-3 rounded-2xl border border-[#E2E8F0] bg-white p-5"
+          className="flex touch-manipulation cursor-pointer flex-col gap-3 rounded-2xl border border-[#E2E8F0] bg-white p-5"
         >
           <div className="flex items-center justify-between gap-2">
             <h2 className="thai-safe inline-flex items-center gap-2 text-sm font-bold text-[#0F172A]">
@@ -576,13 +568,22 @@ export function BuzzTreePageClient({
                 {isTh ? "นักใส่ปุ๋ยประจำรุ่น (Top 10)" : "Top Fertilizer Contributors"}
               </span>
             </h2>
-            <span className="tabular-nums text-xs text-[#64748B]">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                revealWatererArrows(Object.keys(watererDeltas).length > 0);
+              }}
+              className="tabular-nums touch-manipulation cursor-pointer rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 text-[11px] font-medium text-[#475569] hover:bg-[#F1F5F9]"
+            >
               {watererQuietHint
                 ? isTh
                   ? "อันดับคงที่ล่าสุด"
                   : "No recent shifts"
-                : `${liveWaterers.length} ${isTh ? "คน" : "peers"}`}
-            </span>
+                : isTh
+                  ? "ดูอันดับขยับ ▲▼"
+                  : "Shifts ▲▼"}
+            </button>
           </div>
 
           {liveWaterers.length === 0 ? (
@@ -659,23 +660,15 @@ export function BuzzTreePageClient({
         </section>
 
         <section
-          role="button"
-          tabIndex={0}
           onClick={() =>
             revealCampusArrows(Object.keys(campusDeltas).length > 0)
           }
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              revealCampusArrows(Object.keys(campusDeltas).length > 0);
-            }
-          }}
           title={
             isTh
               ? "แตะตารางนี้เพื่อดูลูกศรอันดับขึ้น/ลงล่าสุด (5 วินาที)"
               : "Tap this table to peek at recent rank-shift arrows (5s)"
           }
-          className="flex cursor-pointer flex-col gap-3 rounded-2xl border border-[#E2E8F0] bg-white p-5"
+          className="flex touch-manipulation cursor-pointer flex-col gap-3 rounded-2xl border border-[#E2E8F0] bg-white p-5"
         >
           <div className="flex items-center justify-between gap-2">
             <h2 className="thai-safe inline-flex items-center gap-2 text-sm font-bold text-[#0F172A]">
@@ -687,19 +680,31 @@ export function BuzzTreePageClient({
                 {isTh ? "มหาลัยที่ช่วยกันมากสุด" : "Top Contributing Campuses"}
               </span>
             </h2>
-            {campusQuietHint ? (
-              <span className="gsa-card-rise thai-safe text-xs font-medium text-[#64748B]">
-                {isTh ? "อันดับคงที่ล่าสุด" : "No recent shifts"}
-              </span>
-            ) : (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  revealCampusArrows(Object.keys(campusDeltas).length > 0);
+                }}
+                className="thai-safe touch-manipulation cursor-pointer rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 text-[11px] font-medium text-[#475569] hover:bg-[#F1F5F9]"
+              >
+                {campusQuietHint
+                  ? isTh
+                    ? "อันดับคงที่ล่าสุด"
+                    : "No recent shifts"
+                  : isTh
+                    ? "ดูอันดับขยับ ▲▼"
+                    : "Shifts ▲▼"}
+              </button>
               <Link
                 href="/community"
                 onClick={(e) => e.stopPropagation()}
                 className="thai-safe text-xs font-semibold text-[#1A73E8] hover:underline"
               >
-                {isTh ? "ดูบัลลังก์ทั้งหมด →" : "Full throne →"}
+                {isTh ? "ดูทั้งหมด →" : "All →"}
               </Link>
-            )}
+            </div>
           </div>
 
           {topUniversities.length === 0 ? (

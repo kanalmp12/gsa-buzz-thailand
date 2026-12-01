@@ -60,9 +60,12 @@ export async function getThreeTierLeaderboards(
     liveWeeklyArena: {
       topBosses: snapshot.topBosses,
       topUniversities: snapshot.topUniversities,
+      recentBossDeltas: snapshot.recentBossDeltas,
+      recentUniDeltas: snapshot.recentUniDeltas,
     },
     weeklyHallOfFame,
     seasonGrandRanking: snapshot.seasonGrandRanking,
+    recentSeasonDeltas: snapshot.recentSeasonDeltas,
   };
 }
 

@@ -742,7 +742,7 @@ export function OnboardingModal() {
               </div>
             ) : null}
 
-            {/* Step 2: University (Full-Pill Search + Scrollable 192-Institution List) */}
+            {/* Step 2: University (Thai Catalog + Custom / Overseas University Support) */}
             {step === 2 ? (
               <div className="mt-5 flex min-h-0 flex-1 flex-col">
                 <div className="flex h-[52px] shrink-0 items-center gap-2.5 rounded-full bg-[#E6E6E8] px-4 lg:bg-[#F2F2F4]">
@@ -764,7 +764,11 @@ export function OnboardingModal() {
                         handleContinue();
                       }
                     }}
-                    placeholder={t.university.placeholder}
+                    placeholder={
+                      locale === "th"
+                        ? "ค้นหามหาลัยไทย หรือพิมพ์ชื่อมหาลัยต่างประเทศเองได้เลย"
+                        : "Search Thai university or type an overseas university"
+                    }
                     enterKeyHint="next"
                     aria-label={t.onboarding.universityLabel}
                     className="thai-safe h-full w-full bg-transparent text-[16px] text-[#161823] caret-[#FE2C55] outline-none placeholder:text-sm placeholder:text-[#8A8B91]"
@@ -784,11 +788,47 @@ export function OnboardingModal() {
                   ) : null}
                 </div>
 
+                <p className="thai-safe mt-2 px-1 text-xs text-[#6B6D76]">
+                  {locale === "th"
+                    ? "เรียนอยู่มหาลัยต่างประเทศหรือสถาบันอื่น? พิมพ์ชื่อสถาบันเต็ม (เช่น NUS, UCL, Waseda University) แล้วกดยืนยันด้านล่างได้เลย"
+                    : "Studying abroad? Type your university name directly (e.g. NUS, UCL, Waseda University) and tap confirm below."}
+                </p>
+
                 <div
                   role="listbox"
                   aria-label={t.onboarding.universityLabel}
                   className="-mx-2 mt-3 flex-1 overflow-y-auto px-2 pb-2"
                 >
+                  {cleanUniversity.length >= 2 && !selectedUniversityEntry ? (
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={true}
+                      onClick={() => {
+                        setUniversity(cleanUniversity);
+                        goToStep(3, "forward");
+                      }}
+                      className="mb-2 flex min-h-[54px] w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-[#1A73E8]/30 bg-[#E8F0FE] px-3.5 py-2.5 text-left transition-colors hover:bg-[#D2E3FC]"
+                    >
+                      <div className="min-w-0">
+                        <p className="thai-safe truncate text-sm font-semibold text-[#174EA6]">
+                          {locale === "th"
+                            ? `ใช้ชื่อสถาบันนี้: ${cleanUniversity}`
+                            : `Use custom university: ${cleanUniversity}`}
+                        </p>
+                        <p className="thai-safe truncate text-xs text-[#174EA6]/80">
+                          {locale === "th"
+                            ? "มหาวิทยาลัยต่างประเทศ / สถาบันนอกรายการ · เข้าร่วมตารางลีคได้ทันที"
+                            : "Overseas / custom institution · Competes on the live league"}
+                        </p>
+                      </div>
+                      <Check
+                        className="h-4 w-4 shrink-0 text-[#1A73E8] stroke-[2.5]"
+                        aria-hidden="true"
+                      />
+                    </button>
+                  ) : null}
+
                   {universityMatches.length > 0 ? (
                     <div className="flex flex-col divide-y divide-[rgba(22,24,35,0.06)]">
                       {universityMatches.map((entry) => {
@@ -826,11 +866,11 @@ export function OnboardingModal() {
                         );
                       })}
                     </div>
-                  ) : (
+                  ) : cleanUniversity.length < 2 ? (
                     <p className="thai-safe rounded-xl bg-white px-4 py-3 text-xs text-[#6B6D76] lg:bg-[#F2F2F4]">
                       {t.university.emptyHint}
                     </p>
-                  )}
+                  ) : null}
                 </div>
               </div>
             ) : null}

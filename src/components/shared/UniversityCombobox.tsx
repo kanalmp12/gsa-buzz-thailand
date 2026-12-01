@@ -133,6 +133,37 @@ export function UniversityCombobox({
           role="listbox"
           className="absolute left-0 right-0 top-[calc(100%-16px)] z-50 max-h-60 overflow-y-auto rounded-xl border border-[rgba(26,26,24,0.12)] bg-white p-1.5 shadow-md"
         >
+          {value.trim().length >= 2 && !exactEntry ? (
+            <button
+              type="button"
+              role="option"
+              aria-selected={true}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                onChange(value.trim());
+                setIsOpen(false);
+              }}
+              className="mb-1 flex min-h-[44px] w-full items-center justify-between gap-2 rounded-lg bg-[#E8F0FE] px-3 py-2 text-left transition-colors hover:bg-[#D2E3FC]"
+            >
+              <div className="min-w-0">
+                <p className="thai-safe truncate text-sm font-medium text-[#174EA6]">
+                  {locale === "th"
+                    ? `ใช้ชื่อสถาบันนี้: ${value.trim()}`
+                    : `Use custom university: ${value.trim()}`}
+                </p>
+                <p className="thai-safe truncate text-xs text-[#174EA6]/80">
+                  {locale === "th"
+                    ? "มหาวิทยาลัยต่างประเทศ / สถาบันนอกรายการ"
+                    : "Overseas / custom institution"}
+                </p>
+              </div>
+              <Check
+                className="h-4 w-4 shrink-0 text-[#1A73E8] stroke-[1.75]"
+                aria-hidden="true"
+              />
+            </button>
+          ) : null}
+
           {matches.length > 0 ? (
             matches.map((entry, idx) => {
               const isSelected = exactEntry?.nameTh === entry.nameTh;
@@ -170,11 +201,13 @@ export function UniversityCombobox({
                 </button>
               );
             })
-          ) : (
+          ) : value.trim().length < 2 ? (
             <p className="thai-safe px-3 py-2 text-xs text-[#575752]">
-              {t.university.emptyHint}
+              {locale === "th"
+                ? "พิมพ์ชื่อมหาลัยไทย หรือพิมพ์ชื่อมหาลัยต่างประเทศเองได้เลย (เช่น NUS, UCL, Waseda)"
+                : "Type a Thai or overseas university name (e.g. NUS, UCL, Waseda)"}
             </p>
-          )}
+          ) : null}
         </div>
       ) : null}
 

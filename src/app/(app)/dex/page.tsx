@@ -15,8 +15,10 @@ import {
   pickFeaturedDailyWantedIds,
 } from "@/lib/mystery-dex";
 import { fetchAllPublicUsers } from "@/lib/public-users";
+import { computeUnifiedScoringSnapshot } from "@/lib/scoring";
 import {
   MysteryDexClient,
+  type CampusSosSummary,
   type MysteryDexSlot,
   type MysteryScoutLeader,
 } from "@/components/dex/MysteryDexClient";
@@ -54,10 +56,13 @@ export default async function MysteryDexPage() {
   }
 
   const bangkokDate = getBangkokDateString();
-  const publicUsers = await fetchAllPublicUsers(supabase).catch(() => ({
-    rows: [],
-    avatarByUid: {} as Record<string, string>,
-  }));
+  const [publicUsers, scoringSnap] = await Promise.all([
+    fetchAllPublicUsers(supabase).catch(() => ({
+      rows: [],
+      avatarByUid: {} as Record<string, string>,
+    })),
+    computeUnifiedScoringSnapshot(supabase, user.id).catch(() => null),
+  ]);
 
   const rows = publicUsers.rows;
 
@@ -124,7 +129,7 @@ export default async function MysteryDexPage() {
   }
 
   // Merge active official Batch 2 codes + any already-joined official code
-  // PRIVACY GUARANTEE: NEVER read or serialize unjoined real names to the client!
+  // PRIVACY GUARANTEE: NEVER read or serialize unjoined real names to the client.
   const activeIdSet = new Set<string>(getActiveOfficialRosterIds());
   for (const joinedId of joinedByGsaId.keys()) {
     activeIdSet.add(joinedId);
@@ -199,7 +204,33 @@ export default async function MysteryDexPage() {
 
   const myScout = scoutStatsMap.get(user.id);
 
-  // Build sanitized slots — locked slots contain ZERO personal name data!
+  // Live Campus SOS data for competitive scarcity recruitment
+  let campusSos: CampusSosSummary | null = null;
+  if (scoringSnap && scoringSnap.topUniversities.length > 0) {
+    const unis = scoringSnap.topUniversities;
+    const myUni = unis.find((u) => u.is_my_university);
+    if (myUni) {
+      const aboveUni = myUni.rank > 1 ? unis[myUni.rank - 2] : null;
+      const leaderUni = unis[0];
+      campusSos = {
+        university: myUni.university,
+        rank: myUni.rank,
+        points: myUni.weekly_buzz_more,
+        contributors: myUni.contributor_count,
+        gapToAbove: aboveUni
+          ? Math.max(1, aboveUni.weekly_buzz_more - myUni.weekly_buzz_more)
+          : 0,
+        aboveUniversity: aboveUni?.university ?? null,
+        gapToFirst:
+          myUni.rank > 1
+            ? Math.max(1, leaderUni.weekly_buzz_more - myUni.weekly_buzz_more)
+            : 0,
+        activeCampusesCount: unis.length,
+      };
+    }
+  }
+
+  // Build sanitized slots — locked slots contain zero personal name data
   const slots: MysteryDexSlot[] = allRosterIds.map((gsaId) => {
     const slotNumber = parseGsaSlotNumber(gsaId);
     const joined = joinedByGsaId.get(gsaId);
@@ -248,6 +279,7 @@ export default async function MysteryDexPage() {
       myRecruitCount={myScout?.recruitCount ?? 0}
       myScoutPoints={myScout?.pointsEarned ?? 0}
       bangkokDate={bangkokDate}
+      campusSos={campusSos}
     />
   );
 }

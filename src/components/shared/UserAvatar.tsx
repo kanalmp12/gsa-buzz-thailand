@@ -196,18 +196,18 @@ export function UserAvatar({
               {f100Text}
             </span>
           </>
-        ) : (
+        ) : size !== "xs" ? (
           <span
             aria-hidden="true"
             className="pointer-events-none absolute -right-1 -top-1 z-10 flex h-3.5 w-3.5 items-center justify-center rounded-full border border-[#F59E0B] bg-[#0F172A] text-[#FDE68A] shadow-xs"
           >
             <Sparkles className="h-2 w-2 stroke-[2.6]" />
           </span>
-        )
+        ) : null
       ) : null}
 
-      {/* Throne Sovereign: Elevated Crown Crest + Orbiting Gold/Blue Sparks (scaled down cleanly on xs/sm) */}
-      {frameDef.emblemStyle === "royal-crown" ? (
+      {/* Throne Sovereign: Elevated Crown Crest + Orbiting Gold/Blue Sparks (ring only on xs stacks) */}
+      {frameDef.emblemStyle === "royal-crown" && size !== "xs" ? (
         <>
           <span
             aria-hidden="true"
@@ -256,18 +256,18 @@ export function UserAvatar({
             <Zap className="h-2.5 w-2.5 stroke-[2.6]" />
             <span>LEAD</span>
           </span>
-        ) : (
+        ) : size !== "xs" ? (
           <span
             aria-hidden="true"
             className="pointer-events-none absolute -bottom-1 -right-1 z-10 flex h-3.5 w-3.5 items-center justify-center rounded-full border border-white bg-[#1A73E8] text-white shadow-xs"
           >
             <Zap className="h-2 w-2 stroke-[2.6]" />
           </span>
-        )
+        ) : null
       ) : null}
 
-      {/* Rare Milestone Frame Micro-Crests (makes earned frames look collectible across League & Directory) */}
-      {!frameDef.emblemStyle && frameDef.id === "grand-crown" ? (
+      {/* Rare Milestone Frame Micro-Crests (omitted on xs stacks for clean face visibility) */}
+      {!frameDef.emblemStyle && size !== "xs" && frameDef.id === "grand-crown" ? (
         <span
           aria-hidden="true"
           className={`pointer-events-none absolute left-1/2 z-10 flex -translate-x-1/2 items-center justify-center rounded-full border border-white bg-[#FBBC04] text-[#451A03] shadow-xs ${
@@ -278,7 +278,7 @@ export function UserAvatar({
         </span>
       ) : null}
 
-      {!frameDef.emblemStyle && frameDef.id === "legend-prism" ? (
+      {!frameDef.emblemStyle && size !== "xs" && frameDef.id === "legend-prism" ? (
         <span
           aria-hidden="true"
           className={`pointer-events-none absolute left-1/2 z-10 flex -translate-x-1/2 items-center justify-center rounded-full border border-white bg-[#1A73E8] text-[#FDE68A] shadow-xs ${
