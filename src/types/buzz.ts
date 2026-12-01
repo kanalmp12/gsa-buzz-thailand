@@ -211,9 +211,29 @@ export interface SeasonGrandRankingEntry {
   is_my_university: boolean;
 }
 
+export type LeaderboardOverrideTargetType = "UNIVERSITY" | "USER";
+export type LeaderboardOverrideScope = "WEEKLY" | "SEASON" | "BOTH";
+export type LeaderboardOverrideMode = "SET" | "DELTA";
+
+export interface LeaderboardOverrideItem {
+  id: string;
+  target_type: LeaderboardOverrideTargetType;
+  target_key: string;
+  display_label: string;
+  scope: LeaderboardOverrideScope;
+  mode: LeaderboardOverrideMode;
+  points_value: number;
+  honey_value: number | null;
+  note: string;
+  updated_by: string;
+  updated_at: string;
+}
+
 export interface ThreeTierLeaderboards {
   currentCampaignWeek: number;
   weekId: string;
+  lastUpdatedAt?: string | null;
+  activeOverridesCount?: number;
   liveWeeklyArena: {
     topBosses: LeaderboardEntry[];
     topUniversities: UniversityRankingEntry[];

@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { isAuthorizedAdmin } from "@/lib/supabase/admin";
 import { getThreeTierLeaderboards } from "@/lib/leaderboards";
 import { sanitizeSocialLinks } from "@/lib/social";
 import { extractGsaUserMeta } from "@/lib/gsa-meta";
@@ -18,7 +19,19 @@ export default async function CommunityPage() {
     redirect("/");
   }
 
-  const leaderboards = await getThreeTierLeaderboards(supabase);
+  const [leaderboards, myProfileRes] = await Promise.all([
+    getThreeTierLeaderboards(supabase),
+    supabase
+      .from("users")
+      .select("gsa_id")
+      .eq("uid", user.id)
+      .maybeSingle(),
+  ]);
+
+  const isOwnerAdmin = isAuthorizedAdmin({
+    userGsaId: myProfileRes.data?.gsa_id ?? null,
+    userEmail: user.email ?? null,
+  });
 
   let rawDirectory: Array<Record<string, unknown>> = [];
   try {
@@ -61,6 +74,7 @@ export default async function CommunityPage() {
       leaderboards={leaderboards}
       directory={directory}
       weekId={leaderboards.weekId}
+      isOwnerAdmin={isOwnerAdmin}
     />
   );
 }

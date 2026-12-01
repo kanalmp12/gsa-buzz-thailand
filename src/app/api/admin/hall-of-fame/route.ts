@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { isAuthorizedAdmin } from "@/lib/supabase/admin";
 import {
+  deleteHallOfFameChampion,
   finalizeWeeklyChampions,
   upsertHallOfFameChampion,
 } from "@/lib/leaderboards";
@@ -15,12 +16,14 @@ export async function POST(request: Request) {
     : null;
 
   let userGsaId: string | null = null;
+  let userEmail: string | null = null;
   try {
     const supabase = await createClient();
     const {
       data: { user },
     } = await supabase.auth.getUser();
     if (user) {
+      userEmail = user.email ?? null;
       const { data: profile } = await supabase
         .from("users")
         .select("gsa_id")
@@ -32,19 +35,19 @@ export async function POST(request: Request) {
     // Allow header-secret cron calls without user cookies
   }
 
-  if (!isAuthorizedAdmin({ headerSecret, bearerToken, userGsaId })) {
+  if (!isAuthorizedAdmin({ headerSecret, bearerToken, userGsaId, userEmail })) {
     return NextResponse.json(
       {
         ok: false,
         error:
-          "Admin authorization required. Provide x-admin-secret / Bearer ADMIN_API_SECRET or sign in with an allowlisted ADMIN_GSA_IDS account.",
+          "Admin authorization required. Provide x-admin-secret / Bearer ADMIN_API_SECRET or sign in with an allowlisted ADMIN_GSA_IDS / ADMIN_EMAILS account.",
       },
       { status: 403 },
     );
   }
 
   let body: {
-    action?: "upsert" | "finalize";
+    action?: "upsert" | "finalize" | "delete";
     week_number?: number;
     reset_weekly?: boolean;
     boss_gsa_id?: string;
@@ -69,6 +72,15 @@ export async function POST(request: Request) {
       { ok: false, error: "week_number must be an integer >= 1" },
       { status: 400 },
     );
+  }
+
+  if (body.action === "delete") {
+    const res = await deleteHallOfFameChampion(weekNumber);
+    if (!res.ok) {
+      return NextResponse.json({ ok: false, error: res.error }, { status: 400 });
+    }
+    revalidatePath("/community");
+    return NextResponse.json({ ok: true, deleted_week: weekNumber });
   }
 
   if (body.action === "finalize") {
