@@ -141,18 +141,14 @@ export function AchievementsShowcase({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [unlockedCount, profile.uid, profile.university]);
 
-  // Showcase 3 Pinned Badges (or top 3 unlocked badges if user hasn't pinned yet)
+  // Showcase ONLY explicitly pinned badges (users may leave this empty if they prefer a clean profile!)
   const showcaseBadges = useMemo(() => {
+    if (pinnedBadgeIds.length === 0) return [];
     const unlockedById = new Map(unlockedList.map((a) => [a.id, a]));
-    const pinnedValid = pinnedBadgeIds
+    return pinnedBadgeIds
       .map((id) => unlockedById.get(id))
-      .filter((item): item is EvaluatedAchievement => Boolean(item));
-    if (pinnedValid.length >= 3) return pinnedValid.slice(0, 3);
-
-    const rest = unlockedList.filter(
-      (a) => !pinnedValid.some((p) => p.id === a.id),
-    );
-    return [...pinnedValid, ...rest].slice(0, 3);
+      .filter((item): item is EvaluatedAchievement => Boolean(item))
+      .slice(0, 3);
   }, [pinnedBadgeIds, unlockedList]);
 
   const visibleAchievements = useMemo(
@@ -295,8 +291,8 @@ export function AchievementsShowcase({
         ) : (
           <p className="thai-safe text-xs text-[#64748B]">
             {isTh
-              ? "ช่วยดูคลิปเพื่อน 1 คลิปแรกเพื่อปลดล็อกเหรียญแรก (+15 แต้มมหาลัย) และปักหมุดโชว์ที่นี่!"
-              : "Support your first peer clip to unlock your first badge (+15 Uni Pts) and pin it here!"}
+              ? "ยังไม่ได้ปักหมุดตรา (สามารถปล่อยโปรไฟล์โล่งๆ แบบมินิมอลได้ หรือแตะ 'เลือกตราติดโปรไฟล์' เพื่อปักหมุดสูงสุด 3 ชิ้น)"
+              : "No badges pinned yet — keep your profile minimal or tap 'Pin Badges' to display up to 3."}
           </p>
         )}
       </div>

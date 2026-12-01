@@ -51,6 +51,7 @@ export function ProfileCustomizeModal({
     equipFrame,
     pinnedBadgeIds,
     togglePinBadge,
+    clearPinnedBadges,
     wallet,
     myClips,
     weeklySupportCount,
@@ -115,14 +116,14 @@ export function ProfileCustomizeModal({
   );
 
   const previewBadges = useMemo(() => {
+    if (pinnedBadgeIds.length === 0) return [];
     const unlockedById = new Map(
       evaluated.filter((a) => a.unlocked).map((a) => [a.id, a]),
     );
-    const pinnedValid = pinnedBadgeIds
+    return pinnedBadgeIds
       .map((id) => unlockedById.get(id))
-      .filter((x): x is EvaluatedAchievement => Boolean(x));
-    if (pinnedValid.length > 0) return pinnedValid.slice(0, 3);
-    return evaluated.filter((a) => a.unlocked).slice(0, 3);
+      .filter((x): x is EvaluatedAchievement => Boolean(x))
+      .slice(0, 3);
   }, [evaluated, pinnedBadgeIds]);
 
   const handleTogglePin = (badge: EvaluatedAchievement) => {
@@ -169,8 +170,8 @@ export function ProfileCustomizeModal({
               </h2>
               <p className="thai-safe text-xs text-[#64748B]">
                 {isTh
-                  ? "เลือกกรอบโปรไฟล์และติดตราความสำเร็จสูงสุด 3 ชิ้น · ซิงก์ทันทีทุกเบราว์เซอร์และตารางลีค"
-                  : "Equip avatar frames & pin up to 3 rare achievements · Synced live across all browsers & leaderboards."}
+                  ? "เลือกกรอบโปรไฟล์และติดตราความสำเร็จสูงสุด 3 ชิ้น (หรือปล่อยโล่งตามสไตล์มินิมอลได้) · ซิงก์ทันทีทุกเครื่อง"
+                  : "Equip avatar frames & pin up to 3 rare achievements (or leave clean & minimal) · Synced live across all browsers."}
               </p>
             </div>
             <button
@@ -226,8 +227,8 @@ export function ProfileCustomizeModal({
               ) : (
                 <p className="thai-safe text-xs text-[#64748B]">
                   {isTh
-                    ? "ปลดล็อกความสำเร็จแรกเพื่อติดตราโชว์ตรงนี้ (ช่วยดูคลิปเพื่อน 1 คลิป)"
-                    : "Unlock your first achievement to showcase it here (support 1 peer clip)."}
+                    ? "โหมดมินิมอล (ไม่ติดตรา) · แตะแท็บตราความสำเร็จหากอยากเลือกติดโชว์"
+                    : "Minimal look (no pinned badges) · Switch to Badges tab anytime to pin up to 3."}
                 </p>
               )}
             </div>
@@ -291,12 +292,24 @@ export function ProfileCustomizeModal({
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <p className="thai-safe text-[#475569]">
                   {isTh
-                    ? `ปลดล็อกแล้ว ${unlockedCount}/${evaluated.length} เหรียญ · แตะที่เหรียญที่ปลดล็อกเพื่อปักหมุดโชว์ (สูงสุด 3)`
-                    : `${unlockedCount}/${evaluated.length} unlocked · Tap any unlocked badge to pin on your profile & leaderboard (max 3).`}
+                    ? `ปลดล็อกแล้ว ${unlockedCount}/${evaluated.length} เหรียญ · ปักหมุดได้สูงสุด 3 ชิ้น หรือปล่อยโล่งก็ได้`
+                    : `${unlockedCount}/${evaluated.length} unlocked · Pin up to 3 badges or keep it empty.`}
                 </p>
-                <span className="tabular-nums rounded-full bg-[#E8F0FE] px-2.5 py-0.5 text-[11px] font-bold text-[#174EA6]">
-                  {pinnedBadgeIds.length}/3 {isTh ? "ติดโชว์อยู่" : "pinned"}
-                </span>
+                <div className="flex items-center gap-2">
+                  {pinnedBadgeIds.length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={clearPinnedBadges}
+                      className="thai-safe inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#CBD5E1] bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#475569] transition-colors hover:bg-[#FCE8E6] hover:text-[#C5221F]"
+                    >
+                      <X className="h-3 w-3 stroke-[2]" aria-hidden="true" />
+                      <span>{isTh ? "ปล่อยโล่ง (ไม่ติดตรา)" : "Clear All"}</span>
+                    </button>
+                  ) : null}
+                  <span className="tabular-nums rounded-full bg-[#E8F0FE] px-2.5 py-0.5 text-[11px] font-bold text-[#174EA6]">
+                    {pinnedBadgeIds.length}/3 {isTh ? "ติดโชว์อยู่" : "pinned"}
+                  </span>
+                </div>
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

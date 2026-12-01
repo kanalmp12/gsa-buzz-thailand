@@ -2,12 +2,15 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getBangkokWeekId } from "@/lib/buzz";
 import { fetchAllPublicUsers } from "@/lib/public-users";
+import { computeUnifiedScoringSnapshot } from "@/lib/scoring";
 import { InboxLoader } from "@/components/inbox/InboxLoader";
 import type {
   HoneyRewardType,
+  LeaderboardEntry,
   PlatformType,
   SupportKudosItem,
   SupportSource,
+  UniversityRankingEntry,
 } from "@/types/buzz";
 
 export const dynamic = "force-dynamic";
@@ -62,15 +65,33 @@ export default async function InboxPage() {
   const currentWeekId = getBangkokWeekId();
 
   let rawRows: RawSupportRow[] = [];
+  let avatarByUid: Record<string, string | null> = {};
+  let topBosses: LeaderboardEntry[] = [];
+  let topUniversities: UniversityRankingEntry[] = [];
+
   try {
-    const extendedRes = await supabase
-      .from("supports")
-      .select(
-        "support_id, clip_id, supporter_uid, supporter_name, supporter_gsa_id, supporter_university, creator_uid, week_id, kudos_message, source, watch_duration_sec, reward_type, honey_awarded, is_flagged_fake, rewarded_at, created_at, clips:clip_id(mission_number, platform, video_url, help_prompt, best_feedback_remaining, helpful_tip_remaining)",
-      )
-      .eq("creator_uid", user.id)
-      .order("created_at", { ascending: false })
-      .limit(60);
+    const [extendedRes, publicUsers, scoringSnap] = await Promise.all([
+      supabase
+        .from("supports")
+        .select(
+          "support_id, clip_id, supporter_uid, supporter_name, supporter_gsa_id, supporter_university, creator_uid, week_id, kudos_message, source, watch_duration_sec, reward_type, honey_awarded, is_flagged_fake, rewarded_at, created_at, clips:clip_id(mission_number, platform, video_url, help_prompt, best_feedback_remaining, helpful_tip_remaining)",
+        )
+        .eq("creator_uid", user.id)
+        .order("created_at", { ascending: false })
+        .limit(60),
+      fetchAllPublicUsers(supabase).catch(() => ({
+        rows: [],
+        avatarByUid: {} as Record<string, string | null>,
+        frameByUid: {} as Record<string, string>,
+      })),
+      computeUnifiedScoringSnapshot(supabase, user.id).catch(() => null),
+    ]);
+
+    avatarByUid = publicUsers.avatarByUid;
+    if (scoringSnap) {
+      topBosses = scoringSnap.topBosses;
+      topUniversities = scoringSnap.topUniversities;
+    }
 
     if (extendedRes.error) {
       const legacyRes = await supabase
@@ -87,14 +108,6 @@ export default async function InboxPage() {
     }
   } catch {
     rawRows = [];
-  }
-
-  let avatarByUid: Record<string, string | null> = {};
-  try {
-    const publicUsers = await fetchAllPublicUsers(supabase);
-    avatarByUid = publicUsers.avatarByUid;
-  } catch {
-    // Graceful fallback to initials
   }
 
   const kudosItems: SupportKudosItem[] = rawRows.map((row) => {
@@ -127,6 +140,11 @@ export default async function InboxPage() {
   });
 
   return (
-    <InboxLoader kudosItems={kudosItems} currentWeekId={currentWeekId} />
+    <InboxLoader
+      kudosItems={kudosItems}
+      currentWeekId={currentWeekId}
+      topBosses={topBosses}
+      topUniversities={topUniversities}
+    />
   );
 }

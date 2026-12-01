@@ -133,6 +133,7 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
   );
 
   const headerShowcaseBadges = useMemo(() => {
+    if (pinnedBadgeIds.length === 0) return [];
     const backup = readLocalBackup(profile.uid);
     const evaluated = evaluateUserAchievements({
       profile,
@@ -145,14 +146,13 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
       referralCount: Math.max(backup.referralCount, prestige.verifiedRecruitCount),
       gachaBadgeIds: backup.gachaUnlockedBadgeIds,
     });
-    const unlocked = evaluated.filter((a) => a.unlocked);
-    const unlockedById = new Map(unlocked.map((a) => [a.id, a]));
-    const pinnedValid = pinnedBadgeIds
+    const unlockedById = new Map(
+      evaluated.filter((a) => a.unlocked).map((a) => [a.id, a]),
+    );
+    return pinnedBadgeIds
       .map((id) => unlockedById.get(id))
-      .filter((x): x is EvaluatedAchievement => Boolean(x));
-    if (pinnedValid.length >= 3) return pinnedValid.slice(0, 3);
-    const rest = unlocked.filter((a) => !pinnedValid.some((p) => p.id === a.id));
-    return [...pinnedValid, ...rest].slice(0, 3);
+      .filter((x): x is EvaluatedAchievement => Boolean(x))
+      .slice(0, 3);
   }, [
     profile,
     wallet,

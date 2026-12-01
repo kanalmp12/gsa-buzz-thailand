@@ -407,17 +407,61 @@ export function CommunityBuzzTree({
       className="rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-[0_2px_12px_-6px_rgba(15,23,42,0.08)] sm:p-6"
     >
       <div className="grid grid-cols-1 items-center gap-6 md:grid-cols-12">
-        {/* Interactive Tree Stage with Fertilizer Burst Particles */}
+        {/* Interactive Tree Stage with Juicy Fertilizer Shower, Shockwave Ripple & Burst Particles */}
         <div className="relative flex flex-col items-center justify-center overflow-hidden rounded-2xl border border-[#E2E8F0]/70 bg-[#FAFCFB] p-4 md:col-span-5">
           {pourBurstKey > 0 && lastPouredDelta > 0 ? (
             <div
               key={pourBurstKey}
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 bottom-10 z-20 flex justify-center gap-4"
+              className="pointer-events-none absolute inset-0 z-20 overflow-hidden"
             >
-              <span className="gsa-fertilizer-float rounded-full bg-[#188038] px-3 py-1 text-xs font-extrabold text-white shadow-md">
-                +{lastPouredDelta.toLocaleString()} ปุ๋ยพลังผึ้ง!
-              </span>
+              {/* Falling Golden-Emerald Fertilizer Droplets */}
+              <span
+                className="gsa-droplet-fall absolute top-8 left-[36%] h-3 w-2 rounded-full bg-[#34A853] shadow-sm"
+                style={{ animationDelay: "0ms" }}
+              />
+              <span
+                className="gsa-droplet-fall absolute top-5 left-[50%] h-3.5 w-2.5 rounded-full bg-[#FBBC04] shadow-sm"
+                style={{ animationDelay: "60ms" }}
+              />
+              <span
+                className="gsa-droplet-fall absolute top-9 left-[62%] h-3 w-2 rounded-full bg-[#188038] shadow-sm"
+                style={{ animationDelay: "120ms" }}
+              />
+
+              {/* Meadow Expanding Shockwave Ring */}
+              <span className="gsa-meadow-ripple absolute bottom-12 left-1/2 h-14 w-28 -translate-x-1/2 rounded-full border-2 border-[#34A853]/70 bg-[#34A853]/15" />
+
+              {/* Staggered Outward Sparkle & Leaf Particles */}
+              {[
+                { bx: "-58px", by: "-68px", color: "#FBBC04", delay: "40ms" },
+                { bx: "56px", by: "-74px", color: "#34A853", delay: "70ms" },
+                { bx: "-34px", by: "-92px", color: "#188038", delay: "100ms" },
+                { bx: "36px", by: "-96px", color: "#F59E0B", delay: "130ms" },
+                { bx: "-72px", by: "-40px", color: "#60A5FA", delay: "90ms" },
+                { bx: "70px", by: "-44px", color: "#FBBC04", delay: "110ms" },
+              ].map((p, idx) => (
+                <span
+                  key={`spark-${idx}`}
+                  className="gsa-burst-spark absolute bottom-20 left-1/2 h-2.5 w-2.5 -translate-x-1/2 rounded-full"
+                  style={
+                    {
+                      backgroundColor: p.color,
+                      animationDelay: p.delay,
+                      "--bx": p.bx,
+                      "--by": p.by,
+                    } as React.CSSProperties
+                  }
+                />
+              ))}
+
+              {/* Main Rising Score Pill */}
+              <div className="absolute inset-x-0 bottom-14 flex justify-center">
+                <span className="gsa-fertilizer-float inline-flex items-center gap-1 rounded-full bg-[#188038] px-3.5 py-1 text-xs font-extrabold text-white shadow-lg ring-2 ring-white/80">
+                  <Sparkles className="h-3.5 w-3.5 text-[#FDE68A]" aria-hidden="true" />
+                  <span>+{lastPouredDelta.toLocaleString()} ปุ๋ยพลังผึ้ง!</span>
+                </span>
+              </div>
             </div>
           ) : null}
 
@@ -518,9 +562,9 @@ export function CommunityBuzzTree({
                 type="button"
                 disabled={pendingFertilizer <= 0 || isPouring}
                 onClick={onPourFertilizer}
-                className={`taste-btn thai-safe inline-flex min-h-[46px] cursor-pointer items-center justify-center gap-2 rounded-full px-5 text-xs font-bold transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#188038] ${
+                className={`taste-btn thai-safe inline-flex min-h-[46px] cursor-pointer items-center justify-center gap-2 rounded-full px-5 text-xs font-bold transition-all active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#188038] ${
                   pendingFertilizer > 0
-                    ? "bg-[#188038] text-white shadow-[0_6px_18px_-6px_rgba(24,128,56,0.55)] hover:bg-[#137333]"
+                    ? "gsa-pour-cta-ready bg-[#188038] text-white hover:bg-[#137333]"
                     : "cursor-not-allowed border border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]"
                 }`}
               >

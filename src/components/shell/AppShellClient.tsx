@@ -36,6 +36,7 @@ import {
   getPinnedBadgeIds,
   hydrateLocalBackupFromServerMeta,
   setLocalEquippedFrame,
+  setLocalPinnedBadgeIds,
   togglePinnedBadge,
   getPendingShadowClaimSlug,
   getReadKudosIds,
@@ -443,6 +444,24 @@ function AppShellInner({
     [profile.uid],
   );
 
+  const clearPinnedBadges = useCallback(() => {
+    setLocalPinnedBadgeIds(profile.uid, []);
+    setPinnedBadgeIds([]);
+    fetch("/api/points/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pinnedBadgeIds: [] }),
+    })
+      .then(() => router.refresh())
+      .catch(() => {});
+    showToast(
+      locale === "th"
+        ? "ถอดตราความสำเร็จทั้งหมดแล้ว (ปล่อยโล่งเรียบร้อย)"
+        : "Cleared all showcase badges",
+      "info",
+    );
+  }, [locale, profile.uid, router, showToast]);
+
   const refreshAppData = useCallback(() => {
     router.refresh();
   }, [router]);
@@ -456,6 +475,7 @@ function AppShellInner({
       equipFrame,
       pinnedBadgeIds,
       togglePinBadge,
+      clearPinnedBadges,
       myClips,
       setMyClips,
       weeklySupportCount,
@@ -486,6 +506,7 @@ function AppShellInner({
       equipFrame,
       pinnedBadgeIds,
       togglePinBadge,
+      clearPinnedBadges,
       myClips,
       weeklySupportCount,
       wallet,
@@ -572,7 +593,7 @@ function AppShellInner({
         {/* Desktop Collapsible Left Sidebar (256px expanded <-> 72px compact rail) */}
         <aside
           aria-label="Sidebar"
-          className={`hidden md:sticky md:top-0 md:flex md:h-dvh md:shrink-0 md:flex-col md:border-r md:border-[#E2E8F0] md:bg-white md:transition-[width] md:duration-200 md:ease-[cubic-bezier(0.2,0.8,0.2,1)] ${
+          className={`hidden border-[#E2E8F0] bg-white md:sticky md:top-0 md:flex md:h-dvh md:shrink-0 md:flex-col md:border-r md:transition-[width] md:duration-200 md:ease-[cubic-bezier(0.2,0.8,0.2,1)] ${
             sidebarCollapsed ? "md:w-[72px]" : "md:w-[256px]"
           }`}
         >

@@ -33,6 +33,7 @@ export interface AppShellContextValue {
   equipFrame: (frameId: AvatarFrameId) => void;
   pinnedBadgeIds: string[];
   togglePinBadge: (badgeId: string) => string[];
+  clearPinnedBadges: () => void;
   myClips: ClipItem[];
   setMyClips: React.Dispatch<React.SetStateAction<ClipItem[]>>;
   weeklySupportCount: number;

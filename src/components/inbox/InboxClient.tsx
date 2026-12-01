@@ -9,17 +9,23 @@ import { M3eFilterChip, M3eFilterChipSet } from "@m3e/react/chips";
 import { M3eHeading } from "@m3e/react/heading";
 import type { M3eFilterChipSetElement } from "@m3e/web/chips";
 import {
+  ArrowRight,
   Award,
   Check,
   CheckCheck,
   Crown,
   ExternalLink,
   Flag,
+  Flame,
   HeartHandshake,
   Inbox,
   Lightbulb,
   Lock,
   Plus,
+  Swords,
+  TrendingDown,
+  Trophy,
+  X,
   Zap,
 } from "lucide-react";
 import { awardHoneyAction, flagFakeSupportAction } from "@/app/actions";
@@ -27,6 +33,7 @@ import { useLocale } from "@/components/i18n/LocaleContext";
 import { PlatformIcon } from "@/components/icons/PlatformIcons";
 import { UserAvatar } from "@/components/shared/UserAvatar";
 import { useAppShell } from "@/components/shell/AppShellContext";
+import type { AvatarFrameId } from "@/lib/avatar-frames";
 import {
   formatRelativeBangkok,
   isSameUniversity,
@@ -41,17 +48,45 @@ import {
   saveLocalHoneyAward,
 } from "@/lib/local-backup";
 import { formatUniversityCompact } from "@/lib/universities";
-import type { HoneyRewardTier, SupportKudosItem } from "@/types/buzz";
+import type {
+  HoneyRewardTier,
+  LeaderboardEntry,
+  SupportKudosItem,
+  UniversityRankingEntry,
+} from "@/types/buzz";
 
 export interface InboxClientProps {
   kudosItems: SupportKudosItem[];
   currentWeekId: string;
+  topBosses?: LeaderboardEntry[];
+  topUniversities?: UniversityRankingEntry[];
+}
+
+interface InboxRivalNotice {
+  id: string;
+  tone: "OVERTAKEN" | "CHASING" | "DEFENDING";
+  titleTh: string;
+  titleEn: string;
+  descTh: string;
+  descEn: string;
+  rivalAvatarUrl?: string | null;
+  rivalName?: string;
+  rivalFrame?: AvatarFrameId;
+  ctaHref: string;
+  ctaTh: string;
+  ctaEn: string;
 }
 
 type MissionFilter = "ALL" | "1" | "2" | "3";
 
-export function InboxClient({ kudosItems, currentWeekId }: InboxClientProps) {
+export function InboxClient({
+  kudosItems,
+  currentWeekId,
+  topBosses = [],
+  topUniversities = [],
+}: InboxClientProps) {
   const { locale, t } = useLocale();
+  const isTh = locale === "th";
   const {
     profile,
     setWallet,
@@ -70,11 +105,117 @@ export function InboxClient({ kudosItems, currentWeekId }: InboxClientProps) {
   const [missionFilter, setMissionFilter] = useState<MissionFilter>("ALL");
   const [pendingSupportId, setPendingSupportId] = useState<string | null>(null);
   const [confirmFlagId, setConfirmFlagId] = useState<string | null>(null);
+  const [dismissedNoticeIds, setDismissedNoticeIds] = useState<string[]>([]);
+  const [rivalNotices, setRivalNotices] = useState<InboxRivalNotice[]>([]);
 
   useEffect(() => {
     setItems(mergeKudosWithLocalAwards(profile.uid, kudosItems));
     setReadIds(getReadKudosIds(profile.uid));
   }, [profile.uid, kudosItems]);
+
+  // Detect real overtakes since last rank snapshot + live rival pressure
+  useEffect(() => {
+    if (!profile.uid || (topBosses.length === 0 && topUniversities.length === 0)) {
+      setRivalNotices([]);
+      return;
+    }
+    let prevSnap: { uniRanks?: Record<string, number>; bossRanks?: Record<string, number> } | null =
+      null;
+    try {
+      const raw = window.localStorage.getItem(`gsa_buzz_rank_snap_v1:${profile.uid}`);
+      if (raw) prevSnap = JSON.parse(raw);
+    } catch {
+      prevSnap = null;
+    }
+
+    const notices: InboxRivalNotice[] = [];
+    const myBoss = topBosses.find((b) => b.uid === profile.uid) ?? null;
+    const myUni = topUniversities.find((u) => u.is_my_university) ?? null;
+
+    if (myBoss) {
+      const prevRank = prevSnap?.bossRanks?.[profile.uid];
+      const ahead = topBosses.find((b) => b.rank === myBoss.rank - 1) ?? null;
+      const behind = topBosses.find((b) => b.rank === myBoss.rank + 1) ?? null;
+
+      if (typeof prevRank === "number" && myBoss.rank > prevRank && ahead) {
+        const gap = Math.max(1, ahead.weekly_buzz_more - myBoss.weekly_buzz_more);
+        notices.push({
+          id: `overtaken-boss-${ahead.uid}-${myBoss.rank}`,
+          tone: "OVERTAKEN",
+          titleTh: `🚨 ${ahead.nickname} เพิ่งแซงคุณขึ้นอันดับ #${ahead.rank}!`,
+          titleEn: `🚨 ${ahead.nickname} just overtook you to #${ahead.rank}!`,
+          descTh: `คุณหล่นจาก #${prevRank} → #${myBoss.rank} (ตามอยู่แค่ ${gap.toLocaleString()} แต้ม — กดช่วยเพื่อนไม่กี่คลิปก็ปาดคืนได้!)`,
+          descEn: `You slipped #${prevRank} → #${myBoss.rank} (${gap.toLocaleString()} pts behind — jump back in to reclaim!)`,
+          rivalAvatarUrl: ahead.avatar_url,
+          rivalName: ahead.nickname,
+          rivalFrame: (ahead.avatar_frame as AvatarFrameId | undefined) ?? "none",
+          ctaHref: "/hub",
+          ctaTh: "ทวงอันดับคืนเลย",
+          ctaEn: "Reclaim Rank",
+        });
+      } else if (myBoss.rank === 1 && behind) {
+        const lead = Math.max(0, myBoss.weekly_buzz_more - behind.weekly_buzz_more);
+        notices.push({
+          id: `defending-boss-${behind.uid}`,
+          tone: "DEFENDING",
+          titleTh: `👑 คุณครองอันดับ #1 · ระวัง ${behind.nickname} ไล่จี้มาแล้ว!`,
+          titleEn: `👑 You hold #1 · Watch out for ${behind.nickname}!`,
+          descTh:
+            lead <= 40
+              ? `ห่างกันแค่ ${lead.toLocaleString()} แต้มเท่านั้น ปั่นหนีอีกนิดเพื่อล็อกบัลลังก์!`
+              : `นำห่างอยู่ ${lead.toLocaleString()} แต้ม รักษาจังหวะไว้ให้มั่น!`,
+          descEn: `Leading by ${lead.toLocaleString()} pts — keep the gap safe!`,
+          rivalAvatarUrl: behind.avatar_url,
+          rivalName: behind.nickname,
+          rivalFrame: (behind.avatar_frame as AvatarFrameId | undefined) ?? "none",
+          ctaHref: "/hub",
+          ctaTh: "ปั่นหนีเพิ่ม",
+          ctaEn: "Extend Lead",
+        });
+      } else if (ahead) {
+        const gap = Math.max(1, ahead.weekly_buzz_more - myBoss.weekly_buzz_more);
+        notices.push({
+          id: `chasing-boss-${ahead.uid}`,
+          tone: "CHASING",
+          titleTh: `⚡ อีกแค่ ${gap.toLocaleString()} แต้ม จะแซง ${ahead.nickname} ขึ้นอันดับ #${ahead.rank}!`,
+          titleEn: `⚡ Only ${gap.toLocaleString()} pts away from passing ${ahead.nickname} for #${ahead.rank}!`,
+          descTh: `ตอนนี้คุณอยู่อันดับ #${myBoss.rank} (${myBoss.weekly_buzz_more.toLocaleString()} pts) · ล่า Buzz Pin หรือป้าย x2 แป๊บเดียวแซงแน่!`,
+          descEn: `Currently #${myBoss.rank} (${myBoss.weekly_buzz_more.toLocaleString()} pts) — grab a Buzz Pin or 2x clip!`,
+          rivalAvatarUrl: ahead.avatar_url,
+          rivalName: ahead.nickname,
+          rivalFrame: (ahead.avatar_frame as AvatarFrameId | undefined) ?? "none",
+          ctaHref: "/hub",
+          ctaTh: "ไปปาดหน้าเลย",
+          ctaEn: "Overtake Now",
+        });
+      }
+    }
+
+    if (myUni) {
+      const prevUniRank = prevSnap?.uniRanks?.[myUni.university];
+      const aheadUni = topUniversities.find((u) => u.rank === myUni.rank - 1) ?? null;
+      if (typeof prevUniRank === "number" && myUni.rank > prevUniRank && aheadUni) {
+        const gap = Math.max(1, aheadUni.weekly_buzz_more - myUni.weekly_buzz_more);
+        const aheadName =
+          formatUniversityCompact(aheadUni.university, locale) || aheadUni.university;
+        const myName =
+          formatUniversityCompact(myUni.university, locale) || myUni.university;
+        notices.push({
+          id: `overtaken-uni-${aheadUni.university}-${myUni.rank}`,
+          tone: "OVERTAKEN",
+          titleTh: `🏫 ${aheadName} เพิ่งแซง ${myName} ขึ้นอันดับ #${aheadUni.rank}!`,
+          titleEn: `🏫 ${aheadName} just passed ${myName} for #${aheadUni.rank}!`,
+          descTh: `มหาลัยคุณหล่นจาก #${prevUniRank} → #${myUni.rank} (ตามอยู่ ${gap.toLocaleString()} แต้ม) ชวนเพื่อนช่วยกันดันด่วน!`,
+          descEn: `Your campus slipped #${prevUniRank} → #${myUni.rank} (${gap.toLocaleString()} pts behind)!`,
+          ctaHref: "/hub",
+          ctaTh: "ช่วยแบกมหาลัย",
+          ctaEn: "Carry Campus",
+        });
+      }
+    }
+
+    setRivalNotices(notices);
+  }, [profile.uid, topBosses, topUniversities, locale]);
 
   const unreadCount = useMemo(
     () => items.filter((item) => !readIds.has(item.support_id)).length,
@@ -748,6 +889,100 @@ export function InboxClient({ kudosItems, currentWeekId }: InboxClientProps) {
           </span>
         </div>
       </div>
+
+      {/* Live Rank Overtake & Rival Alert Cards */}
+      {(() => {
+        const visibleNotices = rivalNotices.filter(
+          (n) => !dismissedNoticeIds.includes(n.id),
+        );
+        if (visibleNotices.length === 0) return null;
+        return (
+          <div className="flex flex-col gap-2.5">
+            {visibleNotices.map((notice) => {
+              const isOvertaken = notice.tone === "OVERTAKEN";
+              const isDefending = notice.tone === "DEFENDING";
+              const containerClass = isOvertaken
+                ? "border-[#EA4335]/45 bg-[#FCE8E6]"
+                : isDefending
+                  ? "border-[#FBBC04]/60 bg-[#FEF7E0]"
+                  : "border-[#1A73E8]/35 bg-[#E8F0FE]";
+              const ctaClass = isOvertaken
+                ? "bg-[#C5221F] text-white hover:bg-[#A50E0E]"
+                : isDefending
+                  ? "bg-[#0F172A] text-white hover:bg-[#1E293B]"
+                  : "bg-[#1A73E8] text-white hover:bg-[#1557B0]";
+
+              return (
+                <div
+                  key={notice.id}
+                  className={`gsa-card-rise flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3.5 shadow-xs ${containerClass}`}
+                >
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
+                    {notice.rivalName ? (
+                      <UserAvatar
+                        src={notice.rivalAvatarUrl}
+                        name={notice.rivalName}
+                        size="md"
+                        frame={notice.rivalFrame}
+                      />
+                    ) : (
+                      <span
+                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${
+                          isOvertaken
+                            ? "bg-[#C5221F] text-white"
+                            : isDefending
+                              ? "bg-[#FBBC04] text-[#451A03]"
+                              : "bg-[#1A73E8] text-white"
+                        }`}
+                      >
+                        {isOvertaken ? (
+                          <TrendingDown className="h-5 w-5 stroke-[2.2]" aria-hidden="true" />
+                        ) : isDefending ? (
+                          <Crown className="h-5 w-5 stroke-[2.2]" aria-hidden="true" />
+                        ) : (
+                          <Swords className="h-5 w-5 stroke-[2.2]" aria-hidden="true" />
+                        )}
+                      </span>
+                    )}
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="thai-safe text-xs font-extrabold text-[#0F172A] sm:text-sm">
+                          {isTh ? notice.titleTh : notice.titleEn}
+                        </span>
+                      </div>
+                      <p className="thai-safe mt-0.5 text-xs text-[#475569]">
+                        {isTh ? notice.descTh : notice.descEn}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <Link
+                      href={notice.ctaHref}
+                      className={`taste-btn thai-safe inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3.5 text-xs font-bold transition-colors active:scale-95 ${ctaClass}`}
+                    >
+                      <Flame className="h-3.5 w-3.5 stroke-[2.2]" aria-hidden="true" />
+                      <span>{isTh ? notice.ctaTh : notice.ctaEn}</span>
+                      <ArrowRight className="h-3.5 w-3.5 stroke-[2.2]" aria-hidden="true" />
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDismissedNoticeIds((prev) => [...prev, notice.id])
+                      }
+                      aria-label={isTh ? "ปิดการแจ้งเตือน" : "Dismiss"}
+                      className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-[#475569] hover:bg-black/5"
+                    >
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        );
+      })()}
 
       {/* Active Weekly Clips Honey Budget Strip */}
       {myClips.length > 0 ? (

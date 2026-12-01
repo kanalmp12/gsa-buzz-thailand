@@ -7,9 +7,11 @@
 :root {
   color-scheme: light dark;
 
+  &[data-theme="dark"],
   &:has(> head > meta[name="color-scheme"][content="dark"]) {
     color-scheme: dark;
   }
+  &[data-theme="light"],
   &:has(> head > meta[name="color-scheme"][content="light"]) {
     color-scheme: light;
   }
@@ -1000,8 +1002,43 @@ dialog.gsa-dialog[open]:where(:not([data-closing]))::backdrop {
    while preserving intentional dark-ink-on-yellow (#FBBC04) badges.
    ========================================================================= */
 :root:where([data-theme="dark"], :has(> head > meta[name="color-scheme"][content="dark"])) {
-  /* Primary Card Surfaces */
+  color-scheme: dark;
+  scrollbar-color: #334155 #0b1120;
+
+  /* Native & WebKit Right Scrollbar in Dark Mode (never bright white) */
+  &::-webkit-scrollbar,
+  & *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  &::-webkit-scrollbar-track,
+  & *::-webkit-scrollbar-track {
+    background: #0b1120;
+  }
+
+  &::-webkit-scrollbar-thumb,
+  & *::-webkit-scrollbar-thumb {
+    background-color: #334155;
+    border-radius: 999px;
+    border: 2px solid #0b1120;
+  }
+
+  &::-webkit-scrollbar-thumb:hover,
+  & *::-webkit-scrollbar-thumb:hover {
+    background-color: #475569;
+  }
+
+  &::-webkit-scrollbar-corner,
+  & *::-webkit-scrollbar-corner {
+    background: #0b1120;
+  }
+
+  /* Primary Card Surfaces (including responsive desktop prefixes) */
   & .bg-white,
+  & .sm\:bg-white,
+  & .md\:bg-white,
+  & .lg\:bg-white,
   & .bg-\[\#FFFFFF\],
   & .bg-\[\#ffffff\],
   & .bg-white\/95,
@@ -1017,6 +1054,7 @@ dialog.gsa-dialog[open]:where(:not([data-closing]))::backdrop {
   & .bg-\[\#F8FAFC\]\/80,
   & .bg-\[\#F7F7F5\],
   & .bg-\[\#F7F7F8\],
+  & .lg\:bg-\[\#F7F7F8\],
   & .bg-\[\#FAF9F6\],
   & .bg-\[\#FAFAFA\],
   & .bg-\[\#F8F9FA\],
@@ -1032,6 +1070,7 @@ dialog.gsa-dialog[open]:where(:not([data-closing]))::backdrop {
   & .bg-\[\#f1f5f9\],
   & .bg-\[\#F1F1EE\],
   & .bg-\[\#F2F2F4\],
+  & .lg\:bg-\[\#F2F2F4\],
   & .bg-\[\#EAEAE3\],
   & .bg-\[\#ECECE8\],
   & .bg-\[\#EFEFEA\],
@@ -1587,6 +1626,92 @@ dialog.gsa-dialog[open]:where(:not([data-closing]))::backdrop {
     border-color: var(--border-hairline);
   }
 }
+
+/* --------------------------------------------------------------------------
+   Juicy Habit-Loop Micro-Animations (Fertilizer Burst, Droplets, Throne Ticker)
+   -------------------------------------------------------------------------- */
+@keyframes gsa-burst-spark {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.4) rotate(0deg);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(calc(var(--bx, 0px) * 0.35), calc(var(--by, -30px) * 0.35)) scale(1.15) rotate(12deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--bx, 0px), var(--by, -72px)) scale(0.6) rotate(36deg);
+  }
+}
+
+@keyframes gsa-droplet-fall {
+  0% {
+    opacity: 0;
+    transform: translateY(-34px) scale(0.7);
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(36px) scale(1.05);
+  }
+}
+
+@keyframes gsa-meadow-ripple {
+  0% {
+    opacity: 0.85;
+    transform: scale(0.35);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.9);
+  }
+}
+
+@keyframes gsa-throne-timer {
+  0% {
+    transform: scaleX(1);
+  }
+  100% {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes gsa-pour-cta-glow {
+  0%,
+  100% {
+    box-shadow: 0 6px 18px -6px rgba(24, 128, 56, 0.55), 0 0 0 0 rgba(52, 168, 83, 0.38);
+  }
+  50% {
+    box-shadow: 0 8px 24px -6px rgba(24, 128, 56, 0.65), 0 0 0 7px rgba(52, 168, 83, 0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .gsa-burst-spark {
+    animation: gsa-burst-spark 880ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+
+  .gsa-droplet-fall {
+    animation: gsa-droplet-fall 620ms cubic-bezier(0.33, 1, 0.68, 1) forwards;
+  }
+
+  .gsa-meadow-ripple {
+    animation: gsa-meadow-ripple 780ms ease-out forwards;
+  }
+
+  .gsa-throne-timer-bar {
+    transform-origin: left center;
+    animation: gsa-throne-timer 5s linear forwards;
+  }
+
+  .gsa-pour-cta-ready {
+    animation: gsa-pour-cta-glow 2.4s ease-in-out infinite;
+  }
+}
+
 
 
 
