@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { getServerLocale } from "@/lib/i18n-server";
+import { ThemeToggleCompact } from "@/components/shell/ThemeContext";
 
 export const metadata = {
   title: "Privacy Policy — GSA Buzz",
@@ -66,13 +67,16 @@ export default async function PrivacyPage() {
   return (
     <div className="min-h-dvh bg-[#F7F7F5] px-4 py-10 text-[#1A1A18] md:px-8">
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
-        <Link
-          href="/"
-          className="thai-safe inline-flex w-fit items-center gap-2 rounded-xl border border-[rgba(26,26,24,0.08)] bg-white px-4 py-2 text-sm font-medium text-[#1A73E8] transition-colors hover:bg-[#F1F1EE]"
-        >
-          <ArrowLeft className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
-          <span>{c.back}</span>
-        </Link>
+        <div className="flex items-center justify-between gap-3">
+          <Link
+            href="/"
+            className="thai-safe inline-flex w-fit items-center gap-2 rounded-xl border border-[rgba(26,26,24,0.08)] bg-white px-4 py-2 text-sm font-medium text-[#1A73E8] transition-colors hover:bg-[#F1F1EE]"
+          >
+            <ArrowLeft className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
+            <span>{c.back}</span>
+          </Link>
+          <ThemeToggleCompact />
+        </div>
 
         <article className="rounded-2xl border border-[rgba(26,26,24,0.08)] bg-white p-6 md:p-8">
           <div className="mb-3 inline-flex items-center gap-2 text-xs font-medium text-[#575752]">

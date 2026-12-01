@@ -18,6 +18,7 @@ import {
   Zap,
 } from "lucide-react";
 import { getServerLocale } from "@/lib/i18n-server";
+import { ThemeToggleCompact } from "@/components/shell/ThemeContext";
 
 export const metadata: Metadata = {
   title: "15-Second Playbook & Policies — GSA Buzz",
@@ -42,15 +43,18 @@ export default async function GuideAndPoliciesPage() {
             <span>{isTh ? "กลับไปป้อน Buzz" : "Back to Buzz Hub"}</span>
           </Link>
 
-          <Link
-            href="/feedback"
-            className="taste-btn thai-safe inline-flex items-center gap-2 rounded-full border border-[#FBBC04] bg-[#FEF7E0] px-4 py-2 text-xs font-bold text-[#451A03] hover:bg-[#FDE68A]"
-          >
-            <Bug className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
-            <span>
-              {isTh ? "แจ้งบัค / เสนอไอเดีย (+15 แต้ม)" : "Bug Bounty (+15 Pts)"}
-            </span>
-          </Link>
+          <div className="flex items-center gap-2">
+            <ThemeToggleCompact />
+            <Link
+              href="/feedback"
+              className="taste-btn thai-safe inline-flex items-center gap-2 rounded-full border border-[#FBBC04] bg-[#FEF7E0] px-4 py-2 text-xs font-bold text-[#451A03] hover:bg-[#FDE68A]"
+            >
+              <Bug className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+              <span>
+                {isTh ? "แจ้งบัค / เสนอไอเดีย (+15 แต้ม)" : "Bug Bounty (+15 Pts)"}
+              </span>
+            </Link>
+          </div>
         </div>
 
         {/* Ultra-Simple Hero */}
