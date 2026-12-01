@@ -60,6 +60,7 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
   const {
     profile,
     setProfile,
+    prestige,
     equippedFrame,
     equipFrame,
     wallet,
@@ -429,6 +430,9 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
           ),
           streakCount: habitState.streakCount,
           referralCount: readLocalBackup(profile.uid).referralCount,
+          verifiedRecruitCount: prestige.verifiedRecruitCount,
+          foundingSeatNumber: prestige.foundingSeatNumber,
+          isThroneSovereign: prestige.isThroneSovereign,
           storyShareDays: getStoryShareDayCount(profile.uid),
           totalHoney: Math.max(wallet.weekly_honey_earned, wallet.honey_spendable),
           unlockedBadgeCount: readLocalBackup(profile.uid).claimedAchievementIds.length,

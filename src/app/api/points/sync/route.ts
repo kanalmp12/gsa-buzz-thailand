@@ -23,14 +23,25 @@ export async function POST(request: Request) {
       delta?: number;
       totalBonusPoints?: number;
       equippedFrame?: string;
+      referredBy?: string;
     };
     const delta = Math.max(0, Math.min(5000, Math.floor(Number(body.delta) || 0)));
     const totalBonusPoints = Math.max(
       0,
       Math.min(50000, Math.floor(Number(body.totalBonusPoints) || 0)),
     );
-    const hasFrameUpdate = typeof body.equippedFrame === "string" && body.equippedFrame.length > 0;
-    if (delta <= 0 && totalBonusPoints <= 0 && !hasFrameUpdate) {
+    const hasFrameUpdate =
+      typeof body.equippedFrame === "string" && body.equippedFrame.length > 0;
+    const incomingReferredBy =
+      typeof body.referredBy === "string" && body.referredBy.trim().length >= 3
+        ? body.referredBy.trim().toUpperCase().slice(0, 32)
+        : null;
+    if (
+      delta <= 0 &&
+      totalBonusPoints <= 0 &&
+      !hasFrameUpdate &&
+      !incomingReferredBy
+    ) {
       return NextResponse.json({ ok: false });
     }
 
@@ -70,12 +81,12 @@ export async function POST(request: Request) {
       }
     }
 
-    // 2. Zero-migration universal sync path: persist bonusPoints & equippedFrame in writable `public.users.social_links`
+    // 2. Zero-migration universal sync path: persist bonusPoints, equippedFrame & write-once referredBy
     let syncedBonusPoints = totalBonusPoints;
     try {
       const { data: userRow } = await supabase
         .from("users")
-        .select("social_links")
+        .select("gsa_id, social_links")
         .eq("uid", user.id)
         .maybeSingle();
 
@@ -90,13 +101,28 @@ export async function POST(request: Request) {
         ? (body.equippedFrame as typeof currentMeta.equippedFrame)
         : currentMeta.equippedFrame;
 
-      if (nextBonus > currentMeta.bonusPoints || hasFrameUpdate || !persisted) {
+      const ownGsaId = String(userRow?.gsa_id ?? "").trim().toUpperCase();
+      const canSetReferredBy =
+        !currentMeta.referredBy &&
+        Boolean(incomingReferredBy) &&
+        incomingReferredBy !== ownGsaId;
+      const nextReferredBy = canSetReferredBy
+        ? incomingReferredBy ?? undefined
+        : currentMeta.referredBy;
+
+      if (
+        nextBonus > currentMeta.bonusPoints ||
+        hasFrameUpdate ||
+        canSetReferredBy ||
+        !persisted
+      ) {
         const nextSocialLinks = mergeGsaUserMetaIntoSocialLinks(
           userRow?.social_links,
           {
             ...currentMeta,
             bonusPoints: nextBonus,
             equippedFrame: nextFrame,
+            referredBy: nextReferredBy,
           },
         );
         const { error: updateErr } = await supabase

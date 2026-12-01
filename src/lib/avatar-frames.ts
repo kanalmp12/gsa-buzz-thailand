@@ -1,5 +1,8 @@
 export type AvatarFrameId =
   | "none"
+  | "founding-100"
+  | "throne-sovereign"
+  | "squad-recruiter"
   | "story-halo"
   | "bee-hive"
   | "comment-spark"
@@ -10,18 +13,69 @@ export type AvatarFrameId =
   | "grand-crown"
   | "legend-prism";
 
+export type AvatarFrameTier =
+  | "limited"
+  | "exclusive"
+  | "starter"
+  | "rare"
+  | "epic"
+  | "legend";
+
 export interface AvatarFrameDef {
   id: AvatarFrameId;
-  tier: "starter" | "rare" | "epic" | "legend";
+  tier: AvatarFrameTier;
   nameTh: string;
   nameEn: string;
   unlockTh: string;
   unlockEn: string;
   animated: boolean;
   ringClass: string;
+  /** Optional tiny collector emblem rendered on md/lg/xl avatars */
+  emblemText?: string;
+  emblemStyle?: "obsidian-gold" | "royal-crown" | "squad-orbit";
 }
 
+export const FOUNDING_MEMBER_LIMIT = 100;
+export const FOUNDING_MIN_BUZZES = 3;
+export const SQUAD_RECRUITER_MIN_INVITES = 2;
+
 export const AVATAR_FRAMES: readonly AvatarFrameDef[] = [
+  {
+    id: "founding-100",
+    tier: "limited",
+    nameTh: "รุ่นบุกเบิก 100 คนแรก",
+    nameEn: "Founding 100",
+    unlockTh: "สมัครใน 100 คนแรก + ช่วย Buzz จริง 3 คลิป (ปิดแจกถาวรเมื่อครบ 100 คน)",
+    unlockEn: "Join among the first 100 members + 3 real Buzzes (closed forever at 100)",
+    animated: true,
+    ringClass: "gsa-frame-founding-100",
+    emblemText: "F100",
+    emblemStyle: "obsidian-gold",
+  },
+  {
+    id: "throne-sovereign",
+    tier: "exclusive",
+    nameTh: "ราชันย์บัลลังก์",
+    nameEn: "Throne Sovereign",
+    unlockTh: "ใส่ได้เฉพาะช่วงที่มหาลัยอยู่อันดับ #1 หรือตัวเองติด Top 3 ลีคประจำสัปดาห์",
+    unlockEn: "Active only while your university is #1 or you hold Top 3 Individual",
+    animated: true,
+    ringClass: "gsa-frame-throne-sovereign",
+    emblemText: "#1",
+    emblemStyle: "royal-crown",
+  },
+  {
+    id: "squad-recruiter",
+    tier: "rare",
+    nameTh: "ผู้นำแก๊งรุ่น",
+    nameEn: "Squad Recruiter",
+    unlockTh: "ชวนเพื่อนในรุ่นเข้าสมัครผ่านลิงก์ของคุณจริงครบ 2 คน",
+    unlockEn: "Bring 2 verified GSA peers via your invite link",
+    animated: true,
+    ringClass: "gsa-frame-squad-recruiter",
+    emblemText: "2+",
+    emblemStyle: "squad-orbit",
+  },
   {
     id: "none",
     tier: "starter",
@@ -138,13 +192,20 @@ export function sanitizeAvatarFrameId(raw: unknown): AvatarFrameId {
 export function getAvatarFrameDef(
   id: AvatarFrameId | null | undefined,
 ): AvatarFrameDef {
-  return AVATAR_FRAMES.find((f) => f.id === id) ?? AVATAR_FRAMES[0];
+  return (
+    AVATAR_FRAMES.find((f) => f.id === id) ??
+    AVATAR_FRAMES.find((f) => f.id === "none") ??
+    AVATAR_FRAMES[0]
+  );
 }
 
 export interface AvatarFrameUnlockStats {
   totalSupports: number;
   streakCount: number;
   referralCount: number;
+  verifiedRecruitCount?: number;
+  foundingSeatNumber?: number | null;
+  isThroneSovereign?: boolean;
   storyShareDays: number;
   totalHoney: number;
   unlockedBadgeCount: number;
@@ -154,10 +215,32 @@ export function getUnlockedAvatarFrameIds(
   stats: AvatarFrameUnlockStats,
 ): Set<AvatarFrameId> {
   const unlocked = new Set<AvatarFrameId>(["none"]);
+
+  // Collector-grade Limited & Exclusive frames
+  if (
+    typeof stats.foundingSeatNumber === "number" &&
+    stats.foundingSeatNumber >= 1 &&
+    stats.foundingSeatNumber <= FOUNDING_MEMBER_LIMIT &&
+    stats.totalSupports >= FOUNDING_MIN_BUZZES
+  ) {
+    unlocked.add("founding-100");
+  }
+  if (stats.isThroneSovereign) {
+    unlocked.add("throne-sovereign");
+  }
+  if ((stats.verifiedRecruitCount ?? 0) >= SQUAD_RECRUITER_MIN_INVITES) {
+    unlocked.add("squad-recruiter");
+  }
+
+  // Standard progressive frames
   if (stats.storyShareDays >= 1) unlocked.add("story-halo");
   if (stats.totalSupports >= 5) unlocked.add("bee-hive");
   if (stats.totalSupports >= 15) unlocked.add("comment-spark");
-  if (stats.referralCount >= 3 || stats.unlockedBadgeCount >= 3) {
+  if (
+    stats.referralCount >= 3 ||
+    (stats.verifiedRecruitCount ?? 0) >= 3 ||
+    stats.unlockedBadgeCount >= 3
+  ) {
     unlocked.add("campus-crest");
   }
   if (stats.streakCount >= 7) unlocked.add("streak-flame");

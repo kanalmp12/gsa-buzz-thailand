@@ -8,18 +8,22 @@ import {
   ArrowRight,
   CheckCircle2,
   Clock,
+  Crown,
   Layers,
   ShieldCheck,
   Trophy,
   Zap,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { FOUNDING_MEMBER_LIMIT, type AvatarFrameId } from "@/lib/avatar-frames";
 import { setPendingReferralCode } from "@/lib/local-backup";
 import type { WeekCountdown } from "@/lib/buzz";
+import { formatUniversityCompact } from "@/lib/universities";
 import type { LandingStats } from "@/types/buzz";
 import { useLocale, LocaleSwitcher } from "@/components/i18n/LocaleContext";
 import { ThemeToggleCompact } from "@/components/shell/ThemeContext";
 import { CommunityBuzzTree } from "@/components/shared/CommunityBuzzTree";
+import { UserAvatar } from "@/components/shared/UserAvatar";
 
 interface GoogleCredentialResponse {
   credential: string;
@@ -608,6 +612,106 @@ export function LandingClient({
                   </span>
                 </p>
               </div>
+
+              {/* Founding 100 Live Seat Counter + Active Avatars + University Roll Call */}
+              {(() => {
+                const joinedCount = Math.max(0, stats.ambassador_count);
+                const seatsLeft = Math.max(0, FOUNDING_MEMBER_LIMIT - joinedCount);
+                const progressPct = Math.min(
+                  100,
+                  Math.round((joinedCount / FOUNDING_MEMBER_LIMIT) * 100),
+                );
+                const activeAvatars = stats.active_avatars ?? [];
+                const rollCall = stats.university_roll_call ?? [];
+
+                return (
+                  <div className="flex flex-col gap-3 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-[#0F172A] px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-[#FDE68A]">
+                        <Crown className="h-3 w-3 stroke-[2.2]" aria-hidden="true" />
+                        <span>FOUNDING 100</span>
+                      </span>
+                      <span className="tabular-nums text-xs font-bold text-[#0F172A]">
+                        {Math.min(joinedCount, FOUNDING_MEMBER_LIMIT)} / {FOUNDING_MEMBER_LIMIT}{" "}
+                        <span className="font-medium text-[#64748B]">
+                          {seatsLeft > 0
+                            ? isTh
+                              ? `(เหลือ ${seatsLeft} ที่นั่ง)`
+                              : `(${seatsLeft} seats left)`
+                            : isTh
+                              ? "(ปิดรับครบแล้ว)"
+                              : "(Full)"}
+                        </span>
+                      </span>
+                    </div>
+
+                    {/* Crisp Obsidian-Gold Progress Bar */}
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-[#E2E8F0]">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-[#0F172A] via-[#B45309] to-[#FBBC04] transition-all duration-500"
+                        style={{ width: `${Math.max(4, progressPct)}%` }}
+                      />
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2.5">
+                      {activeAvatars.length > 0 ? (
+                        <div className="flex items-center gap-2.5">
+                          <div className="flex items-center -space-x-2">
+                            {activeAvatars.slice(0, 6).map((m) => (
+                              <UserAvatar
+                                key={m.uid}
+                                src={m.avatar_url}
+                                name={m.nickname}
+                                size="xs"
+                                frame={(m.avatar_frame as AvatarFrameId | undefined) ?? "none"}
+                                className="ring-2 ring-[#F8FAFC]"
+                              />
+                            ))}
+                          </div>
+                          <p className="thai-safe text-xs text-[#475569]">
+                            {isTh
+                              ? "สมัครใน 100 คนแรก + ช่วย 3 คลิป รับกรอบ Limited ปิดแจกถาวร"
+                              : "First 100 members + 3 Buzzes unlock the permanent Founding 100 frame"}
+                          </p>
+                        </div>
+                      ) : (
+                        <p className="thai-safe text-xs text-[#475569]">
+                          {isTh
+                            ? "สมัครใน 100 คนแรก + ช่วย 3 คลิป รับกรอบรุ่นบุกเบิก Limited ถาวร"
+                            : "Join among the first 100 + 3 Buzzes for the limited Founding 100 frame"}
+                        </p>
+                      )}
+                    </div>
+
+                    {rollCall.length > 0 ? (
+                      <div className="flex flex-wrap items-center gap-1.5 border-t border-[#E2E8F0] pt-2.5">
+                        <span className="thai-safe text-[11px] font-semibold text-[#64748B]">
+                          {isTh ? "มหาลัยที่เข้าแล้ว:" : "Active campuses:"}
+                        </span>
+                        {rollCall.slice(0, 6).map((item) => {
+                          const shortUni =
+                            formatUniversityCompact(item.university, locale) ||
+                            item.university;
+                          return (
+                            <span
+                              key={item.university}
+                              className="thai-safe tabular-nums inline-flex items-center gap-1 rounded-full border border-[#E2E8F0] bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#0F172A]"
+                            >
+                              <span>{shortUni}</span>
+                              <span className="text-[#64748B]">{item.member_count}</span>
+                            </span>
+                          );
+                        })}
+                        {rollCall.length > 6 ? (
+                          <span className="tabular-nums text-[11px] font-medium text-[#64748B]">
+                            +{rollCall.length - 6} {isTh ? "สถาบัน" : "more"}
+                          </span>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Right: Custom Flat-Vector Bee Swarm + Live 10,000 Buzz Tree */}

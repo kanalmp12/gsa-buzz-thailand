@@ -10,9 +10,16 @@ import {
 } from "@/lib/buzz";
 import { sanitizeSocialLinks } from "@/lib/social";
 import { extractGsaUserMeta } from "@/lib/gsa-meta";
+import { FOUNDING_MEMBER_LIMIT } from "@/lib/avatar-frames";
+import { fetchAllPublicUsers } from "@/lib/public-users";
 import { computeUnifiedScoringSnapshot } from "@/lib/scoring";
 import { AppShellLoader } from "@/components/shell/AppShellLoader";
-import type { ClipItem, UserProfile, WalletSummary } from "@/types/buzz";
+import type {
+  ClipItem,
+  UserPrestigeSummary,
+  UserProfile,
+  WalletSummary,
+} from "@/types/buzz";
 
 export const dynamic = "force-dynamic";
 
@@ -88,28 +95,36 @@ export default async function AuthenticatedAppLayout({
   let unifiedSnapshot: Awaited<
     ReturnType<typeof computeUnifiedScoringSnapshot>
   > | null = null;
+  let publicUserRows: Array<Record<string, unknown>> = [];
 
   try {
-    const [myClipsRes, weeklySupportRes, kudosCountRes, walletRes, snap] =
-      await Promise.all([
-        supabase
-          .from("clips")
-          .select("*")
-          .eq("creator_uid", user.id)
-          .order("created_at", { ascending: false }),
-        supabase
-          .from("supports")
-          .select("support_id", { count: "exact", head: true })
-          .eq("supporter_uid", user.id)
-          .eq("week_id", weekId),
-        supabase
-          .from("supports")
-          .select("support_id", { count: "exact", head: true })
-          .eq("creator_uid", user.id)
-          .eq("week_id", weekId),
-        supabase.rpc("get_my_wallet"),
-        computeUnifiedScoringSnapshot(supabase, user.id),
-      ]);
+    const [
+      myClipsRes,
+      weeklySupportRes,
+      kudosCountRes,
+      walletRes,
+      snap,
+      pubUsers,
+    ] = await Promise.all([
+      supabase
+        .from("clips")
+        .select("*")
+        .eq("creator_uid", user.id)
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("supports")
+        .select("support_id", { count: "exact", head: true })
+        .eq("supporter_uid", user.id)
+        .eq("week_id", weekId),
+      supabase
+        .from("supports")
+        .select("support_id", { count: "exact", head: true })
+        .eq("creator_uid", user.id)
+        .eq("week_id", weekId),
+      supabase.rpc("get_my_wallet"),
+      computeUnifiedScoringSnapshot(supabase, user.id),
+      fetchAllPublicUsers(supabase),
+    ]);
 
     myClips = ((myClipsRes.error ? [] : myClipsRes.data) ?? []) as ClipItem[];
     fallbackWeeklyBuzz = weeklySupportRes.error ? 0 : (weeklySupportRes.count ?? 0);
@@ -120,11 +135,13 @@ export default async function AuthenticatedAppLayout({
         ? ((walletRes.data[0] as Partial<WalletSummary> | undefined) ?? null)
         : ((walletRes.data as Partial<WalletSummary> | null) ?? null);
     unifiedSnapshot = snap;
+    publicUserRows = pubUsers.rows;
   } catch {
     myClips = [];
     fallbackWeeklyBuzz = 0;
     initialKudosCount = 0;
     rawWalletRow = null;
+    publicUserRows = [];
   }
 
   const unifiedUserPts = unifiedSnapshot?.userPointsByUid[user.id] ?? 0;
@@ -134,6 +151,60 @@ export default async function AuthenticatedAppLayout({
   const unifiedUserHoney = unifiedSnapshot?.userHoneyByUid[user.id] ?? 0;
 
   const rawProfile = profile as Partial<UserProfile> | null;
+  const ownGsaIdUpper = String(rawProfile?.gsa_id ?? "").trim().toUpperCase();
+
+  // Compute server-truth Prestige Summary (Founding 100 Seat, Verified Recruits, Throne Sovereign)
+  const orderedMembers = [...publicUserRows]
+    .filter((r) => typeof r.uid === "string" && r.uid.trim().length > 0)
+    .sort((a, b) => {
+      const ta = new Date(String(a.created_at ?? "2099-01-01")).getTime();
+      const tb = new Date(String(b.created_at ?? "2099-01-01")).getTime();
+      if (ta !== tb) return ta - tb;
+      return String(a.uid).localeCompare(String(b.uid));
+    });
+  const seatIndex = orderedMembers.findIndex((r) => String(r.uid) === user.id);
+  const resolvedSeat = seatIndex >= 0 ? seatIndex + 1 : orderedMembers.length + 1;
+  const foundingSeatNumber =
+    resolvedSeat >= 1 && resolvedSeat <= FOUNDING_MEMBER_LIMIT
+      ? resolvedSeat
+      : null;
+
+  let verifiedRecruitCount = 0;
+  if (ownGsaIdUpper.length >= 3) {
+    for (const r of publicUserRows) {
+      if (String(r.uid ?? "") === user.id) continue;
+      const ref = extractGsaUserMeta(r.social_links).referredBy;
+      if (ref && ref === ownGsaIdUpper) {
+        verifiedRecruitCount += 1;
+      }
+    }
+  }
+
+  const myUniEntry =
+    unifiedSnapshot?.topUniversities.find((u) => u.is_my_university) ?? null;
+  const myBossEntry =
+    unifiedSnapshot?.topBosses.find((b) => b.uid === user.id) ?? null;
+  const myUniversityRank = myUniEntry ? myUniEntry.rank : null;
+  const myBossRank = myBossEntry ? myBossEntry.rank : null;
+  const isThroneSovereign =
+    myUniversityRank === 1 || (myBossRank !== null && myBossRank <= 3);
+
+  const initialPrestige: UserPrestigeSummary = {
+    foundingSeatNumber,
+    totalMemberCount: Math.max(orderedMembers.length, resolvedSeat),
+    verifiedRecruitCount,
+    isThroneSovereign,
+    myUniversityRank,
+    myBossRank,
+  };
+
+  const rawEquipped =
+    extractGsaUserMeta(rawProfile?.social_links).equippedFrame ?? "none";
+  const resolvedEquippedFrame =
+    rawEquipped === "throne-sovereign" && !isThroneSovereign
+      ? "none"
+      : rawEquipped;
+
   const safeProfile: UserProfile = {
     uid: rawProfile?.uid ?? user.id,
     email: rawProfile?.email ?? user.email ?? "",
@@ -146,7 +217,7 @@ export default async function AuthenticatedAppLayout({
       rawProfile?.social_handle,
     ),
     avatar_url: rawProfile?.avatar_url ?? avatarUrl,
-    equipped_frame: extractGsaUserMeta(rawProfile?.social_links).equippedFrame ?? "none",
+    equipped_frame: resolvedEquippedFrame,
     total_supports_all_time: Math.max(
       rawProfile?.total_supports_all_time ?? 0,
       unifiedUserSupports,
@@ -250,6 +321,7 @@ export default async function AuthenticatedAppLayout({
       initialWeeklySupportCount={initialWallet.weekly_buzz_earned}
       initialWallet={initialWallet}
       initialKudosCount={initialKudosCount}
+      initialPrestige={initialPrestige}
       weekId={weekId}
     >
       {children}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Crown } from "lucide-react";
 import { getInitials } from "@/lib/buzz";
 import {
   getAvatarFrameDef,
@@ -51,11 +52,16 @@ export function UserAvatar({
   const showImage = cleanSrc.length > 0 && !failed;
   const initials = getInitials(name || "Ambassador");
   const frameDef = frame && frame !== "none" ? getAvatarFrameDef(frame) : null;
+  const showEmblem =
+    Boolean(frameDef?.emblemStyle) &&
+    (size === "md" || size === "lg" || size === "xl");
 
   const avatarCore = showImage ? (
     <span
       className={`inline-flex shrink-0 overflow-hidden rounded-full bg-white ${
-        frameDef ? "ring-2 ring-white" : `ring-1 ${TONE_CLASSES[highlight].split(" ").slice(-1)[0]}`
+        frameDef
+          ? "ring-2 ring-white"
+          : `ring-1 ${TONE_CLASSES[highlight].split(" ").slice(-1)[0]}`
       } ${SIZE_CLASSES[size]} ${frameDef ? "" : className}`}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -72,7 +78,9 @@ export function UserAvatar({
     <span
       aria-label={name}
       className={`inline-flex shrink-0 items-center justify-center rounded-full font-semibold ${
-        frameDef ? "ring-2 ring-white bg-[#E8F0FE] text-[#174EA6]" : `ring-1 ${TONE_CLASSES[highlight]}`
+        frameDef
+          ? "ring-2 ring-white bg-[#E8F0FE] text-[#174EA6]"
+          : `ring-1 ${TONE_CLASSES[highlight]}`
       } ${SIZE_CLASSES[size]} ${frameDef ? "" : className}`}
     >
       {initials}
@@ -89,6 +97,21 @@ export function UserAvatar({
       title={frameDef.nameTh}
     >
       {avatarCore}
+      {showEmblem && frameDef.emblemStyle === "obsidian-gold" ? (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-1.5 left-1/2 z-10 -translate-x-1/2 rounded-full border border-[#F59E0B]/80 bg-[#0F172A] px-1.5 py-[1px] text-[8px] font-extrabold leading-none tracking-tight text-[#FDE68A] shadow-sm"
+        >
+          F100
+        </span>
+      ) : showEmblem && frameDef.emblemStyle === "royal-crown" ? (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-1.5 left-1/2 z-10 flex h-4 w-4 -translate-x-1/2 items-center justify-center rounded-full border border-[#FFFBEB] bg-[#0F172A] text-[#FBBF24] shadow-sm"
+        >
+          <Crown className="h-2.5 w-2.5 stroke-[2.5]" />
+        </span>
+      ) : null}
     </span>
   );
 }

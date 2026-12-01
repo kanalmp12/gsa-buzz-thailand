@@ -254,11 +254,34 @@ export interface DirectoryMember {
   total_supports_all_time: number;
 }
 
+export interface UserPrestigeSummary {
+  foundingSeatNumber: number | null;
+  totalMemberCount: number;
+  verifiedRecruitCount: number;
+  isThroneSovereign: boolean;
+  myUniversityRank: number | null;
+  myBossRank: number | null;
+}
+
+export interface LandingActiveAvatar {
+  uid: string;
+  nickname: string;
+  avatar_url: string | null;
+  avatar_frame?: string | null;
+}
+
+export interface LandingUniversityRollCallItem {
+  university: string;
+  member_count: number;
+}
+
 export interface LandingStats {
   week_id: string;
   total_buzzes: number;
   total_clips: number;
   ambassador_count: number;
+  active_avatars?: LandingActiveAvatar[];
+  university_roll_call?: LandingUniversityRollCallItem[];
 }
 
 export type TicketState = "used" | "unlocked" | "locked";

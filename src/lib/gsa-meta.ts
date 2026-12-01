@@ -14,6 +14,7 @@ export interface GsaUserMeta {
   platform: typeof GSA_META_PLATFORM;
   bonusPoints: number;
   equippedFrame?: AvatarFrameId;
+  referredBy?: string;
   reactions: Record<string, string>;
   peerComments: GsaPeerCommentMeta[];
   updatedAt: string;
@@ -24,6 +25,7 @@ export function extractGsaUserMeta(rawSocialLinks: unknown): GsaUserMeta {
     platform: GSA_META_PLATFORM,
     bonusPoints: 0,
     equippedFrame: "none",
+    referredBy: undefined,
     reactions: {},
     peerComments: [],
     updatedAt: "",
@@ -56,10 +58,15 @@ export function extractGsaUserMeta(rawSocialLinks: unknown): GsaUserMeta {
             )
             .slice(0, 80)
         : [];
+      const rawReferredBy =
+        typeof rec.referredBy === "string" && rec.referredBy.trim().length >= 3
+          ? rec.referredBy.trim().toUpperCase().slice(0, 32)
+          : undefined;
       return {
         platform: GSA_META_PLATFORM,
         bonusPoints: Math.max(0, Math.floor(Number(rec.bonusPoints ?? 0) || 0)),
         equippedFrame: sanitizeAvatarFrameId(rec.equippedFrame),
+        referredBy: rawReferredBy,
         reactions,
         peerComments,
         updatedAt: typeof rec.updatedAt === "string" ? rec.updatedAt : "",
@@ -107,6 +114,7 @@ export function attachExistingGsaMeta(
   const hasMeta =
     meta.bonusPoints > 0 ||
     (meta.equippedFrame && meta.equippedFrame !== "none") ||
+    Boolean(meta.referredBy) ||
     Object.keys(meta.reactions).length > 0 ||
     meta.peerComments.length > 0;
   if (!hasMeta) return cleanLinks;

@@ -14,6 +14,8 @@ import {
   Award,
   Building2,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Crown,
   Flame,
@@ -141,6 +143,7 @@ export function CommunityClient({
   >("live");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedUniversity, setSelectedUniversity] = useState<string>("ALL");
+  const [showAllUniversities, setShowAllUniversities] = useState(false);
 
   // Live leaderboards & Hall of Fame state (supports immediate update after Owner edits)
   const [liveLeaderboards, setLiveLeaderboards] =
@@ -524,79 +527,13 @@ export function CommunityClient({
         {/* TIER 1: Week 7 Live Arena (University Podium First -> Individual Top 10 Bosses) */}
         <M3eTabPanel slot="panel" id="panel-live">
           <div className="flex flex-col gap-8 pt-4">
-            {/* Section 1A: Live Weekly University Arena (University Pride First) — 3-Step Sports Podium | 2 | 1 | 3 | */}
-            <section className="flex flex-col gap-4">
+            {/* Section 1A: Championship University Throne Stage + Collapsible Top 10 League */}
+            <section className="flex flex-col gap-5">
               <RivalAlertStrip
                 alert={rivalAlert}
                 locale={locale}
                 actionHref="/hub"
               />
-
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="thai-safe inline-flex items-center gap-2 text-base font-bold text-[#0F172A]">
-                    <Building2 className="h-4 w-4 text-[#1A73E8] stroke-[2]" aria-hidden="true" />
-                    <span>
-                      {locale === "th"
-                        ? `โพเดียมชิงแชมป์มหาลัย · Week ${campaignWeek}`
-                        : `Week ${campaignWeek} University Podium`}
-                    </span>
-                  </h2>
-                  <p className="thai-safe text-xs text-[#64748B]">
-                    {locale === "th"
-                      ? "คะแนนเดียวเป็นกลางทุกสถาบัน · ทีมหลายคนยิ่งช่วยกันแต้มยิ่งเพิ่ม และมหาลัยคนน้อยสู้ได้อย่างสมดุล"
-                      : "One unified campus score — teamwork always adds up while solo campuses stay fairly balanced."}
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  {topUniversities.length > 0 ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const myUni =
-                          topUniversities.find((u) => u.is_my_university) ??
-                          topUniversities[0];
-                        const shortUni =
-                          formatUniversityCompact(myUni.university, locale) ||
-                          myUni.university;
-                        openStoryModal({
-                          kind: "UNIVERSITY",
-                          eyebrow: `WEEK ${campaignWeek} UNIVERSITY PODIUM`,
-                          headline: `#${myUni.rank} ${shortUni} · ${myUni.weekly_buzz_more.toLocaleString()} PTS`,
-                          subline: isTh
-                            ? `รวมพลังเพื่อน ${myUni.contributor_count} คน ช่วยดันคะแนนมหาลัย`
-                            : `${myUni.contributor_count} campus ambassadors carrying the leaderboard`,
-                          name:
-                            profile.nickname ||
-                            profile.email.split("@")[0] ||
-                            "GSA Ambassador",
-                          university: myUni.university,
-                          gsaId: profile.gsa_id,
-                          avatarUrl: profile.avatar_url,
-                          streakCount: habitState.streakCount,
-                        });
-                      }}
-                      className="thai-safe inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-[#111315] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#1E293B]"
-                    >
-                      <Share2 className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
-                      <span>{isTh ? "แชร์ลง IG Story" : "IG Story"}</span>
-                    </button>
-                  ) : null}
-                  <SquadReferralButton variant="compact" />
-                </div>
-              </div>
-
-              {/* #1 University Priority Buff Banner */}
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#1A73E8]/25 bg-[#F0F7FF] px-3.5 py-2.5 text-xs text-[#174EA6]">
-                <span className="thai-safe inline-flex items-center gap-2 font-semibold">
-                  <ShieldCheck className="h-4 w-4 shrink-0 stroke-[2]" aria-hidden="true" />
-                  <span>
-                    {locale === "th"
-                      ? `บัฟพิเศษมหาลัยอันดับ 1 (+Priority): สมาชิกทุกคนของ${topUniversities[0] ? ` ${formatUniversityCompact(topUniversities[0].university, locale) || topUniversities[0].university}` : "มหาลัยอันดับ 1"} จะได้สิทธิ์ดันคลิปขึ้นคิวหน้าสุด (ต่อจากคลื่น 2x Bounty)`
-                      : `#1 University Priority Buff (+Priority): All members of ${topUniversities[0] ? formatUniversityCompact(topUniversities[0].university, locale) || topUniversities[0].university : "the #1 university"} get boosted Focus Queue priority.`}
-                  </span>
-                </span>
-              </div>
 
               {topUniversities.length === 0 ? (
                 <div className="rounded-2xl border border-[#E2E8F0] bg-white px-4 py-8 text-center">
@@ -609,243 +546,481 @@ export function CommunityClient({
                 </div>
               ) : (
                 <>
-                  {/* 3-Step Sports Podium: | 2 | 1 | 3 | */}
+                  {/* Screenshot-Ready Obsidian & Gold Championship Throne Stage */}
                   {(() => {
                     const first = topUniversities[0] ?? null;
                     const second = topUniversities[1] ?? null;
                     const third = topUniversities[2] ?? null;
+                    const leaderPts = first?.weekly_buzz_more ?? 0;
+
                     const podiumSlots = [
                       {
                         place: 2 as const,
                         entry: second,
-                        stepHeight: "min-h-[124px] sm:min-h-[144px]",
-                        pedestalBg: "bg-[#F1F5F9] border-[#CBD5E1]",
-                        badgeBg: "bg-[#E2E8F0] text-[#334155]",
-                        accentInk: "text-[#334155]",
+                        stepHeight: "min-h-[138px] sm:min-h-[164px]",
+                        pedestalClass:
+                          "border-white/15 bg-gradient-to-b from-slate-800/90 to-slate-900/95",
+                        rankClass: "text-slate-200",
+                        badgeClass:
+                          "bg-slate-200 text-slate-900",
+                        labelTh: "รองแชมป์",
+                        labelEn: "Runner-up",
                       },
                       {
                         place: 1 as const,
                         entry: first,
-                        stepHeight: "min-h-[164px] sm:min-h-[192px]",
-                        pedestalBg:
-                          "bg-[#FFFBEB] border-[#FBBC04] shadow-[0_8px_24px_-12px_rgba(251,188,4,0.45)]",
-                        badgeBg: "bg-[#FBBC04] text-[#451A03]",
-                        accentInk: "text-[#9A4A00]",
+                        stepHeight: "min-h-[182px] sm:min-h-[214px]",
+                        pedestalClass:
+                          "border-[#F59E0B]/70 bg-gradient-to-b from-[#2A1F0A] via-[#1B170F] to-[#0F172A] shadow-[0_12px_36px_-10px_rgba(245,158,11,0.45)]",
+                        rankClass: "text-[#FDE68A]",
+                        badgeClass:
+                          "bg-[#FBBC04] text-[#451A03] shadow-[0_0_16px_rgba(251,188,4,0.5)]",
+                        labelTh: "ครองบัลลังก์ #1",
+                        labelEn: "Reigning #1",
                       },
                       {
                         place: 3 as const,
                         entry: third,
-                        stepHeight: "min-h-[104px] sm:min-h-[120px]",
-                        pedestalBg: "bg-[#FFF7ED] border-[#FDBA74]",
-                        badgeBg: "bg-[#FED7AA] text-[#9A3412]",
-                        accentInk: "text-[#9A3412]",
+                        stepHeight: "min-h-[118px] sm:min-h-[140px]",
+                        pedestalClass:
+                          "border-[#D97706]/35 bg-gradient-to-b from-[#251A13] to-slate-900/95",
+                        rankClass: "text-[#FDBA74]",
+                        badgeClass:
+                          "bg-[#FDBA74] text-[#431407]",
+                        labelTh: "อันดับ 3",
+                        labelEn: "3rd Place",
                       },
                     ];
 
                     return (
                       <div
                         aria-label={
-                          locale === "th"
-                            ? "โพเดียมมหาวิทยาลัยอันดับ 1 ถึง 3"
-                            : "Top 3 University Podium"
+                          isTh
+                            ? "บัลลังก์ชิงแชมป์มหาวิทยาลัยอันดับ 1 ถึง 3"
+                            : "Championship University Throne Stage"
                         }
-                        className="grid grid-cols-3 items-end gap-2.5 pt-2 sm:gap-4"
+                        className="relative overflow-hidden rounded-3xl border border-[#1E293B] bg-[#0B1220] px-4 pb-0 pt-5 text-white shadow-[0_20px_50px_-20px_rgba(15,23,42,0.55)] sm:px-6 sm:pt-6"
                       >
-                        {podiumSlots.map((slot) => {
-                          const uni = slot.entry;
-                          const shortName = uni
-                            ? formatUniversityCompact(uni.university, locale) ||
-                              uni.university
-                            : "—";
-                          return (
-                            <div
-                              key={slot.place}
-                              className="flex flex-col items-center gap-2"
-                            >
-                              {/* Floating Label Above Step */}
-                              <div className="flex flex-col items-center text-center">
-                                <span
-                                  className={`inline-flex h-8 w-8 items-center justify-center rounded-full ${slot.badgeBg}`}
-                                >
-                                  {slot.place === 1 ? (
-                                    <Trophy className="h-4 w-4 stroke-[2]" aria-hidden="true" />
-                                  ) : slot.place === 2 ? (
-                                    <Medal className="h-4 w-4 stroke-[2]" aria-hidden="true" />
-                                  ) : (
-                                    <Award className="h-4 w-4 stroke-[2]" aria-hidden="true" />
-                                  )}
-                                </span>
-                                <p className="thai-safe mt-1.5 line-clamp-2 max-w-[14ch] text-xs font-semibold text-[#0F172A] sm:text-sm">
-                                  {shortName}
-                                </p>
-                                {uni?.is_my_university ? (
-                                  <span className="mt-0.5 rounded-full bg-[#1A73E8] px-2 py-0.5 text-[10px] font-semibold text-white">
-                                    {t.community.myUniBadge}
-                                  </span>
-                                ) : null}
-                              </div>
+                        {/* Subtle ambient gold spotlight behind #1 */}
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute -top-24 left-1/2 h-56 w-80 -translate-x-1/2 rounded-full bg-[#FBBC04]/15 blur-3xl"
+                        />
 
-                              {/* Pedestal Step */}
+                        {/* Throne Header + Share CTA */}
+                        <div className="relative z-10 flex flex-wrap items-start justify-between gap-3 pb-5">
+                          <div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="inline-flex items-center gap-1 rounded-full border border-[#FBBC04]/40 bg-[#FBBC04]/15 px-2.5 py-0.5 text-[10px] font-bold tracking-wider text-[#FDE68A]">
+                                <Crown className="h-3 w-3 stroke-[2.2]" aria-hidden="true" />
+                                <span>WEEK {campaignWeek} THRONE</span>
+                              </span>
+                              <span className="tabular-nums text-[11px] font-medium text-slate-400">
+                                {topUniversities.length} {isTh ? "สถาบันร่วมชิงชัย" : "campuses competing"}
+                              </span>
+                            </div>
+                            <h2 className="thai-safe mt-1.5 text-lg font-bold tracking-tight text-white sm:text-xl">
+                              {isTh
+                                ? "บัลลังก์รางวัลมหาวิทยาลัย GSA Thailand"
+                                : "GSA Thailand University Throne"}
+                            </h2>
+                            <p className="thai-safe mt-0.5 text-xs text-slate-400">
+                              {isTh
+                                ? "อันดับ 1 รับบัฟ +Priority ดันคลิปทั้งมหาลัยขึ้นคิวหน้า และปลดล็อกกรอบราชันย์บัลลังก์"
+                                : "#1 campus unlocks +Priority Focus Queue and the Throne Sovereign frame for all members."}
+                            </p>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const myUni =
+                                  topUniversities.find((u) => u.is_my_university) ??
+                                  topUniversities[0];
+                                const shortUni =
+                                  formatUniversityCompact(myUni.university, locale) ||
+                                  myUni.university;
+                                openStoryModal({
+                                  kind: "UNIVERSITY",
+                                  eyebrow: `WEEK ${campaignWeek} UNIVERSITY THRONE`,
+                                  headline: `#${myUni.rank} ${shortUni} · ${myUni.weekly_buzz_more.toLocaleString()} PTS`,
+                                  subline: isTh
+                                    ? `รวมพลังเพื่อน ${myUni.contributor_count} คน ช่วยดันบัลลังก์มหาลัย`
+                                    : `${myUni.contributor_count} campus ambassadors carrying the throne`,
+                                  name:
+                                    profile.nickname ||
+                                    profile.email.split("@")[0] ||
+                                    "GSA Ambassador",
+                                  university: myUni.university,
+                                  gsaId: profile.gsa_id,
+                                  avatarUrl: profile.avatar_url,
+                                  streakCount: habitState.streakCount,
+                                });
+                              }}
+                              className="taste-btn thai-safe inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full bg-[#FBBC04] px-3.5 text-xs font-bold text-[#451A03] transition-colors hover:bg-[#F59E0B]"
+                            >
+                              <Share2 className="h-3.5 w-3.5 stroke-[2.2]" aria-hidden="true" />
+                              <span>{isTh ? "แชร์บัลลังก์ลงสตอรี่" : "Share Throne"}</span>
+                            </button>
+                            <SquadReferralButton variant="compact" tone="dark" />
+                          </div>
+                        </div>
+
+                        {/* 3-Step Championship Podium | 2 | 1 | 3 | */}
+                        <div className="relative z-10 grid grid-cols-3 items-end gap-2 sm:gap-4">
+                          {podiumSlots.map((slot) => {
+                            const uni = slot.entry;
+                            const shortName = uni
+                              ? formatUniversityCompact(uni.university, locale) ||
+                                uni.university
+                              : "—";
+                            const gapToFirst =
+                              uni && slot.place > 1
+                                ? Math.max(0, leaderPts - uni.weekly_buzz_more)
+                                : 0;
+
+                            return (
                               <div
-                                className={`flex w-full flex-col items-center justify-between rounded-t-2xl border border-b-0 px-2 py-3 text-center sm:px-4 sm:py-4 ${slot.stepHeight} ${slot.pedestalBg} ${
-                                  uni?.is_my_university
-                                    ? "ring-2 ring-[#1A73E8]/50"
-                                    : ""
-                                }`}
+                                key={slot.place}
+                                className="flex flex-col items-center gap-2.5"
                               >
-                                <span
-                                  className={`tabular-nums text-2xl font-bold tracking-tight sm:text-3xl ${slot.accentInk}`}
+                                {/* Floating Crest + University Name */}
+                                <div className="flex flex-col items-center text-center">
+                                  <span
+                                    className={`inline-flex h-9 w-9 items-center justify-center rounded-full ${slot.badgeClass}`}
+                                  >
+                                    {slot.place === 1 ? (
+                                      <Trophy className="h-4 w-4 stroke-[2.2]" aria-hidden="true" />
+                                    ) : slot.place === 2 ? (
+                                      <Medal className="h-4 w-4 stroke-[2]" aria-hidden="true" />
+                                    ) : (
+                                      <Award className="h-4 w-4 stroke-[2]" aria-hidden="true" />
+                                    )}
+                                  </span>
+                                  <p className="thai-safe mt-1.5 line-clamp-2 max-w-[14ch] text-xs font-bold text-white sm:text-sm">
+                                    {shortName}
+                                  </p>
+                                  {uni?.is_my_university ? (
+                                    <span className="mt-1 rounded-full bg-[#1A73E8] px-2 py-0.5 text-[10px] font-semibold text-white">
+                                      {t.community.myUniBadge}
+                                    </span>
+                                  ) : (
+                                    <span className="thai-safe mt-0.5 text-[10px] font-medium text-slate-400">
+                                      {isTh ? slot.labelTh : slot.labelEn}
+                                    </span>
+                                  )}
+                                </div>
+
+                                {/* Pedestal Block */}
+                                <div
+                                  className={`flex w-full flex-col items-center justify-between rounded-t-2xl border border-b-0 px-2 py-3.5 text-center sm:px-4 sm:py-4 ${slot.stepHeight} ${slot.pedestalClass} ${
+                                    uni?.is_my_university
+                                      ? "ring-2 ring-[#3B82F6]/70"
+                                      : ""
+                                  }`}
                                 >
-                                  #{slot.place}
-                                </span>
-                                <div className="flex flex-col items-center gap-0.5">
-                                  <span className="tabular-nums text-sm font-bold text-[#0F172A] sm:text-base">
-                                    {uni
-                                      ? uni.weekly_buzz_more.toLocaleString()
-                                      : "0"}
-                                  </span>
-                                  <span className="text-[10px] font-medium text-[#64748B] sm:text-xs">
-                                    Buzz More
-                                  </span>
-                                  {uni ? (
-                                    <div className="mt-1 flex flex-col items-center gap-1">
-                                      {uni.top_contributor_avatars &&
-                                      uni.top_contributor_avatars.length > 0 ? (
-                                        <div className="flex items-center -space-x-1.5">
-                                          {uni.top_contributor_avatars
-                                            .slice(0, 3)
-                                            .map((c) => (
-                                              <UserAvatar
-                                                key={c.uid}
-                                                src={resolveAvatarUrl(
-                                                  c.uid,
-                                                  c.avatar_url,
-                                                )}
-                                                name={c.nickname}
-                                                size="xs"
-                                                frame={resolveFrame(c.uid, c.avatar_frame)}
-                                                className="ring-2 ring-white"
-                                              />
-                                            ))}
-                                        </div>
-                                      ) : null}
-                                      <span className="tabular-nums text-[10px] text-[#64748B]">
-                                        {uni.contributor_count}{" "}
-                                        {locale === "th" ? "คน" : "peers"}
+                                  <div className="flex flex-col items-center gap-1">
+                                    <span
+                                      className={`tabular-nums text-2xl font-extrabold tracking-tight sm:text-3xl ${slot.rankClass}`}
+                                    >
+                                      #{slot.place}
+                                    </span>
+                                    {slot.place === 1 && uni ? (
+                                      <span className="inline-flex items-center gap-1 rounded-full bg-[#FBBC04]/20 px-2 py-0.5 text-[10px] font-semibold text-[#FDE68A]">
+                                        <ShieldCheck className="h-2.5 w-2.5 stroke-[2.2]" aria-hidden="true" />
+                                        <span>+Priority</span>
                                       </span>
-                                    </div>
-                                  ) : null}
+                                    ) : null}
+                                  </div>
+
+                                  <div className="flex flex-col items-center gap-1">
+                                    <span className="tabular-nums text-base font-extrabold text-white sm:text-lg">
+                                      {uni
+                                        ? uni.weekly_buzz_more.toLocaleString()
+                                        : "0"}
+                                    </span>
+                                    <span className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
+                                      PTS
+                                    </span>
+
+                                    {gapToFirst > 0 ? (
+                                      <span className="tabular-nums text-[10px] font-medium text-slate-400">
+                                        {isTh
+                                          ? `ตาม #1 · ${gapToFirst.toLocaleString()}`
+                                          : `-${gapToFirst.toLocaleString()} to #1`}
+                                      </span>
+                                    ) : null}
+
+                                    {uni ? (
+                                      <div className="mt-1 flex flex-col items-center gap-1">
+                                        {uni.top_contributor_avatars &&
+                                        uni.top_contributor_avatars.length > 0 ? (
+                                          <div className="flex items-center -space-x-1.5">
+                                            {uni.top_contributor_avatars
+                                              .slice(0, 3)
+                                              .map((c) => (
+                                                <UserAvatar
+                                                  key={c.uid}
+                                                  src={resolveAvatarUrl(
+                                                    c.uid,
+                                                    c.avatar_url,
+                                                  )}
+                                                  name={c.nickname}
+                                                  size="xs"
+                                                  frame={resolveFrame(
+                                                    c.uid,
+                                                    c.avatar_frame,
+                                                  )}
+                                                  className="ring-2 ring-[#0B1220]"
+                                                />
+                                              ))}
+                                          </div>
+                                        ) : null}
+                                        <span className="tabular-nums text-[10px] text-slate-400">
+                                          {uni.contributor_count}{" "}
+                                          {isTh ? "คน" : "peers"}
+                                        </span>
+                                      </div>
+                                    ) : null}
+                                  </div>
                                 </div>
                               </div>
-                            </div>
-                          );
-                        })}
+                            );
+                          })}
+                        </div>
                       </div>
                     );
                   })()}
 
-                  {/* Full University Standings Table */}
-                  <div className="overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white">
-                    <table className="w-full border-collapse text-left text-sm">
-                      <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs font-semibold text-[#475569]">
-                        <tr>
-                          <th className="px-4 py-3">#</th>
-                          <th className="px-4 py-3">
-                            {locale === "th" ? "มหาวิทยาลัย" : "University"}
-                          </th>
-                          <th className="px-4 py-3 text-right">
-                            {locale === "th" ? "ผู้ร่วมดัน" : "Contributors"}
-                          </th>
-                          <th className="px-4 py-3 text-right">Honey</th>
-                          <th className="px-4 py-3 text-right">{locale === "th" ? "คะแนนมหาลัย" : "Campus Score"}</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-[#E2E8F0]">
-                        {topUniversities.map((uni) => {
-                          const displayName =
-                            formatUniversityDisplay(uni.university, locale) ||
-                            uni.university;
-                          return (
-                            <tr
-                              key={uni.university}
-                              className={
-                                uni.is_my_university ? "bg-[#FFFBEB]" : ""
-                              }
-                            >
-                              <td className="tabular-nums px-4 py-3 font-bold text-[#0F172A]">
-                                #{uni.rank}
-                              </td>
-                              <td className="thai-safe px-4 py-3 font-semibold text-[#0F172A]">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <span>{displayName}</span>
-                                  {uni.is_my_university ? (
-                                    <span className="rounded-md bg-[#FBBC04] px-1.5 py-0.5 text-[11px] font-bold text-[#451A03]">
-                                      {t.community.myUniBadge}
+                  {/* Collapsible Top 10 University League Table (#11+ tucked behind toggle) */}
+                  {(() => {
+                    const TOP_LIMIT = 10;
+                    const visibleUniversities = showAllUniversities
+                      ? topUniversities
+                      : topUniversities.slice(0, TOP_LIMIT);
+                    const hiddenCount = Math.max(
+                      0,
+                      topUniversities.length - TOP_LIMIT,
+                    );
+                    const myUniOutsideTop10 =
+                      !showAllUniversities
+                        ? topUniversities.find(
+                            (u) => u.is_my_university && u.rank > TOP_LIMIT,
+                          ) ?? null
+                        : null;
+                    const tenthUniScore =
+                      topUniversities[TOP_LIMIT - 1]?.weekly_buzz_more ?? 0;
+
+                    return (
+                      <div className="flex flex-col gap-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <Building2
+                              className="h-4 w-4 text-[#1A73E8] stroke-[2]"
+                              aria-hidden="true"
+                            />
+                            <h3 className="thai-safe text-sm font-bold text-[#0F172A]">
+                              {isTh
+                                ? `ตารางลีคมหาวิทยาลัย · Top ${Math.min(TOP_LIMIT, topUniversities.length)}`
+                                : `University League · Top ${Math.min(TOP_LIMIT, topUniversities.length)}`}
+                            </h3>
+                          </div>
+                          <span className="thai-safe text-xs text-[#64748B]">
+                            {isTh
+                              ? "คะแนนเดียวเป็นกลางทุกสถาบัน"
+                              : "One unified campus score"}
+                          </span>
+                        </div>
+
+                        <div className="overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+                          <table className="w-full border-collapse text-left text-sm">
+                            <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs font-semibold text-[#475569]">
+                              <tr>
+                                <th className="px-4 py-3">#</th>
+                                <th className="px-4 py-3">
+                                  {isTh ? "มหาวิทยาลัย" : "University"}
+                                </th>
+                                <th className="px-4 py-3 text-right">
+                                  {isTh ? "ผู้ร่วมดัน" : "Members"}
+                                </th>
+                                <th className="px-4 py-3 text-right">Honey</th>
+                                <th className="px-4 py-3 text-right">
+                                  {isTh ? "คะแนนมหาลัย" : "Score"}
+                                </th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-[#F1F5F9]">
+                              {visibleUniversities.map((uni) => {
+                                const displayName =
+                                  formatUniversityDisplay(uni.university, locale) ||
+                                  uni.university;
+                                return (
+                                  <tr
+                                    key={uni.university}
+                                    className={
+                                      uni.is_my_university
+                                        ? "bg-[#FFFBEB]"
+                                        : uni.rank <= 3
+                                          ? "bg-[#FAFCFF]"
+                                          : ""
+                                    }
+                                  >
+                                    <td className="tabular-nums px-4 py-3 font-bold text-[#0F172A]">
+                                      <span
+                                        className={`inline-flex h-6 min-w-[26px] items-center justify-center rounded-md px-1.5 text-xs font-bold ${
+                                          uni.rank === 1
+                                            ? "bg-[#0F172A] text-[#FDE68A]"
+                                            : uni.rank === 2
+                                              ? "bg-[#E2E8F0] text-[#1E293B]"
+                                              : uni.rank === 3
+                                                ? "bg-[#FFEDD5] text-[#9A3412]"
+                                                : "text-[#475569]"
+                                        }`}
+                                      >
+                                        #{uni.rank}
+                                      </span>
+                                    </td>
+                                    <td className="thai-safe px-4 py-3 font-semibold text-[#0F172A]">
+                                      <div className="flex flex-wrap items-center gap-2">
+                                        <span>{displayName}</span>
+                                        {uni.is_my_university ? (
+                                          <span className="rounded-md bg-[#FBBC04] px-1.5 py-0.5 text-[11px] font-bold text-[#451A03]">
+                                            {t.community.myUniBadge}
+                                          </span>
+                                        ) : null}
+                                        {uni.contributor_count === 1 ? (
+                                          <span className="rounded-md bg-[#E8F0FE] px-1.5 py-0.5 text-[10px] font-semibold text-[#174EA6]">
+                                            Solo Hero
+                                          </span>
+                                        ) : null}
+                                      </div>
+                                    </td>
+                                    <td className="tabular-nums px-4 py-3 text-right text-[#475569]">
+                                      <div className="inline-flex items-center justify-end gap-2">
+                                        {uni.top_contributor_avatars &&
+                                        uni.top_contributor_avatars.length > 0 ? (
+                                          <span className="hidden items-center -space-x-1.5 sm:inline-flex">
+                                            {uni.top_contributor_avatars
+                                              .slice(0, 3)
+                                              .map((c) => (
+                                                <UserAvatar
+                                                  key={c.uid}
+                                                  src={resolveAvatarUrl(
+                                                    c.uid,
+                                                    c.avatar_url,
+                                                  )}
+                                                  name={c.nickname}
+                                                  size="xs"
+                                                  frame={resolveFrame(
+                                                    c.uid,
+                                                    c.avatar_frame,
+                                                  )}
+                                                  className="ring-2 ring-white"
+                                                />
+                                              ))}
+                                          </span>
+                                        ) : null}
+                                        <span>{uni.contributor_count}</span>
+                                      </div>
+                                    </td>
+                                    <td className="tabular-nums px-4 py-3 text-right font-medium text-[#B45309]">
+                                      {uni.total_honey}
+                                    </td>
+                                    <td className="tabular-nums px-4 py-3 text-right font-bold text-[#1A73E8]">
+                                      {uni.weekly_buzz_more.toLocaleString()}
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+
+                          {/* Pinned Own-University Strip if Ranked #11+ while Collapsed */}
+                          {myUniOutsideTop10 ? (
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#FBBC04]/50 bg-[#FFFBEB] px-4 py-3 text-xs">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="tabular-nums rounded-md bg-[#0F172A] px-2 py-0.5 font-bold text-[#FDE68A]">
+                                  #{myUniOutsideTop10.rank}
+                                </span>
+                                <span className="thai-safe font-bold text-[#0F172A]">
+                                  {formatUniversityDisplay(
+                                    myUniOutsideTop10.university,
+                                    locale,
+                                  ) || myUniOutsideTop10.university}
+                                </span>
+                                <span className="thai-safe text-[#9A4A00]">
+                                  {isTh
+                                    ? `อีก ${Math.max(1, tenthUniScore - myUniOutsideTop10.weekly_buzz_more + 1).toLocaleString()} แต้มติด Top 10`
+                                    : `${Math.max(1, tenthUniScore - myUniOutsideTop10.weekly_buzz_more + 1).toLocaleString()} pts to Top 10`}
+                                </span>
+                              </div>
+                              <span className="tabular-nums font-bold text-[#1A73E8]">
+                                {myUniOutsideTop10.weekly_buzz_more.toLocaleString()} pts
+                              </span>
+                            </div>
+                          ) : null}
+
+                          {/* Expand / Collapse All Universities Button */}
+                          {hiddenCount > 0 ? (
+                            <div className="border-t border-[#F1F5F9] bg-[#F8FAFC] px-4 py-2.5 text-center">
+                              <button
+                                type="button"
+                                aria-expanded={showAllUniversities}
+                                onClick={() =>
+                                  setShowAllUniversities((prev) => !prev)
+                                }
+                                className="taste-btn thai-safe inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full border border-[#CBD5E1] bg-white px-4 text-xs font-semibold text-[#0F172A] hover:bg-[#F1F5F9]"
+                              >
+                                {showAllUniversities ? (
+                                  <>
+                                    <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                                    <span>
+                                      {isTh ? "พับเหลือ Top 10" : "Collapse to Top 10"}
                                     </span>
-                                  ) : null}
-                                  {uni.contributor_count === 1 ? (
-                                    <span className="rounded-md bg-[#E8F0FE] px-1.5 py-0.5 text-[10px] font-semibold text-[#174EA6]">
-                                      Solo Hero
+                                  </>
+                                ) : (
+                                  <>
+                                    <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                                    <span>
+                                      {isTh
+                                        ? `ดูอันดับมหาลัยทั้งหมด (+${hiddenCount} มหาลัย)`
+                                        : `Show all universities (+${hiddenCount} more)`}
                                     </span>
-                                  ) : null}
-                                </div>
-                              </td>
-                              <td className="tabular-nums px-4 py-3 text-right text-[#475569]">
-                                <div className="inline-flex items-center justify-end gap-2">
-                                  {uni.top_contributor_avatars &&
-                                  uni.top_contributor_avatars.length > 0 ? (
-                                    <span className="hidden items-center -space-x-1.5 sm:inline-flex">
-                                      {uni.top_contributor_avatars
-                                        .slice(0, 3)
-                                        .map((c) => (
-                                          <UserAvatar
-                                            key={c.uid}
-                                            src={resolveAvatarUrl(
-                                              c.uid,
-                                              c.avatar_url,
-                                            )}
-                                            name={c.nickname}
-                                            size="xs"
-                                            frame={resolveFrame(c.uid, c.avatar_frame)}
-                                            className="ring-2 ring-white"
-                                          />
-                                        ))}
-                                    </span>
-                                  ) : null}
-                                  <span>{uni.contributor_count}</span>
-                                </div>
-                              </td>
-                              <td className="tabular-nums px-4 py-3 text-right font-medium text-[#B45309]">
-                                {uni.total_honey}
-                              </td>
-                              <td className="tabular-nums px-4 py-3 text-right font-bold text-[#1A73E8]">
-                                {uni.weekly_buzz_more.toLocaleString()}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
+                                  </>
+                                )}
+                              </button>
+                            </div>
+                          ) : null}
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </>
               )}
             </section>
 
-            {/* Section 1B: Top 10 Live Weekly Bosses (Individual) */}
+            {/* Section 1B: Top 10 League Aces (Individual Champions Spotlight) */}
             <section className="flex flex-col gap-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="thai-safe inline-flex items-center gap-2 text-base font-bold text-[#0F172A]">
                     <Crown className="h-4 w-4 text-[#B45309] stroke-[2]" aria-hidden="true" />
-                    <span>Week {campaignWeek} Live Weekly Boss (Top 10)</span>
+                    <span>
+                      {isTh
+                        ? `ทำเนียบคนเก่งของลีค · Week ${campaignWeek} (Top 10)`
+                        : `Week ${campaignWeek} League Aces (Top 10)`}
+                    </span>
                   </h2>
-                  <p className="thai-safe text-xs text-[#475569]">
-                    {t.community.bossInfoBanner}
+                  <p className="thai-safe text-xs text-[#64748B]">
+                    {isTh
+                      ? "Top 3 รายบุคคลปลดล็อกกรอบราชันย์บัลลังก์ (Throne Sovereign) ตลอดสัปดาห์"
+                      : "Top 3 weekly individual leaders unlock the dynamic Throne Sovereign frame."}
                   </p>
                 </div>
-                <span className="tabular-nums rounded-lg bg-[#F1F5F9] px-2.5 py-1 text-xs font-medium text-[#475569]">
+                <span className="tabular-nums rounded-full border border-[#E2E8F0] bg-white px-3 py-1 text-xs font-medium text-[#475569]">
                   {t.ticketBar.endsIn}{" "}
-                  {locale === "th" ? countdown.formattedTh : countdown.formatted}
+                  {isTh ? countdown.formattedTh : countdown.formatted}
                 </span>
               </div>
 
@@ -875,10 +1050,21 @@ export function CommunityClient({
                 </M3eCard>
               ) : (
                 <>
-                  {/* Top 3 Boss Podium */}
-                  <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                  {/* Top 3 Championship Individual Spotlight Cards */}
+                  <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
                     {topThreeBosses.map((entry) => {
-                      const theme = getPodiumTheme(entry.rank);
+                      const isChampion = entry.rank === 1;
+                      const isSecond = entry.rank === 2;
+                      const cardSurface = isChampion
+                        ? "border-[#F59E0B]/70 bg-gradient-to-br from-[#0F172A] via-[#131C31] to-[#1F1A0E] text-white shadow-[0_14px_34px_-14px_rgba(15,23,42,0.55)]"
+                        : isSecond
+                          ? "border-[#CBD5E1] bg-gradient-to-b from-[#F8FAFC] to-white text-[#0F172A]"
+                          : "border-[#FDBA74]/80 bg-gradient-to-b from-[#FFF7ED] to-white text-[#0F172A]";
+                      const rankPill = isChampion
+                        ? "bg-[#FBBC04] text-[#451A03]"
+                        : isSecond
+                          ? "bg-[#E2E8F0] text-[#0F172A]"
+                          : "bg-[#FED7AA] text-[#9A3412]";
                       const compactUni =
                         formatUniversityCompact(entry.university, locale) ||
                         entry.university;
@@ -890,6 +1076,14 @@ export function CommunityClient({
                       const matchedDirMember = directory.find(
                         (m) => m.uid === entry.uid,
                       );
+                      const resolvedFrameId = resolveFrame(
+                        entry.uid,
+                        entry.avatar_frame,
+                      );
+                      const frameDef =
+                        resolvedFrameId !== "none"
+                          ? getAvatarFrameDef(resolvedFrameId)
+                          : null;
 
                       return (
                         <div
@@ -899,28 +1093,36 @@ export function CommunityClient({
                               void handleOpenMemberProfile(matchedDirMember);
                             }
                           }}
-                          className={`taste-card-interactive flex flex-col justify-between gap-3 rounded-2xl border p-4 transition-all ${theme.cardClass} ${
+                          className={`taste-card-interactive gsa-card-rise flex flex-col justify-between gap-3.5 rounded-2xl border p-4 transition-all ${cardSurface} ${
                             matchedDirMember ? "cursor-pointer" : ""
                           } ${entry.is_self ? "ring-2 ring-[#1A73E8]" : ""}`}
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span
-                              className={`tabular-nums inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold ${theme.badgeClass}`}
+                              className={`tabular-nums inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${rankPill}`}
                             >
-                              {entry.rank === 1 ? (
-                                <Crown className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
-                              ) : null}
+                              {isChampion ? (
+                                <Crown className="h-3.5 w-3.5 stroke-[2.2]" aria-hidden="true" />
+                              ) : isSecond ? (
+                                <Medal className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+                              ) : (
+                                <Award className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+                              )}
                               <span>
-                                {t.community.rankLabel}
-                                {entry.rank}
+                                {isChampion
+                                  ? isTh
+                                    ? "แชมป์อันดับ #1"
+                                    : "Champion #1"
+                                  : `${t.community.rankLabel}${entry.rank}`}
                               </span>
                             </span>
+
                             <div
                               className="flex items-center gap-1.5"
                               onClick={(e) => e.stopPropagation()}
                             >
                               {entry.is_self ? (
-                                <span className="rounded-md bg-[#1A73E8] px-2 py-1 text-xs font-medium text-white">
+                                <span className="rounded-full bg-[#1A73E8] px-2.5 py-0.5 text-[11px] font-semibold text-white">
                                   {t.community.youBadge}
                                 </span>
                               ) : null}
@@ -931,7 +1133,7 @@ export function CommunityClient({
                                 onClick={() =>
                                   openStoryModal({
                                     kind: "LEADERBOARD",
-                                    eyebrow: `WEEK ${campaignWeek} TOP BOSS #${entry.rank}`,
+                                    eyebrow: `WEEK ${campaignWeek} LEAGUE ACE #${entry.rank}`,
                                     headline: `#${entry.rank} · ${entry.weekly_buzz_more.toLocaleString()} PTS`,
                                     subline: `${entry.weekly_honey_earned} Honey · ${entry.weekly_support_count} Buzzes`,
                                     name: entry.nickname,
@@ -947,24 +1149,28 @@ export function CommunityClient({
                                       : "gsa-buzz-thailand.vercel.app",
                                   })
                                 }
-                                className="flex h-7 w-7 items-center justify-center rounded-full border border-black/10 bg-white/80 text-[#111315] transition-colors hover:bg-white"
+                                className={`taste-btn flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border transition-colors ${
+                                  isChampion
+                                    ? "border-white/20 bg-white/10 text-white hover:bg-white/20"
+                                    : "border-black/10 bg-white/90 text-[#0F172A] hover:bg-white"
+                                }`}
                               >
                                 <Share2 className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
                               </button>
                             </div>
                           </div>
 
-                          <div className="flex min-w-0 items-center gap-3">
+                          <div className="flex min-w-0 items-center gap-3.5">
                             <UserAvatar
                               src={resolveAvatarUrl(entry.uid, entry.avatar_url)}
                               name={entry.nickname}
                               size="lg"
-                              frame={resolveFrame(entry.uid, entry.avatar_frame)}
-                              highlight={entry.rank === 1 ? "gold" : entry.is_self ? "blue" : "none"}
+                              frame={resolvedFrameId}
+                              highlight={isChampion ? "gold" : entry.is_self ? "blue" : "none"}
                             />
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5">
-                                <p className="thai-safe truncate text-base font-semibold">
+                                <p className="thai-safe truncate text-base font-bold">
                                   {entry.nickname}
                                 </p>
                                 {(() => {
@@ -979,10 +1185,25 @@ export function CommunityClient({
                                   ) : null;
                                 })()}
                               </div>
-                              <p className="tabular-nums truncate text-xs opacity-80">
+                              <p
+                                className={`tabular-nums truncate text-xs ${
+                                  isChampion ? "text-slate-300" : "text-[#64748B]"
+                                }`}
+                              >
                                 {entry.gsa_id}
                                 {compactUni ? ` · ${compactUni}` : ""}
                               </p>
+                              {frameDef ? (
+                                <span
+                                  className={`thai-safe mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                    isChampion
+                                      ? "bg-[#FBBC04]/20 text-[#FDE68A]"
+                                      : "bg-[#F1F5F9] text-[#475569]"
+                                  }`}
+                                >
+                                  {isTh ? frameDef.nameTh : frameDef.nameEn}
+                                </span>
+                              ) : null}
                             </div>
                           </div>
 
@@ -992,7 +1213,11 @@ export function CommunityClient({
                                 <span
                                   key={b.id}
                                   title={isTh ? b.titleTh : b.titleEn}
-                                  className="inline-flex items-center gap-1 rounded-full border border-black/10 bg-white/80 px-2 py-0.5 text-[10px] font-semibold text-[#0F172A]"
+                                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                                    isChampion
+                                      ? "border-white/15 bg-white/10 text-slate-100"
+                                      : "border-black/10 bg-white/85 text-[#0F172A]"
+                                  }`}
                                 >
                                   <AchievementSvgIcon
                                     iconKey={b.iconKey}
@@ -1017,16 +1242,24 @@ export function CommunityClient({
                             />
                           </div>
 
-                          <div className="flex items-center justify-between border-t border-black/10 pt-3 text-xs">
+                          <div
+                            className={`flex items-center justify-between border-t pt-3 text-xs ${
+                              isChampion ? "border-white/15" : "border-black/10"
+                            }`}
+                          >
                             <span className="tabular-nums inline-flex items-center gap-1.5 font-bold">
                               <HoneyIcon className="h-3.5 w-3.5" />
                               <span>
                                 {entry.weekly_honey_earned} {t.community.honeyUnit}
                               </span>
                             </span>
-                            <span className="tabular-nums inline-flex items-center gap-1 font-semibold text-[#1A73E8]">
+                            <span
+                              className={`tabular-nums inline-flex items-center gap-1 font-bold ${
+                                isChampion ? "text-[#FDE68A]" : "text-[#1A73E8]"
+                              }`}
+                            >
                               <BuzzBoltIcon className="h-3.5 w-3.5" />
-                              <span>{entry.weekly_buzz_more} Buzz More</span>
+                              <span>{entry.weekly_buzz_more.toLocaleString()} pts</span>
                             </span>
                           </div>
                         </div>

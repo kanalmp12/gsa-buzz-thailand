@@ -9,6 +9,7 @@ import type {
   ShadowBoostClip,
   StoryCardPayload,
   TicketSummary,
+  UserPrestigeSummary,
   UserProfile,
   WalletSummary,
 } from "@/types/buzz";
@@ -27,6 +28,7 @@ export interface ShowToastOptions {
 export interface AppShellContextValue {
   profile: UserProfile;
   setProfile: (next: UserProfile) => void;
+  prestige: UserPrestigeSummary;
   equippedFrame: AvatarFrameId;
   equipFrame: (frameId: AvatarFrameId) => void;
   myClips: ClipItem[];

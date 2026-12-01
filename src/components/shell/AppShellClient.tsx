@@ -53,6 +53,7 @@ import type {
   PendingGiftItem,
   ShadowBoostClip,
   StoryCardPayload,
+  UserPrestigeSummary,
   UserProfile,
   WalletSummary,
 } from "@/types/buzz";
@@ -73,12 +74,22 @@ import { SubmitMissionSheet } from "@/components/submit/SubmitMissionSheet";
 
 const SIDEBAR_STORAGE_KEY = "gsa_buzz_sidebar_collapsed";
 
+const DEFAULT_PRESTIGE: UserPrestigeSummary = {
+  foundingSeatNumber: null,
+  totalMemberCount: 0,
+  verifiedRecruitCount: 0,
+  isThroneSovereign: false,
+  myUniversityRank: null,
+  myBossRank: null,
+};
+
 export interface AppShellProps {
   initialProfile: UserProfile;
   initialMyClips: ClipItem[];
   initialWeeklySupportCount: number;
   initialWallet: WalletSummary;
   initialKudosCount: number;
+  initialPrestige?: UserPrestigeSummary;
   weekId: string;
   children: ReactNode;
 }
@@ -104,6 +115,7 @@ function AppShellInner({
   initialWeeklySupportCount,
   initialWallet,
   initialKudosCount,
+  initialPrestige = DEFAULT_PRESTIGE,
   weekId,
   children,
 }: AppShellProps) {
@@ -113,7 +125,13 @@ function AppShellInner({
   const { locale, t } = useLocale();
 
   const [profile, setProfile] = useState<UserProfile>(initialProfile);
-  const [equippedFrame, setEquippedFrame] = useState<AvatarFrameId>(() => sanitizeAvatarFrameId(initialProfile.equipped_frame));
+  const prestige = initialPrestige;
+  const [equippedFrame, setEquippedFrame] = useState<AvatarFrameId>(() => {
+    const f = sanitizeAvatarFrameId(initialProfile.equipped_frame);
+    return f === "throne-sovereign" && !initialPrestige.isThroneSovereign
+      ? "none"
+      : f;
+  });
   const [myClips, setMyClips] = useState<ClipItem[]>(initialMyClips);
   const [weeklySupportCount, setWeeklySupportCount] = useState<number>(
     initialWeeklySupportCount,
@@ -207,12 +225,22 @@ function AppShellInner({
     );
     const serverFrame = sanitizeAvatarFrameId(initialProfile.equipped_frame);
     const localFrame = sanitizeAvatarFrameId(getLocalEquippedFrame(initialProfile.uid));
-    setEquippedFrame(serverFrame !== "none" ? serverFrame : localFrame);
+    const candidateFrame = serverFrame !== "none" ? serverFrame : localFrame;
+    setEquippedFrame(
+      candidateFrame === "throne-sovereign" && !initialPrestige.isThroneSovereign
+        ? "none"
+        : candidateFrame,
+    );
     setPendingGifts(getActivePendingGifts(initialProfile.uid));
     setShadowClips(getShadowBoostClips());
     void syncLocalBonusPointsToServer(initialProfile.uid);
 
-    if (referralResult.claimed) {
+    if (referralResult.claimed && referralResult.refCode) {
+      fetch("/api/points/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ referredBy: referralResult.refCode }),
+      }).catch(() => {});
       showToast(
         locale === "th"
           ? `ยินดีต้อนรับจากลิงก์ชวนเพื่อน (${referralResult.refCode}) · รับ +${referralResult.bonusPoints} แต้มมหาลัยทันที`
@@ -397,6 +425,7 @@ function AppShellInner({
     () => ({
       profile,
       setProfile,
+      prestige,
       equippedFrame,
       equipFrame,
       myClips,
@@ -424,6 +453,7 @@ function AppShellInner({
     }),
     [
       profile,
+      prestige,
       equippedFrame,
       equipFrame,
       myClips,
