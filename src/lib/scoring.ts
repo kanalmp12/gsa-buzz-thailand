@@ -402,7 +402,13 @@ export async function computeUnifiedScoringSnapshot(
       members: 0,
       contributorList: [],
     };
-    prev.totalPoints += u.totalPoints;
+    // Balanced single-score contribution: up to 150 pts at 100%, above 150 pts at 35%
+    // Prevents a single super-grinder from becoming uncatchable while rewarding teamwork fairly
+    const balancedUniContribution =
+      u.totalPoints <= 150
+        ? u.totalPoints
+        : Math.round(150 + (u.totalPoints - 150) * 0.35);
+    prev.totalPoints += balancedUniContribution;
     prev.totalHoney += u.honeyEarned;
     prev.members += 1;
     if (u.totalPoints > 0 || u.clipCount > 0 || u.supportCount > 0) {
@@ -418,16 +424,21 @@ export async function computeUnifiedScoringSnapshot(
     uniMap.set(key, prev);
   }
 
-  const calcPower = (pts: number, contributors: number) =>
-    Math.round(pts / Math.sqrt(Math.max(1, contributors)));
+  // Single unified University Score: teamwork ALWAYS adds up (no division penalty!)
+  // Active solo/duo campuses (1-2 contributors, >= 30 pts) get a modest +20 Solo/Duo Spirit bonus
+  const calcUnifiedUniScore = (pts: number, contributors: number) =>
+    pts + (contributors <= 2 && pts >= 30 ? 20 : 0);
 
   const sortedUnis = Array.from(uniMap.values())
     .filter((u) => u.totalPoints > 0 || u.contributors > 0)
+    .map((u) => ({
+      ...u,
+      unifiedScore: calcUnifiedUniScore(u.totalPoints, Math.max(1, u.contributors)),
+    }))
     .sort(
       (a, b) =>
-        calcPower(b.totalPoints, b.contributors) -
-          calcPower(a.totalPoints, a.contributors) ||
-        b.totalPoints - a.totalPoints ||
+        b.unifiedScore - a.unifiedScore ||
+        b.contributors - a.contributors ||
         a.university.localeCompare(b.university),
     );
 
@@ -436,9 +447,9 @@ export async function computeUnifiedScoringSnapshot(
     return {
       rank: idx + 1,
       university: u.university,
-      weekly_buzz_more: u.totalPoints,
-      campus_power_score: calcPower(u.totalPoints, activeCount),
-      avg_points_per_member: Math.round(u.totalPoints / activeCount),
+      weekly_buzz_more: u.unifiedScore,
+      campus_power_score: u.unifiedScore,
+      avg_points_per_member: Math.round(u.unifiedScore / activeCount),
       total_honey: u.totalHoney,
       contributor_count: activeCount,
       top_contributor_avatars: [...u.contributorList]
@@ -461,10 +472,10 @@ export async function computeUnifiedScoringSnapshot(
     (u, idx) => ({
       rank: idx + 1,
       university: u.university,
-      total_points: u.totalPoints,
+      total_points: u.unifiedScore,
       member_count: Math.max(1, u.members),
       avg_points_per_member: Math.round(
-        u.totalPoints / Math.max(1, u.members),
+        u.unifiedScore / Math.max(1, u.members),
       ),
       is_my_university: Boolean(
         myUniversity &&

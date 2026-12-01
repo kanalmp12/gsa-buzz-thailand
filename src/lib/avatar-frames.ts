@@ -37,8 +37,8 @@ export const AVATAR_FRAMES: readonly AvatarFrameDef[] = [
     tier: "starter",
     nameTh: "วงแหวนแสงสตอรี่",
     nameEn: "Story Halo",
-    unlockTh: "แชร์การ์ด IG Story ครบ 2 วัน",
-    unlockEn: "Share IG Story on 2 days",
+    unlockTh: "แชร์การ์ด IG Story 1 ครั้ง",
+    unlockEn: "Share an IG Story card once",
     animated: true,
     ringClass: "gsa-frame-story-halo",
   },
@@ -47,8 +47,8 @@ export const AVATAR_FRAMES: readonly AvatarFrameDef[] = [
     tier: "starter",
     nameTh: "รังผึ้งทอง",
     nameEn: "Golden Hive",
-    unlockTh: "ช่วยเพื่อนครบ 10 คลิป",
-    unlockEn: "Support 10 peer clips",
+    unlockTh: "ช่วยเพื่อนครบ 5 คลิป",
+    unlockEn: "Support 5 peer clips",
     animated: true,
     ringClass: "gsa-frame-bee-hive",
   },
@@ -57,8 +57,8 @@ export const AVATAR_FRAMES: readonly AvatarFrameDef[] = [
     tier: "rare",
     nameTh: "นักวิจารณ์ไฟแรง",
     nameEn: "Review Spark",
-    unlockTh: "ช่วยเพื่อนครบ 20 คลิป",
-    unlockEn: "Support 20 peer clips",
+    unlockTh: "ช่วยเพื่อนครบ 15 คลิป",
+    unlockEn: "Support 15 peer clips",
     animated: true,
     ringClass: "gsa-frame-comment-spark",
   },
@@ -67,8 +67,8 @@ export const AVATAR_FRAMES: readonly AvatarFrameDef[] = [
     tier: "rare",
     nameTh: "เกียรติยศมหาลัย",
     nameEn: "Campus Crest",
-    unlockTh: "ชวนเพื่อนครบ 3 คน หรือ ปลดล็อก 4 เหรียญ",
-    unlockEn: "Invite 3 peers or unlock 4 badges",
+    unlockTh: "ชวนเพื่อนครบ 3 คน หรือ ปลดล็อก 3 เหรียญ",
+    unlockEn: "Invite 3 peers or unlock 3 badges",
     animated: true,
     ringClass: "gsa-frame-campus-crest",
   },
@@ -87,8 +87,8 @@ export const AVATAR_FRAMES: readonly AvatarFrameDef[] = [
     tier: "epic",
     nameTh: "น้ำผึ้งหลวง",
     nameEn: "Royal Honey",
-    unlockTh: "สะสม Honey ครบ 5 หยด หรือ ช่วยเพื่อน 35 คลิป",
-    unlockEn: "Earn 5 Honey or support 35 clips",
+    unlockTh: "สะสม Honey ครบ 5 หยด หรือ ช่วยเพื่อน 30 คลิป",
+    unlockEn: "Earn 5 Honey or support 30 clips",
     animated: true,
     ringClass: "gsa-frame-honey-royal",
   },
@@ -154,14 +154,14 @@ export function getUnlockedAvatarFrameIds(
   stats: AvatarFrameUnlockStats,
 ): Set<AvatarFrameId> {
   const unlocked = new Set<AvatarFrameId>(["none"]);
-  if (stats.storyShareDays >= 2) unlocked.add("story-halo");
-  if (stats.totalSupports >= 10) unlocked.add("bee-hive");
-  if (stats.totalSupports >= 20) unlocked.add("comment-spark");
-  if (stats.referralCount >= 3 || stats.unlockedBadgeCount >= 4) {
+  if (stats.storyShareDays >= 1) unlocked.add("story-halo");
+  if (stats.totalSupports >= 5) unlocked.add("bee-hive");
+  if (stats.totalSupports >= 15) unlocked.add("comment-spark");
+  if (stats.referralCount >= 3 || stats.unlockedBadgeCount >= 3) {
     unlocked.add("campus-crest");
   }
   if (stats.streakCount >= 7) unlocked.add("streak-flame");
-  if (stats.totalHoney >= 5 || stats.totalSupports >= 35) {
+  if (stats.totalHoney >= 5 || stats.totalSupports >= 30) {
     unlocked.add("honey-royal");
   }
   if (stats.totalSupports >= 50) unlocked.add("emerald-tree");

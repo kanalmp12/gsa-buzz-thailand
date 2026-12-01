@@ -9,6 +9,7 @@ import {
   getBangkokWeekId,
 } from "@/lib/buzz";
 import { sanitizeSocialLinks } from "@/lib/social";
+import { extractGsaUserMeta } from "@/lib/gsa-meta";
 import { computeUnifiedScoringSnapshot } from "@/lib/scoring";
 import { AppShellLoader } from "@/components/shell/AppShellLoader";
 import type { ClipItem, UserProfile, WalletSummary } from "@/types/buzz";
@@ -145,6 +146,7 @@ export default async function AuthenticatedAppLayout({
       rawProfile?.social_handle,
     ),
     avatar_url: rawProfile?.avatar_url ?? avatarUrl,
+    equipped_frame: extractGsaUserMeta(rawProfile?.social_links).equippedFrame ?? "none",
     total_supports_all_time: Math.max(
       rawProfile?.total_supports_all_time ?? 0,
       unifiedUserSupports,

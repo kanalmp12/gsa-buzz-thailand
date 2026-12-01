@@ -112,7 +112,7 @@ function AppShellInner({
   const { locale, t } = useLocale();
 
   const [profile, setProfile] = useState<UserProfile>(initialProfile);
-  const [equippedFrame, setEquippedFrame] = useState<AvatarFrameId>("none");
+  const [equippedFrame, setEquippedFrame] = useState<AvatarFrameId>(() => sanitizeAvatarFrameId(initialProfile.equipped_frame));
   const [myClips, setMyClips] = useState<ClipItem[]>(initialMyClips);
   const [weeklySupportCount, setWeeklySupportCount] = useState<number>(
     initialWeeklySupportCount,
@@ -204,7 +204,9 @@ function AppShellInner({
     setHabitState(
       getDailyHabitState(initialProfile.uid, merged.wallet.daily_buzz_count),
     );
-    setEquippedFrame(sanitizeAvatarFrameId(getLocalEquippedFrame(initialProfile.uid)));
+    const serverFrame = sanitizeAvatarFrameId(initialProfile.equipped_frame);
+    const localFrame = sanitizeAvatarFrameId(getLocalEquippedFrame(initialProfile.uid));
+    setEquippedFrame(serverFrame !== "none" ? serverFrame : localFrame);
     setPendingGifts(getActivePendingGifts(initialProfile.uid));
     setShadowClips(getShadowBoostClips());
     void syncLocalBonusPointsToServer(initialProfile.uid);

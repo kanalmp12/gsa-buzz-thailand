@@ -135,10 +135,14 @@ export function ClipQueueCard({
   }, [peerPreviewMode]);
 
   // Strict Page Visibility API timer:
-  // ONLY counts time spent while `document.hidden === true` (away in TikTok/IG/YT).
+  // Automatically arms on the active Focus Clip (so tapping ANYWHERE inside TikTok/IG/YT
+  // or leaving the web immediately starts counting the 25s away timer — zero button guesswork!).
   // Pauses IMMEDIATELY when the user switches back to GSA Buzz early.
+  const autoArmVisibility =
+    focusMode && (!isOwnClip || simulatingPeerView) && !alreadySupported;
+
   useEffect(() => {
-    if (!hasStartedWatch) return;
+    if (!hasStartedWatch && !autoArmVisibility) return;
 
     const computeTotalAwayMs = (): number => {
       const runningDelta =
@@ -158,6 +162,7 @@ export function ClipQueueCard({
 
     const handleVisibilityChange = () => {
       if (document.hidden) {
+        setHasStartedWatch(true);
         if (hiddenSinceRef.current === null) {
           hiddenSinceRef.current = Date.now();
         }
@@ -174,6 +179,7 @@ export function ClipQueueCard({
     };
 
     if (document.hidden && hiddenSinceRef.current === null) {
+      setHasStartedWatch(true);
       hiddenSinceRef.current = Date.now();
     }
     syncUI();
@@ -189,7 +195,7 @@ export function ClipQueueCard({
       window.clearInterval(intervalId);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [hasStartedWatch]);
+  }, [hasStartedWatch, autoArmVisibility]);
 
   const activeLink = links[selectedIndex] ?? links[0];
   const activeUrl = activeLink?.url ?? clip.video_url;

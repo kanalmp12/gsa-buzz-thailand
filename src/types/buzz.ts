@@ -42,6 +42,7 @@ export interface UserProfile {
   social_handle: string | null;
   social_links: SocialLinkItem[];
   avatar_url: string | null;
+  equipped_frame?: string | null;
   avatar_frame?: string | null;
   total_supports_all_time: number;
   daily_buzz_count?: number;
