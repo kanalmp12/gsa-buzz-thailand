@@ -17,18 +17,38 @@ export default async function LandingPage({
     redirect(`/u/${encodeURIComponent(profileParam)}`);
   }
 
-  const supabase = await createClient();
-  const { data: claimsData } = await supabase.auth.getClaims();
+  const weekCountdown = getBangkokWeekCountdown();
+  let isSignedIn = false;
+  let rpcStats: LandingStats | null = null;
 
-  if (claimsData?.claims) {
-    redirect("/hub");
+  const hasSupabaseEnv = Boolean(
+    process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() &&
+      (
+        process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+      )?.trim(),
+  );
+
+  if (hasSupabaseEnv) {
+    try {
+      const supabase = await createClient();
+      const { data: claimsData } = await supabase.auth.getClaims();
+      if (claimsData?.claims) {
+        isSignedIn = true;
+      } else {
+        const { data } = await supabase
+          .rpc("get_landing_stats")
+          .single<LandingStats>();
+        rpcStats = data;
+      }
+    } catch {
+      // Render landing gracefully if Supabase is unreachable or unconfigured
+    }
   }
 
-  const weekCountdown = getBangkokWeekCountdown();
-
-  const { data: rpcStats } = await supabase
-    .rpc("get_landing_stats")
-    .single<LandingStats>();
+  if (isSignedIn) {
+    redirect("/hub");
+  }
 
   const stats: LandingStats = rpcStats ?? {
     week_id: weekCountdown.weekId,

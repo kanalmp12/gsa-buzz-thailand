@@ -14,6 +14,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { PlatformIcon } from "@/components/icons/PlatformIcons";
+import { ThemeToggleCompact } from "@/components/shell/ThemeContext";
 import { UserAvatar } from "@/components/shared/UserAvatar";
 import { StoryFlexModal } from "@/components/shared/StoryFlexModal";
 import { platformLabel } from "@/lib/buzz";
@@ -154,6 +155,7 @@ export function PublicPortfolioClient({
               </span>
               <span>GSA Buzz Thailand</span>
             </Link>
+            <ThemeToggleCompact />
           </div>
         </header>
         <main className="mx-auto max-w-xl px-5 py-16 text-center">
@@ -223,13 +225,16 @@ export function PublicPortfolioClient({
             <span>GSA Buzz Thailand</span>
           </Link>
 
-          <Link
-            href={isLoggedIn ? "/hub" : "/"}
-            className="thai-safe inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-black/8 bg-white px-4 text-xs font-semibold text-[#111315] hover:bg-[#FAF9F6]"
-          >
-            <span>{isLoggedIn ? "เปิด Buzz Hub" : "เข้าร่วม GSA Buzz"}</span>
-            <ArrowRight className="h-3.5 w-3.5 stroke-[2]" />
-          </Link>
+          <div className="flex items-center gap-2">
+            <ThemeToggleCompact />
+            <Link
+              href={isLoggedIn ? "/hub" : "/"}
+              className="thai-safe inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-black/8 bg-white px-4 text-xs font-semibold text-[#111315] hover:bg-[#FAF9F6]"
+            >
+              <span>{isLoggedIn ? "เปิด Buzz Hub" : "เข้าร่วม GSA Buzz"}</span>
+              <ArrowRight className="h-3.5 w-3.5 stroke-[2]" />
+            </Link>
+          </div>
         </div>
       </header>
 
