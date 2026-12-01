@@ -87,9 +87,11 @@ import type {
   WaveClipItem,
   WaveNumber,
 } from "@/types/buzz";
+import { CommunityBuzzTree } from "@/components/shared/CommunityBuzzTree";
 import { SquadReferralButton } from "@/components/shared/SquadReferralButton";
 import { BuzzerHiveBar, type UniversityStanding } from "./BuzzerHiveBar";
 import { ClipQueueCard } from "./ClipQueueCard";
+import { appendClipComment } from "./ClipSocial";
 import { KudosDrawer, type ConfirmBuzzSuccessPayload } from "./KudosDrawer";
 import { TicketStatusBar } from "./TicketStatusBar";
 
@@ -320,18 +322,38 @@ export function BuzzHubClient({
     const gachaBoost = consumeGachaBoostOnBuzz(profile.uid);
     const awardedPts = gachaBoost.boosted ? baseAwardedPts * 2 : baseAwardedPts;
 
+    const postedMessage = (result.kudos_message ?? "").trim();
+    const nowIso = new Date().toISOString();
+
     saveLocalBuzz(
       profile.uid,
       {
         clip_id: confirmedClip.clip_id,
-        kudos_message: "",
+        kudos_message: postedMessage,
         week_id: wallet.week_id,
         bangkok_date: wallet.bangkok_date,
         buzz_more_awarded: awardedPts,
-        created_at: new Date().toISOString(),
+        created_at: nowIso,
       },
       profile.university,
     );
+
+    if (postedMessage.length > 0) {
+      appendClipComment(confirmedClip.clip_id, {
+        support_id: `buzz-cm-${Date.now()}`,
+        clip_id: confirmedClip.clip_id,
+        supporter_uid: profile.uid,
+        supporter_name:
+          profile.nickname || profile.email.split("@")[0] || "Ambassador",
+        supporter_gsa_id: profile.gsa_id || "",
+        supporter_university: profile.university || null,
+        supporter_avatar_url: profile.avatar_url || null,
+        creator_uid: confirmedClip.creator_uid,
+        week_id: wallet.week_id,
+        kudos_message: postedMessage,
+        created_at: nowIso,
+      });
+    }
 
     const nextDailyCount = Math.max(
       wallet.daily_buzz_count + 1,
@@ -950,6 +972,18 @@ export function BuzzHubClient({
         </div>
 
         <aside className="flex flex-col gap-4 lg:col-span-4">
+          {/* Living Community Buzz Tree (0 -> 10,000 Buzzes) */}
+          <CommunityBuzzTree
+            totalBuzzes={Math.max(totalBuzzes, totalHelpedCount)}
+            myBuzzCount={totalHelpedCount}
+            userName={profile.nickname || profile.email.split("@")[0]}
+            userUniversity={profile.university || undefined}
+            userGsaId={profile.gsa_id || undefined}
+            userAvatarUrl={profile.avatar_url}
+            variant="compact"
+            onShareStory={openStoryModal}
+          />
+
           {/* First-Time User Quick 3-Step Guide (Auto-Hides After First Buzz) */}
           {totalHelpedCount === 0 ? (
             <div className="flex flex-col gap-2.5 rounded-2xl border border-[#1A73E8]/20 bg-[#F0F7FF] p-4">

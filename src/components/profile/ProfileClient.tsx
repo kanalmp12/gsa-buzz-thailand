@@ -280,10 +280,14 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
                   : "gsa-buzz-thailand.vercel.app",
               });
             }}
-            className="thai-safe inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#111315] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#1E293B]"
+            className="thai-safe inline-flex min-h-[42px] cursor-pointer items-center gap-1.5 rounded-full bg-[#111315] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#1E293B]"
           >
             <Share2 className="h-3.5 w-3.5 stroke-[1.75]" aria-hidden="true" />
-            <span>{locale === "th" ? "แชร์ลง IG Story" : "IG Story"}</span>
+            <span>
+              {locale === "th"
+                ? "แชร์ลง IG Story (+15 แต้ม)"
+                : "Share IG Story (+15 pts)"}
+            </span>
           </button>
 
           <SquadReferralButton variant="compact" />

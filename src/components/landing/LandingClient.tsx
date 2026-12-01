@@ -18,6 +18,7 @@ import { setPendingReferralCode } from "@/lib/local-backup";
 import type { WeekCountdown } from "@/lib/buzz";
 import type { LandingStats } from "@/types/buzz";
 import { useLocale, LocaleSwitcher } from "@/components/i18n/LocaleContext";
+import { CommunityBuzzTree } from "@/components/shared/CommunityBuzzTree";
 
 interface GoogleCredentialResponse {
   credential: string;
@@ -607,9 +608,15 @@ export function LandingClient({
               </div>
             </div>
 
-            {/* Right: Custom Flat-Vector Bee Swarm Illustration (Unboxed, Airy) */}
-            <div className="flex items-center justify-center lg:col-span-6">
+            {/* Right: Custom Flat-Vector Bee Swarm + Live 10,000 Buzz Tree */}
+            <div className="flex flex-col items-center justify-center gap-5 lg:col-span-6">
               <FlatBeeSwarmIllustration />
+              <div className="w-full max-w-[440px]">
+                <CommunityBuzzTree
+                  totalBuzzes={stats.total_buzzes}
+                  variant="compact"
+                />
+              </div>
             </div>
           </div>
         </section>

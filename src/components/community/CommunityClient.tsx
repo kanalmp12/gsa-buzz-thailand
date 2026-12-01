@@ -43,6 +43,7 @@ import {
   SocialLinkIconRow,
 } from "@/components/icons/PlatformIcons";
 import { AchievementSvgIcon } from "@/components/profile/AchievementsShowcase";
+import { CommunityBuzzTree } from "@/components/shared/CommunityBuzzTree";
 import { RivalAlertStrip } from "@/components/shared/RivalAlertStrip";
 import { SquadReferralButton } from "@/components/shared/SquadReferralButton";
 import { UserAvatar } from "@/components/shared/UserAvatar";
@@ -527,9 +528,31 @@ export function CommunityClient({
           {t.community.tabDirectory}
         </M3eTab>
 
-        {/* TIER 1: Week 7 Live Arena (Bosses + Live University Arena) */}
+        {/* TIER 1: Week 7 Live Arena (Buzz Tree + Bosses + Live University Arena) */}
         <M3eTabPanel slot="panel" id="panel-live">
           <div className="flex flex-col gap-6 pt-4">
+            <CommunityBuzzTree
+              totalBuzzes={Math.max(
+                topBosses.reduce((sum, b) => sum + (b.weekly_support_count || 0), 0),
+                directory.reduce(
+                  (sum, m) => sum + (m.total_supports_all_time || 0),
+                  0,
+                ),
+                wallet.weekly_buzz_earned,
+              )}
+              myBuzzCount={Math.max(
+                wallet.weekly_buzz_earned,
+                wallet.daily_buzz_count,
+                profile.total_supports_all_time ?? 0,
+              )}
+              userName={profile.nickname || profile.email.split("@")[0]}
+              userUniversity={profile.university || undefined}
+              userGsaId={profile.gsa_id || undefined}
+              userAvatarUrl={profile.avatar_url}
+              variant="full"
+              onShareStory={openStoryModal}
+            />
+
             {/* Section 1A: Top 10 Live Weekly Bosses */}
             <section className="flex flex-col gap-4">
               <div className="flex flex-wrap items-center justify-between gap-2">

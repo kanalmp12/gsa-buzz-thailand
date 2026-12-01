@@ -1,0 +1,488 @@
+"use client";
+
+import { useMemo } from "react";
+import { Droplets, Share2, Sparkles, TreePine } from "lucide-react";
+import { useLocale } from "@/components/i18n/LocaleContext";
+import type { StoryCardPayload } from "@/types/buzz";
+
+export const BUZZ_TREE_GOAL = 10_000;
+
+interface TreeStage {
+  level: number;
+  min: number;
+  nextAt: number | null;
+  nameTh: string;
+  nameEn: string;
+  descTh: string;
+  descEn: string;
+}
+
+const TREE_STAGES: readonly TreeStage[] = [
+  {
+    level: 1,
+    min: 0,
+    nextAt: 100,
+    nameTh: "เมล็ดพันธุ์ GSA",
+    nameEn: "GSA Seedling",
+    descTh: "เพิ่งแตกยอดอ่อน ช่วยกันรดน้ำให้ต้นกล้าโตเร็วขึ้น",
+    descEn: "Freshly sprouted — every Buzz waters our shared tree",
+  },
+  {
+    level: 2,
+    min: 100,
+    nextAt: 500,
+    nameTh: "ต้นกล้าพลังผึ้ง",
+    nameEn: "Buzz Sprout",
+    descTh: "ใบเริ่มผลิ ผึ้งแอมบาสเดอร์เริ่มบินมารวมตัว",
+    descEn: "First leaves unfurling as bees gather around",
+  },
+  {
+    level: 3,
+    min: 500,
+    nextAt: 1500,
+    nameTh: "ต้นอ่อนแตกกิ่ง",
+    nameEn: "Growing Sapling",
+    descTh: "กิ่งก้านเริ่มแข็งแรง ชุมชน GSA Thailand กำลังคึกคัก",
+    descEn: "Strong branches spreading across Thailand campuses",
+  },
+  {
+    level: 4,
+    min: 1500,
+    nextAt: 3000,
+    nameTh: "ต้นไม้ผลิดอกทอง",
+    nameEn: "Golden Blossom",
+    descTh: "ดอกน้ำผึ้งสีทองเริ่มบานสะพรั่งเต็มต้น",
+    descEn: "Golden honey blossoms opening across the canopy",
+  },
+  {
+    level: 5,
+    min: 3000,
+    nextAt: 5000,
+    nameTh: "ต้นไม้รังผึ้งทอง",
+    nameEn: "Honeycomb Grove",
+    descTh: "รังผึ้งทองคำและฝูงผึ้งช่วยกันดันฟีดทั้งประเทศ",
+    descEn: "Golden honeycombs thriving with active ambassadors",
+  },
+  {
+    level: 6,
+    min: 5000,
+    nextAt: 8000,
+    nameTh: "พฤกษาแอมบาสเดอร์",
+    nameEn: "Grand Ambassador Tree",
+    descTh: "เรือนยอดแผ่ไพศาล ใกล้ถึงเป้าหมาย 10,000 Buzz แล้ว",
+    descEn: "Towering crown nearing our 10,000 Buzz legend",
+  },
+  {
+    level: 7,
+    min: 8000,
+    nextAt: 10000,
+    nameTh: "ต้นไม้ยักษ์ GSA 10K",
+    nameEn: "World Tree 10K",
+    descTh: "ตำนาน Batch 2 Thailand รวมพลังดันฟีดครบ 10,000 Buzz",
+    descEn: "Legendary Batch 2 Thailand 10,000 Buzz World Tree",
+  },
+];
+
+const MILESTONES = [500, 1000, 3000, 5000, 10000] as const;
+
+export function getBuzzTreeStage(totalBuzzes: number): TreeStage {
+  const safe = Math.max(0, totalBuzzes);
+  for (let i = TREE_STAGES.length - 1; i >= 0; i -= 1) {
+    if (safe >= TREE_STAGES[i].min) return TREE_STAGES[i];
+  }
+  return TREE_STAGES[0];
+}
+
+/**
+ * Handcrafted editorial flat-vector living SVG tree that physically grows
+ * across 7 stages from 0 -> 10,000 community Buzzes.
+ */
+function BuzzTreeSvg({
+  stageLevel,
+  progressRatio,
+  compact = false,
+}: {
+  stageLevel: number;
+  progressRatio: number;
+  compact?: boolean;
+}) {
+  const canopyScale = 0.62 + Math.min(1, progressRatio) * 0.44 + (stageLevel - 1) * 0.04;
+  const clampedScale = Math.min(1.12, canopyScale);
+
+  return (
+    <svg
+      viewBox="0 0 280 220"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      className={
+        compact
+          ? "h-36 w-full max-w-[230px] select-none"
+          : "h-48 w-full max-w-[280px] select-none sm:h-52"
+      }
+      aria-hidden="true"
+    >
+      {/* Warm sunlit meadow base */}
+      <ellipse cx="140" cy="196" rx="112" ry="15" fill="#E6F4EA" />
+      <ellipse cx="140" cy="195" rx="76" ry="9" fill="#CEEAD6" />
+
+      {/* Stage 1-2: Sprout / Sapling vs Stage 3+: Full Branching Tree */}
+      {stageLevel <= 2 ? (
+        <g>
+          {/* Young green stem */}
+          <path
+            d="M140 194 C140 165, 138 142, 140 118"
+            stroke="#188038"
+            strokeWidth={stageLevel === 1 ? "6" : "8"}
+            strokeLinecap="round"
+          />
+          {/* Left young leaf */}
+          <path
+            d="M139 144 C112 140, 102 120, 112 108 C126 112, 138 124, 139 144Z"
+            fill="#34A853"
+          />
+          {/* Right young leaf */}
+          <path
+            d="M141 132 C168 128, 178 108, 168 96 C154 100, 142 112, 141 132Z"
+            fill="#188038"
+          />
+          {stageLevel === 2 ? (
+            <>
+              {/* Top fresh sprout canopy */}
+              <circle cx="140" cy="96" r="24" fill="#34A853" />
+              <circle cx="122" cy="108" r="16" fill="#5BB974" />
+              <circle cx="158" cy="108" r="16" fill="#1E8E3E" />
+            </>
+          ) : (
+            <circle cx="140" cy="112" r="10" fill="#81C995" />
+          )}
+        </g>
+      ) : (
+        <g>
+          {/* Sturdy warm wood trunk & roots */}
+          <path
+            d="M126 195 Q134 156 132 118 L148 118 Q146 156 154 195 Z"
+            fill="#8D6E63"
+          />
+          <path
+            d="M136 140 L108 116 M144 134 L172 112"
+            stroke="#795548"
+            strokeWidth="7"
+            strokeLinecap="round"
+          />
+          {/* Lush layered canopy scaling smoothly with Buzz progress */}
+          <g
+            transform={`translate(140 102) scale(${clampedScale.toFixed(2)}) translate(-140 -102)`}
+          >
+            <circle cx="102" cy="108" r="34" fill="#1E8E3E" />
+            <circle cx="178" cy="108" r="34" fill="#188038" />
+            <circle cx="140" cy="74" r="42" fill="#34A853" />
+            <circle cx="116" cy="86" r="28" fill="#5BB974" />
+            <circle cx="164" cy="86" r="28" fill="#34A853" />
+            <circle cx="140" cy="104" r="32" fill="#34A853" />
+
+            {/* Stage 4+: Golden Honey Blossoms */}
+            {stageLevel >= 4 ? (
+              <g>
+                <circle cx="112" cy="84" r="5" fill="#FBBC04" />
+                <circle cx="166" cy="82" r="5" fill="#FBBC04" />
+                <circle cx="140" cy="54" r="5.5" fill="#FDD663" />
+                <circle cx="95" cy="110" r="4.5" fill="#FDD663" />
+                <circle cx="184" cy="108" r="4.5" fill="#FBBC04" />
+              </g>
+            ) : null}
+
+            {/* Stage 5+: Hanging Golden Honeycomb */}
+            {stageLevel >= 5 ? (
+              <g transform="translate(154 114)">
+                <line x1="8" y1="-8" x2="8" y2="0" stroke="#795548" strokeWidth="2" />
+                <polygon
+                  points="8,0 16,4.5 16,13.5 8,18 0,13.5 0,4.5"
+                  fill="#FBBC04"
+                  stroke="#B45309"
+                  strokeWidth="1.5"
+                />
+              </g>
+            ) : null}
+
+            {/* Stage 7 (8,000-10,000): Golden Crown Emblem at Peak */}
+            {stageLevel >= 7 ? (
+              <path
+                d="M128 32 L133 21 L140 28 L147 21 L152 32 Z"
+                fill="#FBBC04"
+                stroke="#9A4A00"
+                strokeWidth="1.5"
+                strokeLinejoin="round"
+              />
+            ) : null}
+          </g>
+        </g>
+      )}
+
+      {/* Friendly Scout Bees Orbiting the Tree (More bees appear as tree grows!) */}
+      <g transform="translate(76 72) rotate(-10)">
+        <ellipse cx="9" cy="5" rx="5" ry="3" fill="#E8F0FE" stroke="#1A73E8" strokeWidth="1" />
+        <rect x="4" y="7" width="14" height="9" rx="4.5" fill="#FBBC04" stroke="#0F172A" strokeWidth="1.3" />
+        <path d="M9 7.5 V15.5 M13 7.5 V15.5" stroke="#0F172A" strokeWidth="1.6" />
+      </g>
+      {stageLevel >= 2 ? (
+        <g transform="translate(194 64) scale(-1 1) rotate(-12)">
+          <ellipse cx="9" cy="5" rx="5" ry="3" fill="#E8F0FE" stroke="#1A73E8" strokeWidth="1" />
+          <rect x="4" y="7" width="14" height="9" rx="4.5" fill="#FBBC04" stroke="#0F172A" strokeWidth="1.3" />
+          <path d="M9 7.5 V15.5 M13 7.5 V15.5" stroke="#0F172A" strokeWidth="1.6" />
+        </g>
+      ) : null}
+      {stageLevel >= 4 ? (
+        <g transform="translate(56 124) rotate(8)">
+          <ellipse cx="8" cy="4" rx="4.5" ry="2.6" fill="#FEF7E0" stroke="#B45309" strokeWidth="1" />
+          <rect x="3" y="6" width="12" height="8" rx="4" fill="#FBBC04" stroke="#0F172A" strokeWidth="1.2" />
+          <path d="M8 6.5 V13.5" stroke="#0F172A" strokeWidth="1.5" />
+        </g>
+      ) : null}
+      {stageLevel >= 6 ? (
+        <g transform="translate(212 118) scale(-1 1) rotate(6)">
+          <ellipse cx="8" cy="4" rx="4.5" ry="2.6" fill="#E6F4EA" stroke="#188038" strokeWidth="1" />
+          <rect x="3" y="6" width="12" height="8" rx="4" fill="#FBBC04" stroke="#0F172A" strokeWidth="1.2" />
+          <path d="M8 6.5 V13.5" stroke="#0F172A" strokeWidth="1.5" />
+        </g>
+      ) : null}
+
+      {/* Minimal Ambient Pollen Dots */}
+      <circle cx="64" cy="96" r="2.5" fill="#FBBC04" opacity="0.7" />
+      <circle cx="218" cy="88" r="2.5" fill="#34A853" opacity="0.65" />
+      <circle cx="196" cy="42" r="2" fill="#1A73E8" opacity="0.55" />
+    </svg>
+  );
+}
+
+export interface CommunityBuzzTreeProps {
+  totalBuzzes: number;
+  myBuzzCount?: number;
+  userName?: string;
+  userUniversity?: string;
+  userGsaId?: string;
+  userAvatarUrl?: string | null;
+  variant?: "compact" | "full";
+  onShareStory?: (payload: StoryCardPayload) => void;
+}
+
+export function CommunityBuzzTree({
+  totalBuzzes,
+  myBuzzCount = 0,
+  userName,
+  userUniversity,
+  userGsaId,
+  userAvatarUrl,
+  variant = "compact",
+  onShareStory,
+}: CommunityBuzzTreeProps) {
+  const { locale } = useLocale();
+  const isTh = locale === "th";
+
+  const safeTotal = Math.max(0, totalBuzzes);
+  const stage = useMemo(() => getBuzzTreeStage(safeTotal), [safeTotal]);
+  const pct = Math.min(100, Math.round((safeTotal / BUZZ_TREE_GOAL) * 1000) / 10);
+  const toNextStage =
+    stage.nextAt !== null ? Math.max(0, stage.nextAt - safeTotal) : 0;
+
+  const handleShareTree = () => {
+    if (!onShareStory) return;
+    onShareStory({
+      kind: "LEADERBOARD",
+      eyebrow: `BUZZ TREE · STAGE ${stage.level}/7`,
+      headline: `${safeTotal.toLocaleString()} / 10,000`,
+      subline: isTh
+        ? `${stage.nameTh} · ฉันช่วยรดน้ำไปแล้ว ${myBuzzCount} Buzz`
+        : `${stage.nameEn} · I watered ${myBuzzCount} Buzzes`,
+      name: userName || "GSA Ambassador",
+      university: userUniversity || "GSA Batch 2 Thailand",
+      gsaId: userGsaId,
+      avatarUrl: userAvatarUrl ?? null,
+    });
+  };
+
+  if (variant === "compact") {
+    return (
+      <section
+        aria-label={isTh ? "ต้นไม้ Buzz Tree แห่งประเทศไทย" : "Thailand Buzz Tree"}
+        className="flex flex-col gap-3 rounded-2xl border border-[#E2E8F0] bg-white p-4 shadow-[0_1px_3px_rgba(15,23,42,0.04)]"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <TreePine className="h-4 w-4 text-[#188038] stroke-[2]" aria-hidden="true" />
+            <h2 className="thai-safe text-sm font-semibold text-[#0F172A]">
+              {isTh ? "Buzz Tree 10,000" : "Buzz Tree 10K"}
+            </h2>
+          </div>
+          <span className="tabular-nums rounded-full bg-[#E6F4EA] px-2.5 py-0.5 text-[11px] font-semibold text-[#137333]">
+            Lv.{stage.level}/7
+          </span>
+        </div>
+
+        <div className="flex flex-col items-center rounded-xl bg-[#FAFCFB] px-3 py-2">
+          <BuzzTreeSvg
+            stageLevel={stage.level}
+            progressRatio={safeTotal / BUZZ_TREE_GOAL}
+            compact
+          />
+          <p className="thai-safe text-xs font-semibold text-[#0F172A]">
+            {isTh ? stage.nameTh : stage.nameEn}
+          </p>
+          <p className="tabular-nums text-xs text-[#64748B]">
+            <strong className="font-bold text-[#188038]">
+              {safeTotal.toLocaleString()}
+            </strong>{" "}
+            / {BUZZ_TREE_GOAL.toLocaleString()} Buzz ({pct}%)
+          </p>
+        </div>
+
+        {/* Clean Progress Bar */}
+        <div className="flex flex-col gap-1.5">
+          <div className="h-2 w-full overflow-hidden rounded-full bg-[#E2E8F0]">
+            <div
+              className="h-full rounded-full bg-[#34A853] transition-[width] duration-500"
+              style={{ width: `${Math.max(2, pct)}%` }}
+            />
+          </div>
+          <div className="flex items-center justify-between gap-2 text-[11px] text-[#64748B]">
+            <span className="thai-safe inline-flex items-center gap-1">
+              <Droplets className="h-3 w-3 text-[#1A73E8]" aria-hidden="true" />
+              {toNextStage > 0
+                ? isTh
+                  ? `อีก ${toNextStage.toLocaleString()} Buzz โตขั้นถัดไป`
+                  : `${toNextStage.toLocaleString()} to next stage`
+                : isTh
+                  ? "โตเต็ม 10,000 Buzz แล้ว!"
+                  : "10,000 Buzz achieved!"}
+            </span>
+            {myBuzzCount > 0 ? (
+              <span className="tabular-nums font-semibold text-[#0F172A]">
+                {isTh ? `คุณ +${myBuzzCount}` : `You +${myBuzzCount}`}
+              </span>
+            ) : null}
+          </div>
+        </div>
+
+        {onShareStory ? (
+          <button
+            type="button"
+            onClick={handleShareTree}
+            className="taste-btn thai-safe inline-flex min-h-[40px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-semibold text-[#0F172A] transition-colors hover:bg-[#F1F5F9] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8]"
+          >
+            <Share2 className="h-3.5 w-3.5 text-[#188038]" aria-hidden="true" />
+            <span>
+              {isTh ? "แชร์ต้นไม้ลง IG Story (+15 แต้ม)" : "Share Tree to IG Story (+15 pts)"}
+            </span>
+          </button>
+        ) : null}
+      </section>
+    );
+  }
+
+  return (
+    <section
+      aria-label={isTh ? "ต้นไม้ Buzz Tree เป้าหมาย 10,000 Buzz" : "Community Buzz Tree 10,000 Goal"}
+      className="rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-[0_2px_12px_-6px_rgba(15,23,42,0.08)] sm:p-6"
+    >
+      <div className="grid grid-cols-1 items-center gap-6 md:grid-cols-12">
+        <div className="flex flex-col items-center justify-center rounded-2xl bg-[#FAFCFB] p-4 md:col-span-5">
+          <BuzzTreeSvg
+            stageLevel={stage.level}
+            progressRatio={safeTotal / BUZZ_TREE_GOAL}
+          />
+          <span className="thai-safe mt-1 inline-flex items-center gap-1.5 rounded-full bg-[#E6F4EA] px-3 py-1 text-xs font-semibold text-[#137333]">
+            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>
+              Lv.{stage.level}/7 · {isTh ? stage.nameTh : stage.nameEn}
+            </span>
+          </span>
+        </div>
+
+        <div className="flex flex-col gap-4 md:col-span-7">
+          <div>
+            <p className="thai-safe text-xs font-semibold uppercase tracking-wider text-[#188038]">
+              {isTh ? "GSA Thailand Collective Goal" : "GSA Thailand Collective Goal"}
+            </p>
+            <h2 className="thai-safe mt-1 text-xl font-semibold tracking-tight text-[#0F172A] sm:text-2xl">
+              {isTh ? "ต้นไม้พลัง Buzz สู่ 10,000 ครั้ง" : "Community Buzz Tree · 10,000 Goal"}
+            </h2>
+            <p className="thai-safe mt-1 text-sm text-[#64748B]">
+              {isTh ? stage.descTh : stage.descEn}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div className="tabular-nums flex items-baseline gap-2">
+              <span className="text-3xl font-bold tracking-tight text-[#0F172A]">
+                {safeTotal.toLocaleString()}
+              </span>
+              <span className="text-sm font-medium text-[#64748B]">
+                / {BUZZ_TREE_GOAL.toLocaleString()} Buzz
+              </span>
+            </div>
+            {myBuzzCount > 0 ? (
+              <span className="tabular-nums inline-flex items-center gap-1.5 rounded-full bg-[#F0F7FF] px-3 py-1 text-xs font-semibold text-[#174EA6]">
+                <Droplets className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>
+                  {isTh
+                    ? `คุณช่วยรดน้ำแล้ว ${myBuzzCount} Buzz`
+                    : `You watered ${myBuzzCount} Buzzes`}
+                </span>
+              </span>
+            ) : null}
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <div className="h-3 w-full overflow-hidden rounded-full bg-[#E2E8F0]">
+              <div
+                className="h-full rounded-full bg-[#34A853] transition-[width] duration-500"
+                style={{ width: `${Math.max(2, pct)}%` }}
+              />
+            </div>
+
+            <div className="grid grid-cols-5 gap-1.5">
+              {MILESTONES.map((m) => {
+                const reached = safeTotal >= m;
+                return (
+                  <div
+                    key={m}
+                    className={`tabular-nums rounded-lg py-1 text-center text-[11px] font-semibold ${
+                      reached
+                        ? "bg-[#E6F4EA] text-[#137333]"
+                        : "bg-[#F8FAFC] text-[#64748B]"
+                    }`}
+                  >
+                    {m >= 1000 ? `${m / 1000}K` : m}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 pt-1">
+            {onShareStory ? (
+              <button
+                type="button"
+                onClick={handleShareTree}
+                className="taste-btn thai-safe inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-full bg-[#0F172A] px-5 text-xs font-semibold text-white transition-colors hover:bg-[#1E293B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8]"
+              >
+                <Share2 className="h-4 w-4" aria-hidden="true" />
+                <span>
+                  {isTh
+                    ? "แชร์ Buzz Tree ลง IG Story (+15 แต้ม)"
+                    : "Share Buzz Tree (+15 pts)"}
+                </span>
+              </button>
+            ) : null}
+            {toNextStage > 0 ? (
+              <span className="thai-safe text-xs font-medium text-[#64748B]">
+                {isTh
+                  ? `อีก ${toNextStage.toLocaleString()} Buzz ต้นไม้จะโตขึ้นอีกขั้น`
+                  : `${toNextStage.toLocaleString()} more Buzzes to next stage`}
+              </span>
+            ) : null}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

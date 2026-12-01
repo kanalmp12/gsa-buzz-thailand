@@ -33,8 +33,10 @@ import {
   getPendingShadowClaimSlug,
   getReadKudosIds,
   getShadowBoostClips,
+  hasClaimedStoryShareToday,
   mergeClipsWithLocalBackup,
   mergeWalletWithLocalBackup,
+  recordStoryShareBonus,
   syncLocalBonusPointsToServer,
   performDailyCheckIn,
   readLocalBackup,
@@ -1046,6 +1048,24 @@ function AppShellInner({
           open={Boolean(storyPayload)}
           payload={storyPayload}
           locale={locale}
+          bonusClaimedToday={hasClaimedStoryShareToday(profile.uid)}
+          onStoryShared={() => {
+            const res = recordStoryShareBonus(profile.uid, profile.university);
+            if (res.awarded) {
+              setWallet((prev) => ({
+                ...prev,
+                weekly_buzz_more: prev.weekly_buzz_more + res.points,
+                season_buzz_more: prev.season_buzz_more + res.points,
+              }));
+              showToast(
+                locale === "th"
+                  ? `แชร์สตอรี่สำเร็จ · รับทันที +${res.points} แต้มมหาลัย!`
+                  : `Story shared · +${res.points} University Pts awarded!`,
+                "success",
+              );
+              void syncLocalBonusPointsToServer(profile.uid);
+            }
+          }}
           onClose={() => setStoryPayload(null)}
         />
       </div>

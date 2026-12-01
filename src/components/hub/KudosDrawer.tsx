@@ -36,7 +36,9 @@ import type {
   SupportSource,
 } from "@/types/buzz";
 
-export type ConfirmBuzzSuccessPayload = ConfirmBuzzResult;
+export type ConfirmBuzzSuccessPayload = ConfirmBuzzResult & {
+  kudos_message?: string;
+};
 
 interface KudosDrawerProps {
   clip: ClipItem | null;
@@ -189,7 +191,7 @@ export function KudosDrawer({
       : BUZZ_MORE_STANDARD_POINTS;
     const expectedPts = isBounty ? basePts * 2 : basePts;
 
-    // Local-only Shadow Boost clips don't have a Postgres UUID — confirm immediately
+      // Local-only Shadow Boost clips don't have a Postgres UUID — confirm immediately
     if (clip.clip_id.startsWith("shadow-") || clip.clip_id.startsWith("local-")) {
       toast.dismiss(toastId);
       setSubmitting(false);
@@ -204,6 +206,7 @@ export function KudosDrawer({
         is_retro_bonus: isRetro,
         weekly_buzz_more: wallet.weekly_buzz_more + expectedPts,
         season_buzz_more: wallet.season_buzz_more + expectedPts,
+        kudos_message: finalMessage,
       });
       return;
     }
@@ -225,6 +228,17 @@ export function KudosDrawer({
         error: err instanceof Error ? err.message : "does not exist",
       };
     }
+
+    // Always mirror the comment via /api/clip-feed so it is guaranteed visible across devices
+    void fetch("/api/clip-feed", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        type: "comment",
+        clipId: clip.clip_id,
+        message: finalMessage,
+      }),
+    }).catch(() => {});
 
     if (!result.ok || !result.data) {
       const errMsg = result.error ?? t.kudosDrawer.errMinChars;
@@ -254,6 +268,7 @@ export function KudosDrawer({
           is_retro_bonus: isRetro,
           weekly_buzz_more: wallet.weekly_buzz_more + expectedPts,
           season_buzz_more: wallet.season_buzz_more + expectedPts,
+          kudos_message: finalMessage,
         });
         return;
       }
@@ -277,6 +292,7 @@ export function KudosDrawer({
         result.data.buzz_more_awarded || 0,
         expectedPts,
       ),
+      kudos_message: finalMessage,
     });
   }, [
     clip,

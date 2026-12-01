@@ -12,6 +12,8 @@ interface StoryFlexModalProps {
   open: boolean;
   payload: StoryCardPayload | null;
   locale: "th" | "en";
+  bonusClaimedToday?: boolean;
+  onStoryShared?: () => void;
   onClose: () => void;
 }
 
@@ -19,6 +21,8 @@ export function StoryFlexModal({
   open,
   payload,
   locale,
+  bonusClaimedToday = false,
+  onStoryShared,
   onClose,
 }: StoryFlexModalProps) {
   const [theme, setTheme] = useState<StoryCardTheme>("paper");
@@ -60,6 +64,7 @@ export function StoryFlexModal({
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    onStoryShared?.();
     setStatusMessage(
       locale === "th"
         ? "บันทึกรูป PNG 9:16 แล้ว พร้อมโพสต์ลง IG Story"
@@ -86,6 +91,7 @@ export function StoryFlexModal({
           title: "GSA Buzz Thailand",
           text: `${payload.headline} — GSA Buzz Thailand`,
         });
+        onStoryShared?.();
         setStatusMessage(
           locale === "th" ? "เปิดหน้าต่างแชร์เรียบร้อย" : "Share sheet opened",
         );
@@ -113,9 +119,26 @@ export function StoryFlexModal({
         {/* Minimal Editorial Header */}
         <div className="flex items-center justify-between gap-3 border-b border-black/5 px-5 py-4">
           <div className="flex flex-col gap-0.5">
-            <h2 className="thai-safe text-base font-bold text-[#111315]">
-              {locale === "th" ? "การ์ดแชร์ลง IG Story" : "Editorial Story Card"}
-            </h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="thai-safe text-base font-bold text-[#111315]">
+                {locale === "th" ? "การ์ดแชร์ลง IG Story" : "Editorial Story Card"}
+              </h2>
+              <span
+                className={`thai-safe rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                  bonusClaimedToday
+                    ? "bg-[#E6F4EA] text-[#137333]"
+                    : "bg-[#FEF7E0] text-[#9A4A00]"
+                }`}
+              >
+                {bonusClaimedToday
+                  ? locale === "th"
+                    ? "รับ +15 แต้มวันนี้แล้ว"
+                    : "+15 pts claimed today"
+                  : locale === "th"
+                    ? "แชร์รับทันที +15 แต้ม"
+                    : "Share for +15 pts"}
+              </span>
+            </div>
             <p className="thai-safe text-xs text-[#64748B]">
               {locale === "th"
                 ? "ขนาด 9:16 HD (1080×1920) พร้อมโพสต์ทันที"
@@ -126,7 +149,7 @@ export function StoryFlexModal({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-black/5 bg-[#FAF9F6] text-[#475569] transition-colors hover:bg-[#F1F5F9] hover:text-[#111315]"
+            className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-black/5 bg-[#FAF9F6] text-[#475569] transition-colors hover:bg-[#F1F5F9] hover:text-[#111315]"
           >
             <X className="h-4 w-4 stroke-[1.75]" />
           </button>

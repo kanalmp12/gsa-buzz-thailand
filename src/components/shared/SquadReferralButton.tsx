@@ -7,6 +7,7 @@ import { useAppShell } from "@/components/shell/AppShellContext";
 import {
   readLocalBackup,
   recordSquadReferralShare,
+  syncLocalBonusPointsToServer,
 } from "@/lib/local-backup";
 import { formatUniversityCompact } from "@/lib/universities";
 
@@ -59,11 +60,11 @@ export function SquadReferralButton({
     const origin =
       typeof window !== "undefined"
         ? window.location.origin
-        : "https://gsa-buzz.vercel.app";
+        : "https://gsa-buzz-thailand.vercel.app";
     const inviteUrl = `${origin}/?ref=${encodeURIComponent(gsaCode)}`;
     const inviteMessage = isTh
-      ? `มาช่วยกันแบก ${compactUni} ขึ้นโพเดียมอันดับ 1 ใน GSA Buzz กัน! เข้าผ่านลิงก์นี้รับทันที +30 แต้มมหาลัย: ${inviteUrl}`
-      : `Help carry ${compactUni} to #1 on the GSA Buzz University Podium! Join via my link for +30 University Pts: ${inviteUrl}`;
+      ? `มาช่วยกันรดน้ำต้นไม้ Buzz Tree 10,000 และแบก ${compactUni} ขึ้นโพเดียมอันดับ 1 ใน GSA Buzz กัน! เข้าผ่านลิงก์นี้รับทันที +30 แต้มมหาลัย: ${inviteUrl}`
+      : `Help grow Thailand's 10,000 Buzz Tree & carry ${compactUni} to #1 on GSA Buzz! Join via my link for +30 University Pts: ${inviteUrl}`;
 
     await copyTextSafe(inviteMessage);
     setCopied(true);
@@ -81,6 +82,7 @@ export function SquadReferralButton({
         weekly_buzz_more: prev.weekly_buzz_more + addedPoints,
         season_buzz_more: prev.season_buzz_more + addedPoints,
       }));
+      void syncLocalBonusPointsToServer(profile.uid);
     }
 
     const cappedProgress = Math.min(3, referralCount);

@@ -8,6 +8,7 @@ import {
 } from "@/lib/buzz";
 import { fetchAllPublicUsers } from "@/lib/public-users";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { extractGsaUserMeta } from "@/lib/gsa-meta";
 import { sanitizeSocialLinks } from "@/lib/social";
 import type {
   ClipItem,

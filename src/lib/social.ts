@@ -134,6 +134,9 @@ export function sanitizeSocialLinks(
   if (Array.isArray(links)) {
     for (const raw of links) {
       if (!raw || typeof raw !== "object") continue;
+      if (String((raw as Record<string, unknown>).platform ?? "") === "_gsa_meta") {
+        continue;
+      }
       const rec = raw as Partial<SocialLinkItem>;
       const plat = (rec.platform ?? "other") as SocialPlatform;
       const candidate = rec.url?.trim() || rec.handle?.trim() || "";

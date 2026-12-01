@@ -23,6 +23,7 @@ import {
   syncCurrentUserGoogleAvatar,
 } from "@/lib/public-users";
 import { sanitizeSocialLinks } from "@/lib/social";
+import { attachExistingGsaMeta } from "@/lib/gsa-meta";
 import type {
   ActionResult,
   ActivateSpotlightResult,

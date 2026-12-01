@@ -2110,23 +2110,35 @@ export function claimShadowClipsForUser(
 
 
 let bonusSyncInFlight = false;
+let initialGrossSyncedUid: string | null = null;
 
-/** Pushes unsynced local bonus points to the DB (one shared score across devices). */
+/** Pushes local bonus points to the DB (one shared score across every device). */
 export async function syncLocalBonusPointsToServer(uid: string): Promise<void> {
   if (typeof window === "undefined" || !uid || bonusSyncInFlight) return;
   const pending = getLocalPendingBonusPoints(uid);
-  if (pending <= 0) return;
+  const gross = getLocalGrossBonusPoints(uid);
+  const needsInitialSync = gross > 0 && initialGrossSyncedUid !== uid;
+  if (pending <= 0 && !needsInitialSync) return;
   bonusSyncInFlight = true;
   try {
-    const gross = getLocalGrossBonusPoints(uid);
     const res = await fetch("/api/points/sync", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ delta: Math.min(pending, 5000) }),
+      body: JSON.stringify({
+        delta: Math.min(pending, 5000),
+        totalBonusPoints: gross,
+      }),
     });
-    const json = (await res.json().catch(() => ({}))) as { ok?: boolean };
+    const json = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      syncedBonusPoints?: number;
+    };
     if (json.ok) {
-      setSyncedBonusBaseline(uid, gross - Math.max(0, pending - 5000));
+      initialGrossSyncedUid = uid;
+      setSyncedBonusBaseline(
+        uid,
+        Math.max(gross - Math.max(0, pending - 5000), Number(json.syncedBonusPoints ?? 0)),
+      );
     }
   } catch {
     // keep local until next attempt
@@ -2187,3 +2199,51 @@ export function awardBeeReactionPoints(uid: string, myUniversity?: string | null
   writeStore(store);
   return 2;
 }
+
+const STORY_SHARE_BONUS_KEY = "gsa_buzz_story_share_v1";
+export const STORY_SHARE_DAILY_POINTS = 15;
+
+export function hasClaimedStoryShareToday(uid: string): boolean {
+  if (typeof window === "undefined" || !uid) return false;
+  try {
+    return (
+      window.localStorage.getItem(`${STORY_SHARE_BONUS_KEY}:${uid}`) ===
+      getBangkokDateString()
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** Awards +15 University Points once per Bangkok day when sharing/saving an IG Story card. */
+export function recordStoryShareBonus(
+  uid: string,
+  myUniversity?: string | null,
+): { awarded: boolean; points: number } {
+  if (typeof window === "undefined" || !uid) return { awarded: false, points: 0 };
+  const today = getBangkokDateString();
+  if (hasClaimedStoryShareToday(uid)) return { awarded: false, points: 0 };
+  try {
+    window.localStorage.setItem(`${STORY_SHARE_BONUS_KEY}:${uid}`, today);
+  } catch {
+    return { awarded: false, points: 0 };
+  }
+  const store = readStore();
+  const current = normalizeEntry(store[uid]);
+  const uni = (myUniversity ?? "").trim();
+  const prevUni = uni ? Number(current.universityBonusPoints[uni] ?? 0) : 0;
+  store[uid] = {
+    ...current,
+    cheerBonusPoints: (current.cheerBonusPoints || 0) + STORY_SHARE_DAILY_POINTS,
+    universityBonusPoints: uni
+      ? {
+          ...current.universityBonusPoints,
+          [uni]: prevUni + STORY_SHARE_DAILY_POINTS,
+        }
+      : current.universityBonusPoints,
+    updated_at: new Date().toISOString(),
+  };
+  writeStore(store);
+  return { awarded: true, points: STORY_SHARE_DAILY_POINTS };
+}
+
