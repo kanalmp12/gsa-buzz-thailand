@@ -33,6 +33,9 @@ export interface GsaUserMeta {
   referredDate?: string;
   treeFertilizerPoured?: number;
   cheersSent?: GsaCheerDayMeta[];
+  identityVerifiedAt?: string;
+  identityMethod?: "roster_name_and_google" | "roster_name_verified";
+  academicEmailDomain?: string;
   reactions: Record<string, string>;
   peerComments: GsaPeerCommentMeta[];
   updatedAt: string;
@@ -97,6 +100,9 @@ export function extractGsaUserMeta(rawSocialLinks: unknown): GsaUserMeta {
     referredDate: undefined,
     treeFertilizerPoured: 0,
     cheersSent: [],
+    identityVerifiedAt: undefined,
+    identityMethod: undefined,
+    academicEmailDomain: undefined,
     reactions: {},
     peerComments: [],
     updatedAt: "",
@@ -133,6 +139,11 @@ export function extractGsaUserMeta(rawSocialLinks: unknown): GsaUserMeta {
         typeof rec.referredBy === "string" && rec.referredBy.trim().length >= 3
           ? rec.referredBy.trim().toUpperCase().slice(0, 32)
           : undefined;
+      const rawIdentityMethod =
+        rec.identityMethod === "roster_name_and_google" ||
+        rec.identityMethod === "roster_name_verified"
+          ? rec.identityMethod
+          : undefined;
       return {
         platform: GSA_META_PLATFORM,
         bonusPoints: Math.max(0, Math.floor(Number(rec.bonusPoints ?? 0) || 0)),
@@ -168,6 +179,17 @@ export function extractGsaUserMeta(rawSocialLinks: unknown): GsaUserMeta {
           Math.floor(Number(rec.treeFertilizerPoured ?? 0) || 0),
         ),
         cheersSent: sanitizeCheersSent(rec.cheersSent),
+        identityVerifiedAt:
+          typeof rec.identityVerifiedAt === "string" &&
+          rec.identityVerifiedAt.trim().length > 0
+            ? rec.identityVerifiedAt.trim().slice(0, 40)
+            : undefined,
+        identityMethod: rawIdentityMethod,
+        academicEmailDomain:
+          typeof rec.academicEmailDomain === "string" &&
+          rec.academicEmailDomain.trim().length > 0
+            ? rec.academicEmailDomain.trim().toLowerCase().slice(0, 80)
+            : undefined,
         reactions,
         peerComments,
         updatedAt: typeof rec.updatedAt === "string" ? rec.updatedAt : "",
@@ -228,6 +250,8 @@ export function attachExistingGsaMeta(
     Boolean(meta.referredBy) ||
     (meta.treeFertilizerPoured ?? 0) > 0 ||
     (meta.cheersSent?.length ?? 0) > 0 ||
+    Boolean(meta.identityVerifiedAt) ||
+    Boolean(meta.identityMethod) ||
     Object.keys(meta.reactions).length > 0 ||
     meta.peerComments.length > 0;
   if (!hasMeta) return cleanLinks;

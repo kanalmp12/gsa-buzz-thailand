@@ -23,6 +23,7 @@ import {
 import { useLocale } from "@/components/i18n/LocaleContext";
 import { UniversityCombobox } from "@/components/shared/UniversityCombobox";
 import { UserAvatar } from "@/components/shared/UserAvatar";
+import { OwnerSecurityAuditTab } from "@/components/community/OwnerSecurityAuditTab";
 import { formatRelativeBangkok } from "@/lib/buzz";
 import { formatUniversityCompact } from "@/lib/universities";
 import type {
@@ -41,7 +42,7 @@ export interface OwnerLeaderboardModalProps {
   leaderboards: ThreeTierLeaderboards;
   directory: DirectoryMember[];
   hallOfFame: HallOfFameEntry[];
-  initialTab?: "universities" | "users" | "week-hof" | "overrides";
+  initialTab?: "universities" | "users" | "week-hof" | "overrides" | "audit";
   initialEditHof?: HallOfFameEntry | null;
   onLeaderboardsUpdated: (next: ThreeTierLeaderboards) => void;
   onHallOfFameUpdated: (next: HallOfFameEntry[]) => void;
@@ -99,9 +100,9 @@ export function OwnerLeaderboardModal({
   const { locale } = useLocale();
   const isTh = locale === "th";
 
-  const [tab, setTab] = useState<"universities" | "users" | "week-hof" | "overrides">(
-    initialTab,
-  );
+  const [tab, setTab] = useState<
+    "universities" | "users" | "week-hof" | "overrides" | "audit"
+  >(initialTab);
   const [adminSecret, setAdminSecret] = useState("");
   const [isUnlocked, setIsUnlocked] = useState(isOwnerAdmin);
   const [isLoadingOverrides, setIsLoadingOverrides] = useState(false);
@@ -671,7 +672,7 @@ export function OwnerLeaderboardModal({
           ) : null}
 
           {/* Navigation Tabs */}
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
             {(
               [
                 {
@@ -695,6 +696,11 @@ export function OwnerLeaderboardModal({
                   label: isTh
                     ? `ที่ปรับอยู่ (${overrides.length})`
                     : `Overrides (${overrides.length})`,
+                },
+                {
+                  id: "audit" as const,
+                  icon: ShieldCheck,
+                  label: isTh ? "ตรวจสิทธิ์" : "Security",
                 },
               ] as const
             ).map((item) => {
@@ -1524,6 +1530,15 @@ export function OwnerLeaderboardModal({
                 </div>
               )}
             </div>
+          ) : null}
+
+          {/* TAB 5: SECURITY & IDENTITY AUDIT */}
+          {tab === "audit" ? (
+            <OwnerSecurityAuditTab
+              isUnlocked={isUnlocked}
+              adminSecret={adminSecret}
+              onRefreshAppData={onRefreshAppData}
+            />
           ) : null}
         </div>
       </div>

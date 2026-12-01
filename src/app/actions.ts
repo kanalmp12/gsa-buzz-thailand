@@ -16,14 +16,26 @@ import {
   isValidVideoUrl,
   normalizeGsaId,
 } from "@/lib/buzz";
-import { verifyOfficialGsaServer } from "@/lib/gsa-roster-server";
+import {
+  checkVerificationRateLimit,
+  clearVerificationFailures,
+  evaluateGoogleIdentityAffinity,
+  matchesOfficialRosterName,
+  recordVerificationFailure,
+  verifyOfficialGsaStatusServer,
+} from "@/lib/gsa-roster-server";
 import {
   extractGoogleAvatarUrl,
   fetchAllPublicUsers,
   syncCurrentUserGoogleAvatar,
 } from "@/lib/public-users";
 import { sanitizeSocialLinks } from "@/lib/social";
-import { attachExistingGsaMeta } from "@/lib/gsa-meta";
+import {
+  attachExistingGsaMeta,
+  extractGsaUserMeta,
+  mergeGsaUserMetaIntoSocialLinks,
+} from "@/lib/gsa-meta";
+import { validateVerifiedUniversity } from "@/lib/universities";
 import { syncOwnSupportStatsToPublicMeta } from "@/lib/sync-self-stats";
 import type {
   ActionResult,
@@ -42,8 +54,176 @@ import type {
   WaveNumber,
 } from "@/types/buzz";
 
+export type VerifyGsaIdentityErrorCode =
+  | "UNAUTHORIZED"
+  | "INVALID_FORMAT"
+  | "RATE_LIMITED"
+  | "FORFEITED"
+  | "MISMATCH"
+  | "ALREADY_CLAIMED";
+
+export interface VerifyGsaIdentityResult {
+  ok: boolean;
+  code?: VerifyGsaIdentityErrorCode;
+  error?: string;
+  nameMatched?: boolean;
+  remainingAttempts?: number;
+  data?: {
+    gsaId: string;
+    verifiedName: string;
+    academicEmailDomain?: string;
+  };
+}
+
+async function findExistingGsaClaimantUid(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  gsaId: string,
+  excludeUid: string,
+): Promise<string | null> {
+  const admin = createAdminClient();
+  if (admin) {
+    const { data } = await admin
+      .from("users")
+      .select("uid")
+      .eq("gsa_id", gsaId)
+      .neq("uid", excludeUid)
+      .maybeSingle();
+    if (data?.uid) return String(data.uid);
+    return null;
+  }
+
+  // RLS-safe fallback via public directory snapshot
+  const pub = await fetchAllPublicUsers(supabase).catch(() => ({
+    rows: [] as Array<Record<string, unknown>>,
+    avatarByUid: {},
+  }));
+  const hit = pub.rows.find(
+    (r) =>
+      normalizeGsaId(String(r.gsa_id ?? "")) === gsaId &&
+      String(r.uid ?? "") !== excludeUid,
+  );
+  return hit?.uid ? String(hit.uid) : null;
+}
+
+export async function verifyGsaIdentityAction(input: {
+  gsa_id: string;
+  full_name: string;
+}): Promise<VerifyGsaIdentityResult> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return {
+      ok: false,
+      code: "UNAUTHORIZED",
+      error: "กรุณาเข้าสู่ระบบด้วยบัญชี Google ก่อนยืนยันตัวตน",
+    };
+  }
+
+  const limit = checkVerificationRateLimit(user.id);
+  if (!limit.allowed) {
+    const mins = Math.max(1, Math.ceil(limit.retryAfterSeconds / 60));
+    return {
+      ok: false,
+      code: "RATE_LIMITED",
+      remainingAttempts: 0,
+      error: `ลองตรวจสอบผิดเกินกำหนดชั่วคราว กรุณารออีกประมาณ ${mins} นาทีแล้วลองใหม่`,
+    };
+  }
+
+  const gsaId = normalizeGsaId(input.gsa_id ?? "");
+  const submittedName = (input.full_name ?? "").trim();
+
+  if (!GSA_ID_REGEX.test(gsaId)) {
+    return {
+      ok: false,
+      code: "INVALID_FORMAT",
+      error: "รูปแบบรหัสไม่ถูกต้อง ต้องขึ้นต้นด้วย GSATHB ตามด้วยตัวเลข 4 หลัก (เช่น GSATHB2134)",
+    };
+  }
+  if (submittedName.length < 2 || submittedName.length > 100) {
+    return {
+      ok: false,
+      code: "MISMATCH",
+      error: "กรุณากรอกชื่อ-นามสกุลจริงภาษาไทยให้ครบตามประกาศรายชื่อรุ่น Batch 2",
+    };
+  }
+
+  const lookup = await verifyOfficialGsaStatusServer(gsaId);
+  if (lookup.status === "forfeited") {
+    const remaining = recordVerificationFailure(user.id);
+    return {
+      ok: false,
+      code: "FORFEITED",
+      remainingAttempts: remaining,
+      error:
+        "รหัสนี้ถูกระบุว่าไม่ยืนยันตัวตนภายในเวลาที่กำหนดในประกาศรายชื่อ Batch 2 ไม่สามารถใช้ลงทะเบียนได้",
+    };
+  }
+  if (lookup.status !== "active") {
+    const remaining = recordVerificationFailure(user.id);
+    return {
+      ok: false,
+      code: "MISMATCH",
+      remainingAttempts: remaining,
+      error:
+        "ไม่พบรหัส GSA นี้ หรือชื่อ-นามสกุลจริงไม่ตรงกับประกาศรายชื่อ Batch 2 (ไม่ต้องใส่คำนำหน้า นาย/นางสาว)",
+    };
+  }
+
+  if (!matchesOfficialRosterName(submittedName, lookup.entry.fullName)) {
+    const remaining = recordVerificationFailure(user.id);
+    return {
+      ok: false,
+      code: "MISMATCH",
+      remainingAttempts: remaining,
+      error:
+        "รหัส GSA และชื่อ-นามสกุลจริงไม่ตรงกับประกาศรายชื่อ Batch 2 กรุณาเช็กตัวสะกดให้ตรง (ไม่ต้องใส่คำนำหน้า นาย/นางสาว)",
+    };
+  }
+
+  // Exact official name matched! Now verify whether another account already claimed this GSA ID.
+  const existingClaimantUid = await findExistingGsaClaimantUid(
+    supabase,
+    gsaId,
+    user.id,
+  );
+  if (existingClaimantUid) {
+    return {
+      ok: false,
+      code: "ALREADY_CLAIMED",
+      nameMatched: true,
+      error: `รหัส ${gsaId} ถูกผูกกับบัญชี Google อื่นไปแล้ว หากคุณเป็นเจ้าของตัวจริงสามารถกดแจ้งถูกสวมสิทธิ์ด้านล่างได้ทันที`,
+    };
+  }
+
+  clearVerificationFailures(user.id);
+  const affinity = evaluateGoogleIdentityAffinity({
+    googleFullName:
+      typeof user.user_metadata?.full_name === "string"
+        ? user.user_metadata.full_name
+        : typeof user.user_metadata?.name === "string"
+          ? user.user_metadata.name
+          : null,
+    googleEmail: user.email,
+    officialFullName: lookup.entry.fullName,
+  });
+
+  return {
+    ok: true,
+    data: {
+      gsaId: lookup.entry.gsaId,
+      verifiedName: lookup.entry.fullName,
+      academicEmailDomain: affinity.academicEmailDomain,
+    },
+  };
+}
+
 export async function completeOnboardingAction(input: {
   gsa_id: string;
+  full_name: string;
   nickname: string;
   university: string;
   social_links?: SocialLinkItem[];
@@ -58,9 +238,17 @@ export async function completeOnboardingAction(input: {
     return { ok: false, error: "Please sign in with Google first." };
   }
 
+  const limit = checkVerificationRateLimit(user.id);
+  if (!limit.allowed) {
+    return {
+      ok: false,
+      error: "Too many failed verification attempts. Please wait a few minutes and try again.",
+    };
+  }
+
   const gsaId = normalizeGsaId(input.gsa_id ?? "");
+  const submittedFullName = (input.full_name ?? "").trim();
   const nickname = (input.nickname ?? "").trim();
-  const university = (input.university ?? "").trim();
   const cleanLinks = sanitizeSocialLinks(input.social_links, input.social_handle);
   const primaryHandle = cleanLinks[0]?.handle ?? null;
 
@@ -71,24 +259,76 @@ export async function completeOnboardingAction(input: {
     };
   }
 
-  const officialGsa = await verifyOfficialGsaServer(gsaId);
-  if (!officialGsa) {
+  // SECURITY: Prevent an already-onboarded account from calling this action to overwrite/steal another GSA ID!
+  const { data: existingOnboardRow } = await supabase
+    .from("users")
+    .select("gsa_id, social_links")
+    .eq("uid", user.id)
+    .maybeSingle();
+
+  const existingBoundGsa = normalizeGsaId(
+    String(existingOnboardRow?.gsa_id ?? ""),
+  );
+  if (existingBoundGsa && existingBoundGsa !== gsaId) {
+    return {
+      ok: false,
+      error: `บัญชีของคุณผูกกับรหัส ${existingBoundGsa} ถาวรแล้ว ไม่สามารถเปลี่ยนไปเคลมรหัสอื่นได้`,
+    };
+  }
+
+  const officialLookup = await verifyOfficialGsaStatusServer(gsaId);
+  if (officialLookup.status === "forfeited") {
+    recordVerificationFailure(user.id);
+    return {
+      ok: false,
+      error:
+        "รหัสนี้ถูกระบุว่าไม่ยืนยันตัวตนภายในเวลาที่กำหนดในรายชื่อ Batch 2 ไม่สามารถลงทะเบียนได้",
+    };
+  }
+  if (officialLookup.status !== "active") {
+    recordVerificationFailure(user.id);
     return {
       ok: false,
       error:
         "GSA ID not found in the official GSA Thailand Batch 2 roster (googlestudentambassador.info)",
     };
   }
+
+  // SECURITY: Server-side 2-factor check requiring the real official Thai full name
+  if (!matchesOfficialRosterName(submittedFullName, officialLookup.entry.fullName)) {
+    recordVerificationFailure(user.id);
+    return {
+      ok: false,
+      error:
+        "ชื่อ-นามสกุลจริงภาษาไทยไม่ตรงกับเจ้าของรหัส GSA ในประกาศรายชื่อ Batch 2",
+    };
+  }
+
+  const existingClaimantUid = await findExistingGsaClaimantUid(
+    supabase,
+    gsaId,
+    user.id,
+  );
+  if (existingClaimantUid) {
+    return {
+      ok: false,
+      error: `รหัส ${gsaId} ถูกผูกกับบัญชีอื่นไปแล้ว หากถูกสวมสิทธิ์กรุณากดปุ่มแจ้งแอดมินตรวจสอบ`,
+    };
+  }
+
   if (nickname.length < 1 || nickname.length > 40) {
     return {
       ok: false,
       error: "Nickname must be between 1 and 40 characters",
     };
   }
-  if (university.length < 2 || university.length > 120) {
+
+  // SECURITY: Strict verified-only institution check (blocks "--", typos, made-up names)
+  const uniCheck = validateVerifiedUniversity(input.university, "th");
+  if (!uniCheck.ok) {
     return {
       ok: false,
-      error: "Select or enter your university",
+      error: uniCheck.error,
     };
   }
 
@@ -99,15 +339,24 @@ export async function completeOnboardingAction(input: {
         ? user.user_metadata.picture
         : null;
 
-  const { data: existingOnboardRow } = await supabase
-    .from("users")
-    .select("social_links")
-    .eq("uid", user.id)
-    .maybeSingle();
-  const mergedOnboardLinks = attachExistingGsaMeta(
-    cleanLinks,
-    existingOnboardRow?.social_links,
-  );
+  const affinity = evaluateGoogleIdentityAffinity({
+    googleFullName:
+      typeof user.user_metadata?.full_name === "string"
+        ? user.user_metadata.full_name
+        : typeof user.user_metadata?.name === "string"
+          ? user.user_metadata.name
+          : null,
+    googleEmail: user.email,
+    officialFullName: officialLookup.entry.fullName,
+  });
+
+  const baseMeta = extractGsaUserMeta(existingOnboardRow?.social_links);
+  const verifiedLinks = mergeGsaUserMetaIntoSocialLinks(cleanLinks, {
+    ...baseMeta,
+    identityVerifiedAt: new Date().toISOString(),
+    identityMethod: affinity.identityMethod,
+    academicEmailDomain: affinity.academicEmailDomain,
+  });
 
   const { data, error } = await supabase
     .from("users")
@@ -117,9 +366,9 @@ export async function completeOnboardingAction(input: {
         email: user.email ?? "",
         gsa_id: gsaId,
         nickname,
-        university,
+        university: uniCheck.canonicalName,
         social_handle: primaryHandle,
-        social_links: mergedOnboardLinks,
+        social_links: verifiedLinks,
         avatar_url: avatarUrl,
         updated_at: new Date().toISOString(),
       },
@@ -132,15 +381,18 @@ export async function completeOnboardingAction(input: {
     if (error.code === "23505") {
       return {
         ok: false,
-        error: `GSA ID ${gsaId} is already registered to another account`,
+        error: `รหัส ${gsaId} ถูกผูกกับบัญชีอื่นไปแล้ว หากคุณเป็นเจ้าของตัวจริงกรุณากดแจ้งถูกสวมสิทธิ์`,
       };
     }
     return { ok: false, error: error.message };
   }
 
+  clearVerificationFailures(user.id);
+
   revalidatePath("/");
   revalidatePath("/hub");
   revalidatePath("/community");
+  revalidatePath("/dex");
   revalidatePath("/inbox");
   revalidatePath("/profile");
   revalidatePath("/tree");
@@ -153,6 +405,160 @@ export async function completeOnboardingAction(input: {
       social_links: sanitizeSocialLinks(profile.social_links, profile.social_handle),
     },
   };
+}
+
+export async function reportGsaDisputeAction(input: {
+  gsa_id: string;
+  full_name: string;
+  contact_info: string;
+  note?: string;
+}): Promise<ActionResult<{ ticketId: string }>> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { ok: false, error: "กรุณาเข้าสู่ระบบด้วยบัญชี Google ก่อนแจ้งเรื่อง" };
+  }
+
+  const gsaId = normalizeGsaId(input.gsa_id ?? "");
+  const fullName = (input.full_name ?? "").trim();
+  const contactInfo = (input.contact_info ?? "").trim().slice(0, 140);
+  const note = (input.note ?? "").trim().slice(0, 500);
+
+  if (!GSA_ID_REGEX.test(gsaId)) {
+    return { ok: false, error: "รูปแบบรหัส GSA ไม่ถูกต้อง" };
+  }
+  const officialLookup = await verifyOfficialGsaStatusServer(gsaId);
+  if (
+    officialLookup.status !== "active" ||
+    !matchesOfficialRosterName(fullName, officialLookup.entry.fullName)
+  ) {
+    return {
+      ok: false,
+      error: "กรุณากรอกรหัส GSA และชื่อ-นามสกุลจริงภาษาไทยให้ตรงกับประกาศรายชื่อ Batch 2",
+    };
+  }
+  if (contactInfo.length < 3) {
+    return {
+      ok: false,
+      error: "กรุณาระบุช่องทางติดต่อกลับ (เช่น LINE ID หรือ IG) เพื่อให้แอดมินยืนยันตัวตน",
+    };
+  }
+
+  // Ensure caller row exists in public.users for FK constraint on system_feedback
+  await supabase.from("users").upsert(
+    {
+      uid: user.id,
+      email: user.email ?? "",
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "uid" },
+  );
+
+  const title = `[GSA_DISPUTE:${gsaId}] แจ้งถูกสวมสิทธิ์รหัส ${gsaId}`.slice(0, 120);
+  const details = [
+    `รหัสที่ถูกสวมสิทธิ์: ${gsaId}`,
+    `ชื่อทางการที่ยืนยันตรงรายชื่อ: ${officialLookup.entry.fullName}`,
+    `บัญชี Google ผู้แจ้ง: ${user.email ?? "(no email)"} (UID: ${user.id})`,
+    `ช่องทางติดต่อกลับ: ${contactInfo}`,
+    note ? `รายละเอียดเพิ่มเติม: ${note}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n")
+    .slice(0, 1480);
+
+  const admin = createAdminClient();
+  const writer = admin ?? supabase;
+  const { data, error } = await writer
+    .from("system_feedback")
+    .insert({
+      user_uid: user.id,
+      gsa_id: gsaId,
+      nickname: officialLookup.entry.fullName.slice(0, 40),
+      university: "DISPUTE_PENDING",
+      category: "BUG",
+      title,
+      details,
+      page_context: "onboarding:gsa-dispute",
+    })
+    .select("feedback_id")
+    .single();
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+
+  return { ok: true, data: { ticketId: String(data.feedback_id) } };
+}
+
+export async function requestMissingUniversityAction(input: {
+  institution_name: string;
+  country_or_type: string;
+  note?: string;
+}): Promise<ActionResult<{ ticketId: string }>> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { ok: false, error: "กรุณาเข้าสู่ระบบก่อนส่งคำขอ" };
+  }
+
+  const instName = (input.institution_name ?? "").trim().slice(0, 120);
+  const countryOrType = (input.country_or_type ?? "").trim().slice(0, 80);
+  const note = (input.note ?? "").trim().slice(0, 400);
+
+  // Reject symbol-only / troll submissions even on request form
+  const letterCount = instName.replace(/[^a-zA-Z\u0E00-\u0E7F]/g, "").length;
+  if (instName.length < 4 || letterCount < 3) {
+    return {
+      ok: false,
+      error: "กรุณาระบุชื่อเต็มของมหาวิทยาลัยหรือสถาบันจริงให้ชัดเจน",
+    };
+  }
+
+  await supabase.from("users").upsert(
+    {
+      uid: user.id,
+      email: user.email ?? "",
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "uid" },
+  );
+
+  const title = `[UNI_REQUEST] ${instName}`.slice(0, 120);
+  const details = [
+    `สถาบันที่ขอเพิ่ม: ${instName}`,
+    `ประเภท / ประเทศ: ${countryOrType || "ไม่ระบุ"}`,
+    `บัญชี Google ผู้ขอ: ${user.email ?? "(no email)"}`,
+    note ? `ลิงก์เว็บไซต์ / หมายเหตุ: ${note}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n")
+    .slice(0, 1480);
+
+  const admin = createAdminClient();
+  const writer = admin ?? supabase;
+  const { data, error } = await writer
+    .from("system_feedback")
+    .insert({
+      user_uid: user.id,
+      category: "SUGGESTION",
+      title,
+      details,
+      page_context: "university:request-add",
+    })
+    .select("feedback_id")
+    .single();
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+
+  return { ok: true, data: { ticketId: String(data.feedback_id) } };
 }
 
 export async function updateProfileAction(input: {
@@ -171,15 +577,17 @@ export async function updateProfileAction(input: {
   }
 
   const nickname = (input.nickname ?? "").trim();
-  const university = (input.university ?? "").trim();
   const cleanLinks = sanitizeSocialLinks(input.social_links, input.social_handle);
   const primaryHandle = cleanLinks[0]?.handle ?? null;
 
   if (nickname.length < 1 || nickname.length > 40) {
     return { ok: false, error: "Nickname must be between 1 and 40 characters" };
   }
-  if (university.length < 2 || university.length > 120) {
-    return { ok: false, error: "Select or enter your university" };
+
+  // SECURITY: Strict verified-only institution check (blocks "--", fake universities, typos)
+  const uniCheck = validateVerifiedUniversity(input.university, "th");
+  if (!uniCheck.ok) {
+    return { ok: false, error: uniCheck.error };
   }
 
   // CRITICAL: Fetch existing social_links so updating profile NEVER wipes `_gsa_meta`
@@ -197,7 +605,7 @@ export async function updateProfileAction(input: {
   const googleAvatar = extractGoogleAvatarUrl(user);
   const updatePayload: Record<string, unknown> = {
     nickname,
-    university,
+    university: uniCheck.canonicalName,
     social_handle: primaryHandle,
     social_links: preservedSocialLinks,
     updated_at: new Date().toISOString(),
@@ -219,6 +627,7 @@ export async function updateProfileAction(input: {
 
   revalidatePath("/hub");
   revalidatePath("/community");
+  revalidatePath("/dex");
   revalidatePath("/inbox");
   revalidatePath("/profile");
   revalidatePath("/tree");

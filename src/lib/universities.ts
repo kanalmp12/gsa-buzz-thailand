@@ -1,4 +1,5 @@
 import type { Locale } from "@/lib/i18n";
+import { EXTRA_UNIVERSITY_CATALOG } from "@/data/extra-universities";
 
 export type UniversityCategory =
   | "public_autonomous"
@@ -9,7 +10,11 @@ export type UniversityCategory =
   | "private_university"
   | "private_institute"
   | "private_college"
-  | "non_mhesi";
+  | "non_mhesi"
+  | "vocational"
+  | "overseas";
+
+export type UniversityFilterGroup = "all" | "thai" | "vocational" | "overseas";
 
 export interface ThaiUniversityEntry {
   abbrEn: string;
@@ -1405,8 +1410,59 @@ export const THAI_UNIVERSITY_CATALOG: readonly ThaiUniversityEntry[] = [
   },
 ] as const;
 
+export const VERIFIED_UNIVERSITY_CATALOG: readonly ThaiUniversityEntry[] = [
+  ...THAI_UNIVERSITY_CATALOG,
+  ...EXTRA_UNIVERSITY_CATALOG,
+];
+
 function stripParenAbbr(raw: string): string {
   return raw.replace(/\s*\([^()]+\)\s*$/, "").trim();
+}
+
+function extractParenAbbr(raw: string): string | null {
+  const m = raw.match(/\(([^()]{2,20})\)\s*$/);
+  return m ? m[1].trim() : null;
+}
+
+/**
+ * Strips punctuation, trailing dots, dashes, and collapses whitespace so
+ * typos like "CU." or "ม.ช." cleanly canonicalize to their real university,
+ * while pure-punctuation garbage like "--" or "..." becomes "" and is rejected.
+ */
+function normalizeUniToken(raw: string): string {
+  return raw
+    .normalize("NFKC")
+    .replace(/[\u200B-\u200D\uFEFF]/g, "")
+    .toLowerCase()
+    .replace(/[.,·•'"`’“”!?/\\|()[\]{}_–—-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function compactUniToken(raw: string): string {
+  return normalizeUniToken(raw).replace(/\s+/g, "");
+}
+
+function entryMatchesCandidate(
+  entry: ThaiUniversityEntry,
+  normalized: string,
+  compacted: string,
+): boolean {
+  const fields = [
+    entry.abbrEn,
+    entry.abbrTh,
+    entry.nameTh,
+    entry.nameEn,
+    ...(entry.aliases ?? []),
+  ];
+  for (const field of fields) {
+    const nf = normalizeUniToken(field);
+    if (!nf) continue;
+    if (nf === normalized) return true;
+    const cf = nf.replace(/\s+/g, "");
+    if (cf.length >= 2 && cf === compacted) return true;
+  }
+  return false;
 }
 
 export function findUniversityEntry(
@@ -1415,18 +1471,23 @@ export function findUniversityEntry(
   const trimmed = (raw ?? "").trim();
   if (!trimmed) return null;
 
-  const candidates = Array.from(
-    new Set([trimmed.toLowerCase(), stripParenAbbr(trimmed).toLowerCase()]),
-  ).filter(Boolean);
+  const baseNorm = normalizeUniToken(trimmed);
+  if (baseNorm.length < 2) return null;
 
-  for (const candidate of candidates) {
-    const hit = THAI_UNIVERSITY_CATALOG.find(
-      (entry) =>
-        entry.abbrEn.toLowerCase() === candidate ||
-        entry.abbrTh.toLowerCase() === candidate ||
-        entry.nameTh.toLowerCase() === candidate ||
-        entry.nameEn.toLowerCase() === candidate ||
-        entry.aliases?.some((alias) => alias.toLowerCase() === candidate),
+  const rawCandidates = [trimmed, stripParenAbbr(trimmed)];
+  const parenAbbr = extractParenAbbr(trimmed);
+  if (parenAbbr) rawCandidates.push(parenAbbr);
+
+  const uniqueCandidates = Array.from(
+    new Set(rawCandidates.map((c) => c.trim()).filter(Boolean)),
+  );
+
+  for (const candidate of uniqueCandidates) {
+    const norm = normalizeUniToken(candidate);
+    const comp = compactUniToken(candidate);
+    if (norm.length < 2) continue;
+    const hit = VERIFIED_UNIVERSITY_CATALOG.find((entry) =>
+      entryMatchesCandidate(entry, norm, comp),
     );
     if (hit) return hit;
   }
@@ -1434,31 +1495,103 @@ export function findUniversityEntry(
   return null;
 }
 
-function getSearchMatchTier(entry: ThaiUniversityEntry, q: string): number | null {
-  const fields = [
-    entry.abbrEn.toLowerCase(),
-    entry.abbrTh.toLowerCase(),
-    ...(entry.aliases?.map((a) => a.toLowerCase()) ?? []),
-  ];
-  const fullFields = [entry.nameTh.toLowerCase(), entry.nameEn.toLowerCase()];
+export function getCanonicalUniversityLabel(
+  entry: ThaiUniversityEntry,
+  locale: Locale = "th",
+): string {
+  if (entry.category === "overseas") {
+    return entry.nameEn === entry.abbrEn
+      ? entry.nameEn
+      : `${entry.nameEn} (${entry.abbrEn})`;
+  }
+  return locale === "th"
+    ? `${entry.nameTh} (${entry.abbrEn})`
+    : `${entry.nameEn} (${entry.abbrEn})`;
+}
 
-  if (fields.some((f) => f === q) || fullFields.some((f) => f === q)) return 0;
-  if (fields.some((f) => f.startsWith(q)) || fullFields.some((f) => f.startsWith(q))) {
+export function validateVerifiedUniversity(
+  raw: string | null | undefined,
+  locale: Locale = "th",
+):
+  | { ok: true; entry: ThaiUniversityEntry; canonicalName: string }
+  | { ok: false; error: string } {
+  const entry = findUniversityEntry(raw);
+  if (!entry) {
+    return {
+      ok: false,
+      error:
+        locale === "th"
+          ? "กรุณาเลือกชื่อมหาวิทยาลัยหรือสถาบันจริงจากรายการที่รับรองเท่านั้น (ไม่อนุญาตให้พิมพ์ข้อความสุ่มหรือสัญลักษณ์)"
+          : "Please select a real verified university or institution from the directory.",
+    };
+  }
+  return {
+    ok: true,
+    entry,
+    canonicalName: getCanonicalUniversityLabel(entry, "th"),
+  };
+}
+
+export function isVerifiedUniversity(raw: string | null | undefined): boolean {
+  return Boolean(findUniversityEntry(raw));
+}
+
+function matchesFilterGroup(
+  entry: ThaiUniversityEntry,
+  group: UniversityFilterGroup,
+): boolean {
+  if (group === "all") return true;
+  if (group === "overseas") return entry.category === "overseas";
+  if (group === "vocational") return entry.category === "vocational";
+  return entry.category !== "overseas" && entry.category !== "vocational";
+}
+
+function getSearchMatchTier(entry: ThaiUniversityEntry, q: string): number | null {
+  const qNorm = normalizeUniToken(q);
+  const qComp = compactUniToken(q);
+  if (!qNorm) return 2;
+
+  const shortFields = [
+    entry.abbrEn,
+    entry.abbrTh,
+    ...(entry.aliases ?? []),
+  ].map(normalizeUniToken);
+  const fullFields = [entry.nameTh, entry.nameEn].map(normalizeUniToken);
+
+  if (
+    shortFields.some((f) => f === qNorm || f.replace(/\s+/g, "") === qComp) ||
+    fullFields.some((f) => f === qNorm || f.replace(/\s+/g, "") === qComp)
+  ) {
+    return 0;
+  }
+  if (
+    shortFields.some((f) => f.startsWith(qNorm)) ||
+    fullFields.some((f) => f.startsWith(qNorm))
+  ) {
     return 1;
   }
-  if (fields.some((f) => f.includes(q)) || fullFields.some((f) => f.includes(q))) {
+  if (
+    shortFields.some((f) => f.includes(qNorm)) ||
+    fullFields.some((f) => f.includes(qNorm))
+  ) {
     return 2;
   }
   return null;
 }
 
-export function filterUniversities(query: string): ThaiUniversityEntry[] {
-  const q = query.trim().toLowerCase();
-  if (!q) return [...THAI_UNIVERSITY_CATALOG];
+export function filterUniversities(
+  query: string,
+  group: UniversityFilterGroup = "all",
+): ThaiUniversityEntry[] {
+  const pool = VERIFIED_UNIVERSITY_CATALOG.filter((entry) =>
+    matchesFilterGroup(entry, group),
+  );
+  const q = normalizeUniToken(query);
+  if (!q) return pool;
 
   const scored: Array<{ entry: ThaiUniversityEntry; tier: number; index: number }> = [];
-  for (let i = 0; i < THAI_UNIVERSITY_CATALOG.length; i += 1) {
-    const entry = THAI_UNIVERSITY_CATALOG[i];
+  for (let i = 0; i < pool.length; i += 1) {
+    const entry = pool[i];
     const tier = getSearchMatchTier(entry, q);
     if (tier !== null) {
       scored.push({ entry, tier, index: i });
@@ -1477,6 +1610,9 @@ export function formatUniversityCompact(
   if (!trimmed) return "";
   const entry = findUniversityEntry(trimmed);
   if (!entry) return trimmed;
+  if (entry.category === "overseas") {
+    return entry.abbrTh || entry.abbrEn;
+  }
   return locale === "th" ? `${entry.abbrEn} · ${entry.abbrTh}` : entry.abbrEn;
 }
 
@@ -1488,9 +1624,7 @@ export function formatUniversityDisplay(
   if (!trimmed) return "";
   const entry = findUniversityEntry(trimmed);
   if (!entry) return trimmed;
-  return locale === "th"
-    ? `${entry.nameTh} (${entry.abbrEn})`
-    : `${entry.nameEn} (${entry.abbrEn})`;
+  return getCanonicalUniversityLabel(entry, locale);
 }
 
 export function matchesUniversitySearch(
@@ -1498,9 +1632,9 @@ export function matchesUniversitySearch(
   query: string,
 ): boolean {
   const trimmed = (stored ?? "").trim();
-  const q = query.trim().toLowerCase();
+  const q = normalizeUniToken(query);
   if (!q) return true;
-  if (trimmed.toLowerCase().includes(q)) return true;
+  if (normalizeUniToken(trimmed).includes(q)) return true;
 
   const entry = findUniversityEntry(trimmed);
   if (!entry) return false;

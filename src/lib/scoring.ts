@@ -14,10 +14,13 @@ import { extractGsaUserMeta } from "@/lib/gsa-meta";
 import {
   SCOUT_DAILY_BOUNTY_BONUS,
   SCOUT_UNLOCK_POINTS,
-  isDailyWantedCode,
 } from "@/lib/mystery-dex";
+import { isDailyWantedCode } from "@/lib/mystery-dex-server";
 import { sanitizeSocialLinks } from "@/lib/social";
-import { findUniversityEntry } from "@/lib/universities";
+import {
+  findUniversityEntry,
+  getCanonicalUniversityLabel,
+} from "@/lib/universities";
 import type {
   ClipItem,
   LeaderboardEntry,
@@ -770,15 +773,24 @@ export async function computeUnifiedScoringSnapshot(
 
   // Build Fair Unified University Rankings using Monotonic Rank-Weighted Squad Scoring:
   // #1 Ace of campus = 100%, #2 teammate = +40%, #3 teammate = +25%, #4+ teammates = +15% each.
-  // - Solo/small campuses keep 100% of their ace's points (zero 65% slash penalty!)
-  // - Multi-member campuses get a fair teamwork boost WITHOUT becoming uncatchable
-  // - Strictly monotonic: inviting a new teammate ALWAYS increases campus score!
-  const normalizeUniLookupKey = (raw: string): string => {
+  // - Strict Verified University Firewall: ONLY real institutions from `VERIFIED_UNIVERSITY_CATALOG`
+  //   appear on the Campus Leaderboard. Typos like "CU." or "Thai Austrain Technical College"
+  //   automatically canonicalize and merge into their real institution; garbage like "--" is excluded!
+  const resolveVerifiedUni = (
+    raw: string,
+  ): { key: string; canonicalLabel: string } | null => {
     const trimmed = raw.trim();
-    if (!trimmed) return "";
+    if (!trimmed) return null;
     const catalogMatch = findUniversityEntry(trimmed);
-    if (catalogMatch) return catalogMatch.abbrEn.toLowerCase();
-    return trimmed.toLowerCase();
+    if (!catalogMatch) return null;
+    return {
+      key: catalogMatch.abbrEn.toLowerCase(),
+      canonicalLabel: getCanonicalUniversityLabel(catalogMatch, "th"),
+    };
+  };
+
+  const normalizeUniLookupKey = (raw: string): string => {
+    return resolveVerifiedUni(raw)?.key ?? "";
   };
 
   const uniMap = new Map<
@@ -799,12 +811,10 @@ export async function computeUnifiedScoringSnapshot(
   >();
 
   for (const u of usersMap.values()) {
-    const uni = u.university.trim();
-    if (!uni) continue;
-    const key = normalizeUniLookupKey(uni);
-    if (!key) continue;
-    const prev = uniMap.get(key) ?? {
-      university: uni,
+    const resolved = resolveVerifiedUni(u.university);
+    if (!resolved) continue;
+    const prev = uniMap.get(resolved.key) ?? {
+      university: resolved.canonicalLabel,
       totalHoney: 0,
       contributors: 0,
       members: 0,
@@ -822,7 +832,7 @@ export async function computeUnifiedScoringSnapshot(
         points: u.totalPoints,
       });
     }
-    uniMap.set(key, prev);
+    uniMap.set(resolved.key, prev);
   }
 
   const calcFairSquadUniScore = (
@@ -876,8 +886,8 @@ export async function computeUnifiedScoringSnapshot(
         const rnk = Number(rpcRow.rank ?? 999);
         if (rnk > 20) continue; // preserve 100% symmetry across callers
         const uniName = String(rpcRow.university ?? "").trim();
-        const key = normalizeUniLookupKey(uniName);
-        if (!key) continue;
+        const resolved = resolveVerifiedUni(uniName);
+        if (!resolved) continue;
         const rpcHoney = Math.max(0, Number(rpcRow.total_honey ?? 0) || 0);
         const rpcContributors = Math.max(
           0,
@@ -887,7 +897,7 @@ export async function computeUnifiedScoringSnapshot(
           0,
           Number(rpcRow.weekly_buzz_more ?? 0) || 0,
         );
-        const existing = map.get(key);
+        const existing = map.get(resolved.key);
         if (existing) {
           existing.totalHoney = Math.max(existing.totalHoney, rpcHoney);
           existing.contributors = Math.max(existing.contributors, rpcContributors);
@@ -895,8 +905,8 @@ export async function computeUnifiedScoringSnapshot(
             existing.unifiedScore = rpcRawPts;
           }
         } else if (rpcRawPts > 0) {
-          map.set(key, {
-            university: uniName,
+          map.set(resolved.key, {
+            university: resolved.canonicalLabel,
             unifiedScore: rpcRawPts,
             totalHoney: rpcHoney,
             contributors: Math.max(1, rpcContributors),
@@ -923,19 +933,19 @@ export async function computeUnifiedScoringSnapshot(
       .sort((a, b) => (a.scope === b.scope ? 0 : a.scope === "BOTH" ? -1 : 1));
 
     for (const ov of relevant) {
-      const key = normalizeUniLookupKey(ov.target_key || ov.display_label);
-      if (!key) continue;
-      let entry = rowsMap.get(key);
+      const resolved = resolveVerifiedUni(ov.target_key || ov.display_label);
+      if (!resolved) continue;
+      let entry = rowsMap.get(resolved.key);
       if (!entry) {
         entry = {
-          university: ov.display_label || ov.target_key,
+          university: resolved.canonicalLabel,
           unifiedScore: 0,
           totalHoney: 0,
           contributors: 0,
           members: 1,
           contributorList: [],
         };
-        rowsMap.set(key, entry);
+        rowsMap.set(resolved.key, entry);
       }
       if (ov.mode === "SET") {
         entry.unifiedScore = Math.max(0, Math.round(ov.points_value));

@@ -85,6 +85,7 @@ import {
 import { BuzzThemeProvider } from "@/components/shell/BuzzThemeProvider";
 import { SnackbarProvider, useSnackbar } from "@/components/shell/SnackbarContext";
 import { OnboardingModal } from "@/components/onboarding/OnboardingModal";
+import { UniversityRepairModal } from "@/components/onboarding/UniversityRepairModal";
 import { SubmitMissionSheet } from "@/components/submit/SubmitMissionSheet";
 
 const SIDEBAR_STORAGE_KEY = "gsa_buzz_sidebar_collapsed";
@@ -1344,6 +1345,7 @@ function AppShellInner({
         </nav>
 
         <OnboardingModal />
+        <UniversityRepairModal />
         <SubmitMissionSheet
           open={submitSheetOpen}
           onClose={closeSubmitSheet}

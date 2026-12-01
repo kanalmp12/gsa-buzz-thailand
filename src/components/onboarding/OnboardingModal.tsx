@@ -9,16 +9,20 @@ import {
   ChevronLeft,
   ExternalLink,
   Search,
+  Send,
+  ShieldAlert,
+  ShieldCheck,
   Trash2,
   X,
   Zap,
 } from "lucide-react";
-import { completeOnboardingAction } from "@/app/actions";
-import { GSA_ID_REGEX, normalizeGsaId } from "@/lib/buzz";
 import {
-  OFFICIAL_GSA_SOURCE_URL,
-  lookupOfficialGsa,
-} from "@/lib/gsa-roster";
+  completeOnboardingAction,
+  reportGsaDisputeAction,
+  requestMissingUniversityAction,
+  verifyGsaIdentityAction,
+} from "@/app/actions";
+import { GSA_ID_REGEX, normalizeGsaId } from "@/lib/buzz";
 import {
   clearPendingHuntCode,
   getPendingHuntCode,
@@ -34,7 +38,9 @@ import {
   filterUniversities,
   findUniversityEntry,
   formatUniversityCompact,
+  getCanonicalUniversityLabel,
   type ThaiUniversityEntry,
+  type UniversityFilterGroup,
 } from "@/lib/universities";
 import type { SocialLinkItem, SocialPlatform } from "@/types/buzz";
 import { LocaleSwitcher, useLocale } from "@/components/i18n/LocaleContext";
@@ -44,34 +50,101 @@ import { PlatformIcon } from "@/components/icons/PlatformIcons";
 
 type OnboardingStep = 0 | 1 | 2 | 3;
 
+const OFFICIAL_ROSTER_PUBLIC_URL =
+  "https://www.googlestudentambassador.info/th/listGSA";
+
 export function OnboardingModal() {
   const { profile, setProfile, refreshAppData } = useAppShell();
   const { locale, t } = useLocale();
+  const isTh = locale === "th";
   const open = !profile.gsa_id;
 
   useModalPresence("onboarding-modal", open);
 
   const titleId = useId();
+  const gsaInputId = useId();
+  const gsaHintId = useId();
+  const gsaErrorId = useId();
+  const fullNameInputId = useId();
+  const fullNameHintId = useId();
+  const fullNameErrorId = useId();
+
   const gsaInputRef = useRef<HTMLInputElement | null>(null);
+  const fullNameInputRef = useRef<HTMLInputElement | null>(null);
   const nicknameInputRef = useRef<HTMLInputElement | null>(null);
   const universityInputRef = useRef<HTMLInputElement | null>(null);
 
   const [step, setStep] = useState<OnboardingStep>(0);
   const [direction, setDirection] = useState<"forward" | "back">("forward");
 
+  // Step 0: Server-Verified 2-Factor GSA Identity (Code + Real Official Thai Full Name)
   const [gsaId, setGsaId] = useState("");
+  const [realFullName, setRealFullName] = useState("");
+  const [verifiedPair, setVerifiedPair] = useState<{
+    gsaId: string;
+    submittedName: string;
+    officialName: string;
+  } | null>(null);
+  const [gsaFieldTouched, setGsaFieldTouched] = useState(false);
+  const [nameFieldTouched, setNameFieldTouched] = useState(false);
+  const [step0Error, setStep0Error] = useState<string | null>(null);
+  const [step0ErrorCode, setStep0ErrorCode] = useState<string | null>(null);
+  const [remainingAttempts, setRemainingAttempts] = useState<number | null>(null);
+  const [isVerifying, setIsVerifying] = useState(false);
+
+  // Instant Hijack Dispute Form (shown when real owner's GSA ID was claimed by someone else)
+  const [disputeOpen, setDisputeOpen] = useState(false);
+  const [disputeContact, setDisputeContact] = useState("");
+  const [disputeNote, setDisputeNote] = useState("");
+  const [disputeSubmitting, setDisputeSubmitting] = useState(false);
+  const [disputeSubmitted, setDisputeSubmitted] = useState(false);
+
+  // One polite live region for announcing blur/server errors cleanly (accessible-error-announcement)
+  const [politeAnnouncement, setPoliteAnnouncement] = useState("");
+  const announceTimerRef = useRef<number | null>(null);
+
   const [pendingHuntCode, setPendingHuntCodeState] = useState<string | null>(null);
   const [nickname, setNickname] = useState(profile.nickname ?? "");
-  const [university, setUniversity] = useState(profile.university ?? "");
+  const [university, setUniversity] = useState(
+    findUniversityEntry(profile.university) ? (profile.university ?? "") : "",
+  );
+  const [uniGroup, setUniGroup] = useState<UniversityFilterGroup>("all");
+
+  // Missing-university request form inside Step 2
+  const [uniRequestOpen, setUniRequestOpen] = useState(false);
+  const [uniReqName, setUniReqName] = useState("");
+  const [uniReqType, setUniReqType] = useState("");
+  const [uniReqNote, setUniReqNote] = useState("");
+  const [uniReqSending, setUniReqSending] = useState(false);
+  const [uniReqSent, setUniReqSent] = useState(false);
+
   const [socialLinks, setSocialLinks] = useState<SocialLinkItem[]>(() =>
     sanitizeSocialLinks(profile.social_links, profile.social_handle),
   );
-
   const [selectedPlatform, setSelectedPlatform] = useState<SocialPlatform>("tiktok");
   const [draftSocialInput, setDraftSocialInput] = useState("");
   const [draftSocialError, setDraftSocialError] = useState<string | null>(null);
 
   const [isPending, startTransition] = useTransition();
+
+  const announcePolite = (msg: string) => {
+    if (announceTimerRef.current !== null) {
+      window.clearTimeout(announceTimerRef.current);
+    }
+    setPoliteAnnouncement("");
+    announceTimerRef.current = window.setTimeout(() => {
+      setPoliteAnnouncement(msg);
+      announceTimerRef.current = null;
+    }, 350);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (announceTimerRef.current !== null) {
+        window.clearTimeout(announceTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -107,29 +180,44 @@ export function OnboardingModal() {
   const normalizedGsa = normalizeGsaId(gsaId);
   const startsWithPrefix = normalizedGsa.startsWith("GSATHB");
   const matchesFullPattern = GSA_ID_REGEX.test(normalizedGsa);
-  const officialGsaMatch = matchesFullPattern
-    ? lookupOfficialGsa(normalizedGsa)
-    : null;
+  const cleanFullName = realFullName.trim();
+  const isFullNameEntered = cleanFullName.length >= 2;
+  const isStep0Verified =
+    verifiedPair !== null &&
+    verifiedPair.gsaId === normalizedGsa &&
+    verifiedPair.submittedName === cleanFullName;
+
+  const gsaInlineError =
+    gsaFieldTouched && !matchesFullPattern
+      ? isTh
+        ? "รูปแบบรหัสต้องเป็น GSATHB ตามด้วยตัวเลข 4 หลัก (เช่น GSATHB2134)"
+        : "Format must be GSATHB followed by 4 digits (e.g. GSATHB2134)"
+      : null;
+
+  const fullNameInlineError =
+    nameFieldTouched && !isFullNameEntered
+      ? isTh
+        ? "กรุณากรอกชื่อ-นามสกุลจริงภาษาไทยให้ครบตามรายชื่อ Batch 2"
+        : "Please enter your real Thai full name from the official Batch 2 roster"
+      : null;
 
   const cleanNickname = nickname.trim();
   const isNicknameValid = cleanNickname.length >= 1 && cleanNickname.length <= 40;
 
   const cleanUniversity = university.trim();
-  const isUniversityValid =
-    cleanUniversity.length >= 2 && cleanUniversity.length <= 120;
-
   const universityMatches = useMemo(
-    () => filterUniversities(university),
-    [university],
+    () => filterUniversities(university, uniGroup),
+    [university, uniGroup],
   );
   const selectedUniversityEntry = useMemo(
     () => findUniversityEntry(university),
     [university],
   );
+  const isUniversityValid = Boolean(selectedUniversityEntry);
 
   const canAdvance =
     step === 0
-      ? Boolean(officialGsaMatch)
+      ? matchesFullPattern && isFullNameEntered && !isVerifying
       : step === 1
         ? isNicknameValid
         : step === 2
@@ -142,33 +230,154 @@ export function OnboardingModal() {
   }
 
   function handleBack() {
-    if (isPending || step === 0) return;
+    if (isPending || isVerifying || step === 0) return;
     goToStep((step - 1) as OnboardingStep, "back");
   }
 
+  async function handleVerifyAndAdvanceStep0() {
+    if (isVerifying) return;
+    setGsaFieldTouched(true);
+    setNameFieldTouched(true);
+    setStep0Error(null);
+    setStep0ErrorCode(null);
+
+    if (!matchesFullPattern) {
+      const msg = t.onboarding.errGsaFormat;
+      setStep0Error(msg);
+      announcePolite(msg);
+      gsaInputRef.current?.focus();
+      return;
+    }
+
+    if (!isFullNameEntered) {
+      const msg = isTh
+        ? "กรุณากรอกชื่อ-นามสกุลจริงภาษาไทยให้ตรงกับประกาศรายชื่อ Batch 2"
+        : "Please enter your official Thai full name from the Batch 2 roster";
+      setStep0Error(msg);
+      announcePolite(msg);
+      fullNameInputRef.current?.focus();
+      return;
+    }
+
+    // Already verified with the exact same pair
+    if (isStep0Verified) {
+      goToStep(1, "forward");
+      return;
+    }
+
+    setIsVerifying(true);
+    try {
+      const res = await verifyGsaIdentityAction({
+        gsa_id: normalizedGsa,
+        full_name: cleanFullName,
+      });
+
+      if (!res.ok || !res.data) {
+        const msg =
+          res.error ??
+          (isTh
+            ? "ยืนยันตัวตนไม่สำเร็จ กรุณาตรวจสอบรหัส GSA และชื่อ-นามสกุลจริง"
+            : "Verification failed — please check your GSA ID and full name");
+        setStep0Error(msg);
+        setStep0ErrorCode(res.code ?? "MISMATCH");
+        setRemainingAttempts(
+          typeof res.remainingAttempts === "number" ? res.remainingAttempts : null,
+        );
+        if (res.code === "ALREADY_CLAIMED") {
+          setDisputeOpen(true);
+        }
+        announcePolite(msg);
+        if (res.code === "INVALID_FORMAT" || res.code === "FORFEITED") {
+          gsaInputRef.current?.focus();
+        } else {
+          fullNameInputRef.current?.focus();
+        }
+        return;
+      }
+
+      setVerifiedPair({
+        gsaId: res.data.gsaId,
+        submittedName: cleanFullName,
+        officialName: res.data.verifiedName,
+      });
+      setStep0Error(null);
+      setStep0ErrorCode(null);
+      setRemainingAttempts(null);
+      setDisputeOpen(false);
+      toast.success(
+        isTh
+          ? `ยืนยันสิทธิ์สำเร็จ · ${res.data.gsaId}`
+          : `Identity verified · ${res.data.gsaId}`,
+        { duration: 2500 },
+      );
+      goToStep(1, "forward");
+    } finally {
+      setIsVerifying(false);
+    }
+  }
+
+  async function handleSubmitDispute() {
+    if (disputeSubmitting) return;
+    setDisputeSubmitting(true);
+    try {
+      const res = await reportGsaDisputeAction({
+        gsa_id: normalizedGsa,
+        full_name: cleanFullName,
+        contact_info: disputeContact,
+        note: disputeNote,
+      });
+      if (!res.ok) {
+        toast.warning(res.error ?? (isTh ? "ส่งคำร้องไม่สำเร็จ" : "Submission failed"));
+        return;
+      }
+      setDisputeSubmitted(true);
+      toast.success(
+        isTh
+          ? "ส่งเรื่องแจ้งถูกสวมสิทธิ์ให้แอดมินแล้ว แอดมินจะตรวจสอบและคืนสิทธิ์ให้โดยเร็ว"
+          : "Hijack dispute reported — admin will review and restore your GSA ID.",
+        { duration: 5000 },
+      );
+    } finally {
+      setDisputeSubmitting(false);
+    }
+  }
+
+  async function handleSubmitMissingUniRequest() {
+    if (uniReqSending) return;
+    setUniReqSending(true);
+    try {
+      const res = await requestMissingUniversityAction({
+        institution_name: uniReqName || cleanUniversity,
+        country_or_type: uniReqType,
+        note: uniReqNote,
+      });
+      if (!res.ok) {
+        toast.warning(res.error ?? (isTh ? "ส่งคำขอไม่สำเร็จ" : "Request failed"));
+        return;
+      }
+      setUniReqSent(true);
+      toast.success(
+        isTh
+          ? "ส่งคำขอเพิ่มสถาบันจริงให้แอดมินตรวจสอบแล้ว"
+          : "Institution request sent for admin verification",
+      );
+    } finally {
+      setUniReqSending(false);
+    }
+  }
+
   function handleContinue() {
-    if (isPending) return;
+    if (isPending || isVerifying) return;
 
     if (step === 0) {
-      if (!normalizedGsa) {
-        toast.warning(t.onboarding.errGsaEmpty, { duration: 4000 });
-        return;
-      }
-      if (!matchesFullPattern) {
-        toast.warning(t.onboarding.errGsaFormat, { duration: 4000 });
-        return;
-      }
-      if (!officialGsaMatch) {
-        toast.warning(t.onboarding.gsaNotFoundError, { duration: 4500 });
-        return;
-      }
-      goToStep(1, "forward");
+      void handleVerifyAndAdvanceStep0();
       return;
     }
 
     if (step === 1) {
       if (!isNicknameValid) {
         toast.warning(t.onboarding.errNickname, { duration: 4000 });
+        nicknameInputRef.current?.focus();
         return;
       }
       goToStep(2, "forward");
@@ -176,8 +385,14 @@ export function OnboardingModal() {
     }
 
     if (step === 2) {
-      if (!isUniversityValid) {
-        toast.warning(t.onboarding.errUniversity, { duration: 4000 });
+      if (!selectedUniversityEntry) {
+        toast.warning(
+          isTh
+            ? "กรุณาคลิกเลือกมหาวิทยาลัยหรือสถาบันจริงจากรายการที่รับรองเท่านั้น"
+            : "Please select a real verified institution from the list",
+          { duration: 4500 },
+        );
+        universityInputRef.current?.focus();
         return;
       }
       goToStep(3, "forward");
@@ -188,10 +403,7 @@ export function OnboardingModal() {
   }
 
   function handleSelectUniversity(entry: ThaiUniversityEntry) {
-    const canonical =
-      locale === "th"
-        ? `${entry.nameTh} (${entry.abbrEn})`
-        : `${entry.nameEn} (${entry.abbrEn})`;
+    const canonical = getCanonicalUniversityLabel(entry, locale);
     setUniversity(canonical);
   }
 
@@ -230,14 +442,14 @@ export function OnboardingModal() {
 
   function handleSave(skipDraft: boolean) {
     if (isPending) return;
-    if (!matchesFullPattern) {
+    if (!matchesFullPattern || !isFullNameEntered) {
       goToStep(0, "back");
-      toast.warning(t.onboarding.errGsaFormat, { duration: 4500 });
-      return;
-    }
-    if (!officialGsaMatch) {
-      goToStep(0, "back");
-      toast.warning(t.onboarding.gsaNotFoundError, { duration: 4500 });
+      toast.warning(
+        isTh
+          ? "กรุณายืนยันรหัส GSA และชื่อ-นามสกุลจริงก่อน"
+          : "Please verify your GSA ID and full name first",
+        { duration: 4500 },
+      );
       return;
     }
     if (!isNicknameValid) {
@@ -245,9 +457,14 @@ export function OnboardingModal() {
       toast.warning(t.onboarding.errNickname, { duration: 4500 });
       return;
     }
-    if (!isUniversityValid) {
+    if (!selectedUniversityEntry) {
       goToStep(2, "back");
-      toast.warning(t.onboarding.errUniversity, { duration: 4500 });
+      toast.warning(
+        isTh
+          ? "กรุณาเลือกมหาวิทยาลัยหรือสถาบันจริงจากรายการที่รับรองเท่านั้น"
+          : "Please select a real verified university from the list",
+        { duration: 4500 },
+      );
       return;
     }
 
@@ -267,8 +484,9 @@ export function OnboardingModal() {
     startTransition(async () => {
       const savePromise = completeOnboardingAction({
         gsa_id: normalizedGsa,
+        full_name: cleanFullName,
         nickname: cleanNickname,
-        university: cleanUniversity,
+        university: getCanonicalUniversityLabel(selectedUniversityEntry, "th"),
         social_links: finalSocialLinks,
       }).then((result) => {
         if (!result.ok || !result.data) {
@@ -288,8 +506,11 @@ export function OnboardingModal() {
         refreshAppData();
       } catch (err) {
         const msg = err instanceof Error ? err.message : "";
-        if (/gsa|gsathb/i.test(msg)) {
+        if (/gsa|gsathb|ชื่อ-นามสกุล|สวมสิทธิ์/i.test(msg)) {
+          setStep0Error(msg);
           goToStep(0, "back");
+        } else if (/มหาวิทยาลัย|สถาบัน|university/i.test(msg)) {
+          goToStep(2, "back");
         }
       }
     });
@@ -299,8 +520,10 @@ export function OnboardingModal() {
 
   const stepMeta: Record<OnboardingStep, { title: string; subtitle: string }> = {
     0: {
-      title: t.onboarding.stepGsaTitle,
-      subtitle: t.onboarding.stepGsaSubtitle,
+      title: isTh ? "ยืนยันตัวตน GSA Batch 2" : "Verify your GSA Batch 2 identity",
+      subtitle: isTh
+        ? "กรอกรหัส GSA ID คู่กับชื่อ-นามสกุลจริงภาษาไทยตามประกาศรายชื่อ เพื่อป้องกันการสวมสิทธิ์แทนเจ้าของตัวจริง"
+        : "Enter your GSA ID paired with your official Thai full name to protect authentic Batch 2 seats.",
     },
     1: {
       title: t.onboarding.stepNicknameTitle,
@@ -308,7 +531,9 @@ export function OnboardingModal() {
     },
     2: {
       title: t.onboarding.stepUniTitle,
-      subtitle: t.onboarding.stepUniSubtitle,
+      subtitle: isTh
+        ? "เลือกสถาบันการศึกษาจริงของคุณจากรายการที่รับรอง (ครอบคลุมมหาลัยไทย อาชีวะ/เทคนิค และมหาลัยต่างประเทศ)"
+        : "Select your real institution from the verified directory (Thai universities, technical colleges & overseas).",
     },
     3: {
       title: t.onboarding.stepSocialTitle,
@@ -316,7 +541,13 @@ export function OnboardingModal() {
     },
   };
 
-  const compactUni = formatUniversityCompact(cleanUniversity, locale);
+  const compactUni = selectedUniversityEntry
+    ? formatUniversityCompact(
+        getCanonicalUniversityLabel(selectedUniversityEntry, locale),
+        locale,
+      )
+    : "";
+
   const stepperItems: Array<{
     index: OnboardingStep;
     label: string;
@@ -325,8 +556,8 @@ export function OnboardingModal() {
     {
       index: 0,
       label: t.onboarding.stepLabelGsa,
-      preview: officialGsaMatch
-        ? `${officialGsaMatch.gsaId} · ${officialGsaMatch.fullName}`
+      preview: verifiedPair
+        ? `${verifiedPair.gsaId} · ยืนยันตัวตนแล้ว`
         : normalizedGsa || null,
     },
     {
@@ -337,19 +568,29 @@ export function OnboardingModal() {
     {
       index: 2,
       label: t.onboarding.stepLabelUniversity,
-      preview: compactUni || cleanUniversity || null,
+      preview: compactUni || null,
     },
     {
       index: 3,
       label: t.onboarding.stepLabelSocials,
       preview:
         socialLinks.length > 0
-          ? locale === "th"
+          ? isTh
             ? `${socialLinks.length} ช่องทาง`
             : `${socialLinks.length} linked`
           : null,
     },
   ];
+
+  const gsaDescribedBy = [gsaHintId, gsaInlineError ? gsaErrorId : null]
+    .filter(Boolean)
+    .join(" ");
+  const fullNameDescribedBy = [
+    fullNameHintId,
+    fullNameInlineError ? fullNameErrorId : null,
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   return (
     <div
@@ -358,7 +599,12 @@ export function OnboardingModal() {
       aria-labelledby={titleId}
       className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#F5F5F5] text-[#161823] md:bg-[rgba(22,24,35,0.45)] md:p-6 md:backdrop-blur-[2px]"
     >
-      <div className="flex h-full w-full flex-col overflow-hidden bg-[#F5F5F5] md:h-[min(720px,90dvh)] md:max-w-[460px] md:rounded-[28px] md:shadow-[0_16px_48px_rgba(22,24,35,0.16)] md:ring-1 md:ring-[rgba(22,24,35,0.08)] lg:grid lg:h-[min(640px,88dvh)] lg:max-w-[920px] lg:grid-cols-12 lg:bg-white">
+      {/* Single polite live region for blur/server form errors (accessible-error-announcement) */}
+      <div aria-live="polite" className="sr-only">
+        {politeAnnouncement}
+      </div>
+
+      <div className="flex h-full w-full flex-col overflow-hidden bg-[#F5F5F5] md:h-[min(760px,92dvh)] md:max-w-[480px] md:rounded-[28px] md:shadow-[0_16px_48px_rgba(22,24,35,0.16)] md:ring-1 md:ring-[rgba(22,24,35,0.08)] lg:grid lg:h-[min(680px,90dvh)] lg:max-w-[940px] lg:grid-cols-12 lg:bg-white">
         {/* Desktop Left Dark Stepper Rail (>= 1024px) */}
         <aside className="hidden lg:col-span-5 lg:flex lg:flex-col lg:justify-between lg:bg-[#161823] lg:p-8 lg:text-white">
           <div className="flex flex-col gap-6">
@@ -391,9 +637,9 @@ export function OnboardingModal() {
                   <button
                     key={item.index}
                     type="button"
-                    disabled={!isDone || isPending}
+                    disabled={!isDone || isPending || isVerifying}
                     onClick={() => {
-                      if (isDone && !isPending) {
+                      if (isDone && !isPending && !isVerifying) {
                         goToStep(item.index, "back");
                       }
                     }}
@@ -450,247 +696,460 @@ export function OnboardingModal() {
                 {step + 1} / 4
               </span>
             </div>
-            <p className="thai-safe text-xs leading-relaxed text-[#9C9EA6]">
-              {t.onboarding.desktopFooterNote}
+            <p className="thai-safe text-[11px] text-[#7D7F89]">
+              {isTh
+                ? "ยืนยัน 2 ชั้นจากรายชื่อจริง 553 คน · 408 สถาบันรับรอง"
+                : "2-factor check against 553 active Batch 2 peers · 408 verified institutions"}
             </p>
           </div>
         </aside>
 
-        {/* Right Form Column (Full Screen on Mobile, Form Stage on Desktop) */}
-        <div className="flex min-h-0 flex-1 flex-col bg-[#F5F5F5] lg:col-span-7 lg:bg-white">
-          {/* Mobile / Tablet Header (< 1024px) */}
-          <header className="grid h-14 shrink-0 grid-cols-[1fr_auto_1fr] items-center px-4 pt-1 lg:hidden">
-            <div className="flex items-center justify-self-start">
+        {/* Right / Mobile Form Pane */}
+        <div className="flex min-h-0 flex-1 flex-col lg:col-span-7">
+          {/* Top Navigation Bar */}
+          <header className="flex h-14 shrink-0 items-center justify-between px-4 pt-[env(safe-area-inset-top,0px)] lg:h-auto lg:px-8 lg:pt-7">
+            <div className="flex items-center gap-2">
               {step > 0 ? (
                 <button
                   type="button"
                   onClick={handleBack}
-                  disabled={isPending}
+                  disabled={isPending || isVerifying}
                   aria-label={t.onboarding.backAriaLabel}
-                  className="inline-flex h-11 w-11 items-center justify-center rounded-full text-[#161823] transition-colors hover:bg-[#E6E6E8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FE2C55] disabled:opacity-40"
+                  className="flex h-10 w-10 items-center justify-center rounded-full text-[#161823] transition-colors hover:bg-[rgba(22,24,35,0.06)] disabled:opacity-40 lg:hidden"
                 >
-                  <ChevronLeft className="h-6 w-6 stroke-[2]" aria-hidden="true" />
-                </button>
-              ) : null}
-            </div>
-
-            <div
-              className="flex w-24 items-center justify-self-center gap-1.5"
-              aria-label={`Step ${step + 1} of 4`}
-            >
-              {([0, 1, 2, 3] as OnboardingStep[]).map((idx) => (
-                <span
-                  key={idx}
-                  className={`h-[3px] flex-1 rounded-full transition-colors ${
-                    idx <= step ? "bg-[#161823]" : "bg-[#DCDCE0]"
-                  }`}
-                />
-              ))}
-            </div>
-
-            <div className="flex items-center justify-self-end">
-              {step === 3 ? (
-                <button
-                  type="button"
-                  disabled={isPending}
-                  onClick={() => handleSave(true)}
-                  className="thai-safe inline-flex min-h-[44px] items-center px-2 text-[15px] font-medium text-[#161823] transition-opacity hover:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FE2C55] disabled:opacity-40"
-                >
-                  {t.onboarding.skip}
+                  <ChevronLeft className="h-6 w-6 stroke-[2.2]" aria-hidden="true" />
                 </button>
               ) : (
-                <LocaleSwitcher compact />
+                <div className="lg:hidden">
+                  <LocaleSwitcher compact />
+                </div>
               )}
-            </div>
-          </header>
 
-          {/* Desktop Top Header (>= 1024px) */}
-          <header className="hidden lg:flex lg:h-14 lg:shrink-0 lg:items-center lg:justify-between lg:px-8 lg:pt-4">
-            <span className="thai-safe tabular-nums text-xs font-semibold text-[#6B6D76]">
-              {t.onboarding.stepOfPrefix} {step + 1} / 4
-            </span>
+              <span className="thai-safe hidden text-xs font-semibold text-[#6B6D76] lg:inline">
+                {t.onboarding.stepOfPrefix} {step + 1} / 4
+              </span>
+            </div>
 
             {step === 3 ? (
               <button
                 type="button"
                 disabled={isPending}
                 onClick={() => handleSave(true)}
-                className="thai-safe inline-flex min-h-[36px] items-center rounded-full px-3 text-sm font-medium text-[#575962] transition-colors hover:bg-[#F2F2F4] hover:text-[#161823] disabled:opacity-40"
+                className="thai-safe min-h-[40px] rounded-full px-3 text-[15px] font-medium text-[#6B6D76] transition-colors hover:bg-[rgba(22,24,35,0.05)] hover:text-[#161823] disabled:opacity-40"
               >
                 {t.onboarding.skip}
               </button>
-            ) : null}
+            ) : (
+              <span className="tabular-nums text-xs font-medium text-[#8A8B91] lg:hidden">
+                {step + 1} / 4
+              </span>
+            )}
           </header>
 
-          {/* Animated Single-Focus Step Body */}
+          {/* Segmented Progress Bar (Mobile & Tablet) */}
+          <div className="px-6 pb-2 lg:hidden" aria-hidden="true">
+            <div className="grid grid-cols-4 gap-1.5">
+              {[0, 1, 2, 3].map((idx) => (
+                <span
+                  key={idx}
+                  className={`h-[3px] rounded-full transition-colors duration-200 ${
+                    idx <= step ? "bg-[#161823]" : "bg-[rgba(22,24,35,0.12)]"
+                  }`}
+                />
+              ))}
+            </div>
+          </div>
+
+          {/* Step Body */}
           <div
             key={step}
-            className={`flex min-h-0 flex-1 flex-col px-6 pt-3 lg:px-8 lg:pt-2 ${
+            className={`flex min-h-0 flex-1 flex-col overflow-y-auto px-6 pt-4 pb-3 lg:px-8 lg:pt-5 ${
               direction === "forward"
-                ? "animate-tiktok-forward"
-                : "animate-tiktok-back"
+                ? "onboarding-step-forward"
+                : "onboarding-step-back"
             }`}
           >
-            <p className="thai-safe text-xs font-medium text-[#6B6D76] lg:hidden">
-              {t.onboarding.eyebrow}
-            </p>
             <h2
               id={titleId}
-              className="thai-safe mt-1.5 text-[28px] font-bold leading-[1.18] tracking-[-0.02em] text-[#161823] lg:mt-0 lg:text-[26px]"
+              className="thai-safe text-[24px] font-bold leading-tight tracking-tight text-[#161823] lg:text-[26px]"
             >
               {stepMeta[step].title}
             </h2>
-            <p className="thai-safe mt-2 text-[14px] leading-relaxed text-[#6B6D76]">
+            <p className="thai-safe mt-1.5 text-[13.5px] leading-relaxed text-[#6B6D76]">
               {stepMeta[step].subtitle}
             </p>
 
-            {/* Step 0: GSA ID */}
+            {/* Step 0: 2-Factor Server-Side GSA Identity Verification */}
             {step === 0 ? (
-              <div className="mt-6 flex flex-col">
-                {pendingHuntCode && normalizedGsa !== pendingHuntCode ? (
+              <div className="mt-4 flex flex-col gap-4">
+                {pendingHuntCode ? (
                   <button
                     type="button"
                     onClick={() => {
                       setGsaId(pendingHuntCode);
-                      gsaInputRef.current?.focus();
+                      setVerifiedPair(null);
+                      setStep0Error(null);
+                      fullNameInputRef.current?.focus();
                     }}
-                    className="thai-safe mb-3 flex w-fit cursor-pointer items-center gap-2 rounded-full border border-[#FBBC04]/70 bg-[#FEF7E0] px-3.5 py-1.5 text-xs font-semibold text-[#9A4A00] transition-colors hover:bg-[#FDE68A]"
+                    className="flex cursor-pointer items-center justify-between gap-2 rounded-2xl border border-[#1A73E8]/30 bg-[#E8F0FE] px-4 py-2.5 text-left text-xs font-semibold text-[#174EA6] transition-colors hover:bg-[#D2E3FC]"
                   >
-                    <span>
-                      {locale === "th"
-                        ? `เพื่อนกำลังตามหารหัสนี้: ${pendingHuntCode} (แตะเพื่อเติม)`
+                    <span className="thai-safe">
+                      {isTh
+                        ? `เพื่อนกำลังตามหารหัสนี้: ${pendingHuntCode} (แตะเพื่อเติมรหัส)`
                         : `Friend is hunting ${pendingHuntCode} (tap to fill)`}
                     </span>
                   </button>
                 ) : null}
-                <div className="flex h-[52px] items-center gap-2 rounded-full bg-[#E6E6E8] px-5 lg:bg-[#F2F2F4]">
-                  <input
-                    ref={gsaInputRef}
-                    type="text"
-                    name="gsa_id"
-                    required
-                    maxLength={10}
-                    value={gsaId}
-                    onChange={(e) => setGsaId(normalizeGsaId(e.target.value))}
-                    onKeyDown={(e) => {
-                      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-                      if (e.key === "Enter" && officialGsaMatch) {
-                        e.preventDefault();
-                        handleContinue();
-                      }
-                    }}
-                    placeholder="GSATHB2134"
-                    autoCorrect="off"
-                    autoCapitalize="characters"
-                    spellCheck={false}
-                    enterKeyHint="next"
-                    aria-label={t.onboarding.gsaIdLabel}
-                    className="tabular-nums h-full w-full bg-transparent text-[16px] font-medium uppercase text-[#161823] caret-[#FE2C55] outline-none placeholder:normal-case placeholder:font-normal placeholder:text-[#8A8B91]"
-                  />
-                  {gsaId ? (
-                    <button
-                      type="button"
-                      aria-label={t.onboarding.clearAriaLabel}
-                      onClick={() => {
-                        setGsaId("");
-                        gsaInputRef.current?.focus();
+
+                {/* Field 1: GSA ID */}
+                <div className="flex flex-col gap-1">
+                  <label
+                    htmlFor={gsaInputId}
+                    className="thai-safe text-xs font-semibold text-[#161823]"
+                  >
+                    {t.onboarding.gsaIdLabel}
+                  </label>
+                  <span
+                    id={gsaHintId}
+                    className="thai-safe text-[11.5px] text-[#6B6D76]"
+                  >
+                    {isTh
+                      ? "รูปแบบ: GSATHB ตามด้วยตัวเลข 4 หลัก (เช่น GSATHB2134)"
+                      : "Format: GSATHB followed by 4 digits (e.g. GSATHB2134)"}
+                  </span>
+                  <div
+                    className={`mt-0.5 flex h-[50px] items-center gap-2 rounded-2xl border px-4 transition-colors ${
+                      gsaInlineError
+                        ? "border-[#D93025] bg-[#FCE8E6]/50"
+                        : matchesFullPattern
+                          ? "border-[#14B86E]/50 bg-[#E6E6E8] lg:bg-[#F2F2F4]"
+                          : "border-transparent bg-[#E6E6E8] lg:bg-[#F2F2F4]"
+                    }`}
+                  >
+                    <input
+                      ref={gsaInputRef}
+                      id={gsaInputId}
+                      type="text"
+                      name="gsa_id"
+                      required
+                      maxLength={10}
+                      value={gsaId}
+                      aria-invalid={gsaInlineError ? "true" : "false"}
+                      aria-describedby={gsaDescribedBy}
+                      onBlur={() => setGsaFieldTouched(true)}
+                      onChange={(e) => {
+                        setGsaId(normalizeGsaId(e.target.value));
+                        setVerifiedPair(null);
+                        setStep0Error(null);
+                        setStep0ErrorCode(null);
+                        setDisputeOpen(false);
+                        setDisputeSubmitted(false);
                       }}
-                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#8A8B91] text-white transition-colors hover:bg-[#6B6D76]"
+                      onKeyDown={(e) => {
+                        if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                        if (e.key === "Enter" && matchesFullPattern) {
+                          e.preventDefault();
+                          fullNameInputRef.current?.focus();
+                        }
+                      }}
+                      placeholder="GSATHB2134"
+                      autoCorrect="off"
+                      autoCapitalize="characters"
+                      spellCheck={false}
+                      enterKeyHint="next"
+                      className="tabular-nums h-full w-full bg-transparent text-[16px] font-medium uppercase text-[#161823] caret-[#FE2C55] outline-none placeholder:normal-case placeholder:font-normal placeholder:text-[#8A8B91]"
+                    />
+                    {gsaId ? (
+                      <button
+                        type="button"
+                        aria-label={t.onboarding.clearAriaLabel}
+                        onClick={() => {
+                          setGsaId("");
+                          setVerifiedPair(null);
+                          setStep0Error(null);
+                          gsaInputRef.current?.focus();
+                        }}
+                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#8A8B91] text-white transition-colors hover:bg-[#6B6D76]"
+                      >
+                        <X className="h-3.5 w-3.5 stroke-[2.5]" aria-hidden="true" />
+                      </button>
+                    ) : null}
+                  </div>
+                  {gsaInlineError ? (
+                    <p
+                      id={gsaErrorId}
+                      className="thai-safe mt-0.5 flex items-center gap-1 text-xs font-medium text-[#D93025]"
                     >
-                      <X className="h-3.5 w-3.5 stroke-[2.5]" aria-hidden="true" />
-                    </button>
+                      <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>{gsaInlineError}</span>
+                    </p>
                   ) : null}
                 </div>
 
-                <ul
-                  aria-label={t.onboarding.gsaIdLabel}
-                  className="mt-5 flex flex-col gap-2.5 text-[14px]"
-                >
-                  <li className="flex items-center gap-2.5">
-                    <Check
-                      className={`h-4 w-4 shrink-0 stroke-[2.5] transition-colors ${
-                        startsWithPrefix ? "text-[#14B86E]" : "text-[#A0A1A8]"
-                      }`}
-                      aria-hidden="true"
+                {/* Field 2: Official Thai Full Name (2-Factor Roster Verification) */}
+                <div className="flex flex-col gap-1">
+                  <label
+                    htmlFor={fullNameInputId}
+                    className="thai-safe text-xs font-semibold text-[#161823]"
+                  >
+                    {isTh
+                      ? "ชื่อ-นามสกุลจริงภาษาไทย (ตามประกาศรายชื่อ Batch 2)"
+                      : "Official Thai full name (from Batch 2 roster)"}
+                  </label>
+                  <span
+                    id={fullNameHintId}
+                    className="thai-safe text-[11.5px] text-[#6B6D76]"
+                  >
+                    {isTh
+                      ? "พิมพ์ชื่อและนามสกุลภาษาไทยให้ตรงรายชื่อจริง (ไม่ต้องใส่คำนำหน้า นาย/นางสาว) เพื่อยืนยันว่าเป็นเจ้าของรหัสตัวจริง"
+                      : "Enter your exact Thai first and last name (no title prefix) to prove ownership of this GSA ID"}
+                  </span>
+                  <div
+                    className={`mt-0.5 flex h-[50px] items-center gap-2 rounded-2xl border px-4 transition-colors ${
+                      fullNameInlineError || step0ErrorCode === "MISMATCH"
+                        ? "border-[#D93025] bg-[#FCE8E6]/50"
+                        : isStep0Verified
+                          ? "border-[#14B86E] bg-[#F6FBF8]"
+                          : "border-transparent bg-[#E6E6E8] lg:bg-[#F2F2F4]"
+                    }`}
+                  >
+                    <input
+                      ref={fullNameInputRef}
+                      id={fullNameInputId}
+                      type="text"
+                      name="real_full_name"
+                      required
+                      maxLength={100}
+                      value={realFullName}
+                      aria-invalid={
+                        fullNameInlineError || step0ErrorCode === "MISMATCH"
+                          ? "true"
+                          : "false"
+                      }
+                      aria-describedby={fullNameDescribedBy}
+                      onBlur={() => setNameFieldTouched(true)}
+                      onChange={(e) => {
+                        setRealFullName(e.target.value);
+                        setVerifiedPair(null);
+                        setStep0Error(null);
+                        setStep0ErrorCode(null);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                        if (e.key === "Enter" && matchesFullPattern && isFullNameEntered) {
+                          e.preventDefault();
+                          void handleVerifyAndAdvanceStep0();
+                        }
+                      }}
+                      placeholder={isTh ? "เช่น สมชาย ใจดี" : "e.g. สมชาย ใจดี"}
+                      enterKeyHint="next"
+                      className="thai-safe h-full w-full bg-transparent text-[16px] font-medium text-[#161823] caret-[#FE2C55] outline-none placeholder:font-normal placeholder:text-[#8A8B91]"
                     />
-                    <span
-                      className={`thai-safe transition-colors ${
-                        startsWithPrefix
-                          ? "font-medium text-[#161823]"
-                          : "text-[#6B6D76]"
-                      }`}
+                    {realFullName ? (
+                      <button
+                        type="button"
+                        aria-label={t.onboarding.clearAriaLabel}
+                        onClick={() => {
+                          setRealFullName("");
+                          setVerifiedPair(null);
+                          setStep0Error(null);
+                          fullNameInputRef.current?.focus();
+                        }}
+                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#8A8B91] text-white transition-colors hover:bg-[#6B6D76]"
+                      >
+                        <X className="h-3.5 w-3.5 stroke-[2.5]" aria-hidden="true" />
+                      </button>
+                    ) : null}
+                  </div>
+                  {fullNameInlineError ? (
+                    <p
+                      id={fullNameErrorId}
+                      className="thai-safe mt-0.5 flex items-center gap-1 text-xs font-medium text-[#D93025]"
                     >
-                      {t.onboarding.gsaRulePrefix}
-                    </span>
-                  </li>
-                  <li className="flex items-center gap-2.5">
-                    <Check
-                      className={`h-4 w-4 shrink-0 stroke-[2.5] transition-colors ${
-                        matchesFullPattern ? "text-[#14B86E]" : "text-[#A0A1A8]"
-                      }`}
-                      aria-hidden="true"
-                    />
-                    <span
-                      className={`thai-safe transition-colors ${
-                        matchesFullPattern
-                          ? "font-medium text-[#161823]"
-                          : "text-[#6B6D76]"
-                      }`}
-                    >
-                      {t.onboarding.gsaRuleDigits}
-                    </span>
-                  </li>
-                  <li className="flex items-center gap-2.5">
-                    <Check
-                      className={`h-4 w-4 shrink-0 stroke-[2.5] transition-colors ${
-                        officialGsaMatch ? "text-[#14B86E]" : "text-[#A0A1A8]"
-                      }`}
-                      aria-hidden="true"
-                    />
-                    <span
-                      className={`thai-safe transition-colors ${
-                        officialGsaMatch
-                          ? "font-medium text-[#161823]"
-                          : "text-[#6B6D76]"
-                      }`}
-                    >
-                      {t.onboarding.gsaRuleRoster}
-                    </span>
-                  </li>
-                </ul>
+                      <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>{fullNameInlineError}</span>
+                    </p>
+                  ) : null}
+                </div>
 
-                {officialGsaMatch ? (
-                  <div className="mt-4 flex items-center gap-3 rounded-2xl border border-[#14B86E]/35 bg-white px-4 py-3 lg:bg-[#F6FBF8]">
+                {/* Live Server Verification Feedback */}
+                {isStep0Verified && verifiedPair ? (
+                  <div className="flex items-center gap-3 rounded-2xl border border-[#14B86E]/35 bg-[#F6FBF8] px-4 py-3">
                     <CheckCircle2
                       className="h-5 w-5 shrink-0 text-[#14B86E]"
                       aria-hidden="true"
                     />
                     <div className="min-w-0">
-                      <p className="thai-safe text-xs font-medium text-[#6B6D76]">
-                        {t.onboarding.gsaVerifiedPrefix}
+                      <p className="thai-safe text-xs font-medium text-[#137333]">
+                        {isTh
+                          ? "ยืนยันความเป็นเจ้าของรหัส GSA ตรงรายชื่อทางการแล้ว"
+                          : "Verified against official GSA Batch 2 roster"}
                       </p>
-                      <p className="thai-safe truncate text-[15px] font-semibold text-[#161823]">
-                        {officialGsaMatch.fullName}
+                      <p className="thai-safe truncate text-sm font-semibold text-[#161823]">
+                        {verifiedPair.gsaId} · {verifiedPair.officialName}
                       </p>
                     </div>
                   </div>
-                ) : matchesFullPattern ? (
-                  <div className="mt-4 flex flex-col gap-1.5 rounded-2xl border border-[#D93025]/25 bg-white px-4 py-3 text-xs lg:bg-[#FEF6F5]">
-                    <div className="flex items-center gap-2 font-medium text-[#D93025]">
-                      <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      <span className="thai-safe">{t.onboarding.gsaNotFoundError}</span>
+                ) : step0Error ? (
+                  <div className="flex flex-col gap-2 rounded-2xl border border-[#D93025]/30 bg-[#FEF6F5] px-4 py-3 text-xs">
+                    <div className="flex items-start gap-2 font-medium text-[#C5221F]">
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span className="thai-safe leading-relaxed">{step0Error}</span>
                     </div>
+                    {remainingAttempts !== null && step0ErrorCode !== "ALREADY_CLAIMED" ? (
+                      <p className="thai-safe pl-6 text-[11px] text-[#7A271A]">
+                        {isTh
+                          ? `เหลือสิทธิ์ลองตรวจสอบอีก ${remainingAttempts} ครั้ง (ป้องกันการเดารหัสสุ่ม)`
+                          : `${remainingAttempts} verification attempts remaining`}
+                      </p>
+                    ) : null}
                     <a
-                      href={OFFICIAL_GSA_SOURCE_URL}
+                      href={OFFICIAL_ROSTER_PUBLIC_URL}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="thai-safe inline-flex w-fit items-center gap-1 pl-6 font-semibold text-[#2B4C7E] hover:underline"
+                      className="thai-safe inline-flex w-fit items-center gap-1 pl-6 font-semibold text-[#174EA6] hover:underline"
                     >
                       <span>{t.onboarding.gsaCheckListLink}</span>
                       <ExternalLink className="h-3 w-3" aria-hidden="true" />
                     </a>
                   </div>
                 ) : null}
+
+                {/* Instant GSA Hijack Dispute Form (when real owner's GSA ID was taken by someone else) */}
+                {step0ErrorCode === "ALREADY_CLAIMED" && disputeOpen ? (
+                  <div className="flex flex-col gap-2.5 rounded-2xl border border-[#FBBC04]/60 bg-[#FEF7E0] p-4 text-xs">
+                    <div className="flex items-start gap-2 text-[#7C2D12]">
+                      <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                      <div>
+                        <p className="thai-safe font-semibold">
+                          {isTh
+                            ? `นี่คือรหัส ${normalizedGsa} ของคุณจริงใช่ไหม?`
+                            : `Is ${normalizedGsa} really yours?`}
+                        </p>
+                        <p className="thai-safe mt-0.5 leading-relaxed opacity-90">
+                          {isTh
+                            ? "ระบบตรวจสอบแล้วว่าชื่อ-นามสกุลของคุณตรงกับรายชื่อจริง ส่งคำร้องด้านล่างเพื่อให้แอดมินปลดรหัสออกจากผู้สวมสิทธิ์และคืนสิทธิ์ให้คุณทันที"
+                            : "Your full name matches the official roster. Submit a dispute below so an admin can release the hijacked ID immediately."}
+                        </p>
+                      </div>
+                    </div>
+
+                    {disputeSubmitted ? (
+                      <p className="thai-safe rounded-xl bg-white px-3 py-2 font-medium text-[#137333]">
+                        {isTh
+                          ? "ส่งคำร้องแจ้งถูกสวมสิทธิ์เรียบร้อยแล้ว แอดมินจะติดต่อกลับและปลดล็อกรหัสให้คุณโดยเร็วที่สุด"
+                          : "Dispute ticket submitted! Admin will verify and release your GSA ID shortly."}
+                      </p>
+                    ) : (
+                      <>
+                        <input
+                          type="text"
+                          value={disputeContact}
+                          onChange={(e) => setDisputeContact(e.target.value)}
+                          placeholder={
+                            isTh
+                              ? "ช่องทางติดต่อกลับ (เช่น LINE ID หรือ IG @...)"
+                              : "Contact handle (LINE ID or IG @...)"
+                          }
+                          maxLength={120}
+                          className="thai-safe min-h-[40px] rounded-xl border border-[#CBD5E1] bg-white px-3 text-xs text-[#0F172A] outline-none focus:border-[#1A73E8]"
+                        />
+                        <input
+                          type="text"
+                          value={disputeNote}
+                          onChange={(e) => setDisputeNote(e.target.value)}
+                          placeholder={
+                            isTh
+                              ? "รายละเอียดเพิ่มเติม / มหาลัยของคุณ (ไม่บังคับ)"
+                              : "Additional note / your university (optional)"
+                          }
+                          maxLength={300}
+                          className="thai-safe min-h-[40px] rounded-xl border border-[#CBD5E1] bg-white px-3 text-xs text-[#0F172A] outline-none focus:border-[#1A73E8]"
+                        />
+                        <button
+                          type="button"
+                          disabled={disputeSubmitting}
+                          onClick={() => void handleSubmitDispute()}
+                          className="thai-safe inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#0F172A] px-4 text-xs font-semibold text-white hover:bg-[#1E293B] disabled:opacity-50"
+                        >
+                          <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>
+                            {disputeSubmitting
+                              ? isTh
+                                ? "กำลังส่งคำร้อง..."
+                                : "Submitting..."
+                              : isTh
+                                ? "ส่งคำร้องขอทวงคืนสิทธิ์รหัส GSA"
+                                : "Report hijacked GSA ID"}
+                          </span>
+                        </button>
+                      </>
+                    )}
+                  </div>
+                ) : null}
+
+                {/* Accountability Notice (Records Real Google Email) */}
+                <div className="flex items-start gap-2.5 rounded-2xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-[11.5px] text-[#475569] lg:bg-[#F8FAFC]">
+                  <ShieldCheck
+                    className="mt-0.5 h-4 w-4 shrink-0 text-[#1A73E8]"
+                    aria-hidden="true"
+                  />
+                  <p className="thai-safe leading-relaxed">
+                    {isTh ? (
+                      <>
+                        ระบบจะบันทึกบัญชี Google{" "}
+                        <strong className="font-semibold text-[#0F172A]">
+                          {profile.email}
+                        </strong>{" "}
+                        คู่กับรหัส GSA นี้ถาวร หากมีการสวมสิทธิ์รหัสของเพื่อน เจ้าของตัวจริงสามารถแจ้งปลดสิทธิ์และตัดคะแนนได้ทันที
+                      </>
+                    ) : (
+                      <>
+                        Your Google account{" "}
+                        <strong className="font-semibold text-[#0F172A]">
+                          {profile.email}
+                        </strong>{" "}
+                        is permanently bound to this GSA ID. Impersonation can be disputed and revoked immediately.
+                      </>
+                    )}
+                  </p>
+                </div>
+
+                {/* Rule Checklist */}
+                <ul
+                  aria-label={t.onboarding.gsaIdLabel}
+                  className="flex flex-wrap gap-x-4 gap-y-1.5 text-[12px] text-[#6B6D76]"
+                >
+                  <li className="flex items-center gap-1.5">
+                    <Check
+                      className={`h-3.5 w-3.5 shrink-0 stroke-[2.5] ${
+                        startsWithPrefix ? "text-[#14B86E]" : "text-[#A0A1A8]"
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <span className="thai-safe">{t.onboarding.gsaRulePrefix}</span>
+                  </li>
+                  <li className="flex items-center gap-1.5">
+                    <Check
+                      className={`h-3.5 w-3.5 shrink-0 stroke-[2.5] ${
+                        matchesFullPattern ? "text-[#14B86E]" : "text-[#A0A1A8]"
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <span className="thai-safe">{t.onboarding.gsaRuleDigits}</span>
+                  </li>
+                  <li className="flex items-center gap-1.5">
+                    <Check
+                      className={`h-3.5 w-3.5 shrink-0 stroke-[2.5] ${
+                        isStep0Verified ? "text-[#14B86E]" : "text-[#A0A1A8]"
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <span className="thai-safe">
+                      {isTh ? "ชื่อจริงตรงรายชื่อทางการ" : "Official name verified"}
+                    </span>
+                  </li>
+                </ul>
               </div>
             ) : null}
 
@@ -742,10 +1201,10 @@ export function OnboardingModal() {
               </div>
             ) : null}
 
-            {/* Step 2: University (Thai Catalog + Custom / Overseas University Support) */}
+            {/* Step 2: Strict Verified Institution Selection (Thai + Vocational + Overseas) */}
             {step === 2 ? (
-              <div className="mt-5 flex min-h-0 flex-1 flex-col">
-                <div className="flex h-[52px] shrink-0 items-center gap-2.5 rounded-full bg-[#E6E6E8] px-4 lg:bg-[#F2F2F4]">
+              <div className="mt-4 flex min-h-0 flex-1 flex-col">
+                <div className="flex h-[50px] shrink-0 items-center gap-2.5 rounded-full bg-[#E6E6E8] px-4 lg:bg-[#F2F2F4]">
                   <Search
                     className="h-4 w-4 shrink-0 text-[#6B6D76] stroke-[2]"
                     aria-hidden="true"
@@ -759,19 +1218,19 @@ export function OnboardingModal() {
                     onChange={(e) => setUniversity(e.target.value)}
                     onKeyDown={(e) => {
                       if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-                      if (e.key === "Enter" && isUniversityValid) {
+                      if (e.key === "Enter" && selectedUniversityEntry) {
                         e.preventDefault();
                         handleContinue();
                       }
                     }}
                     placeholder={
-                      locale === "th"
-                        ? "ค้นหามหาลัยไทย หรือพิมพ์ชื่อมหาลัยต่างประเทศเองได้เลย"
-                        : "Search Thai university or type an overseas university"
+                      isTh
+                        ? "ค้นหามหาลัยไทย, อาชีวะ/เทคนิค, หรือมหาลัยต่างประเทศ (เช่น CU, วท.สัตหีบ, NUS)"
+                        : "Search verified Thai, vocational, or overseas university (e.g. CU, NUS, UCL)"
                     }
                     enterKeyHint="next"
                     aria-label={t.onboarding.universityLabel}
-                    className="thai-safe h-full w-full bg-transparent text-[16px] text-[#161823] caret-[#FE2C55] outline-none placeholder:text-sm placeholder:text-[#8A8B91]"
+                    className="thai-safe h-full w-full bg-transparent text-[15px] text-[#161823] caret-[#FE2C55] outline-none placeholder:text-xs placeholder:text-[#8A8B91]"
                   />
                   {university ? (
                     <button
@@ -788,77 +1247,100 @@ export function OnboardingModal() {
                   ) : null}
                 </div>
 
-                <p className="thai-safe mt-2 px-1 text-xs text-[#6B6D76]">
-                  {locale === "th"
-                    ? "เรียนอยู่มหาลัยต่างประเทศหรือสถาบันอื่น? พิมพ์ชื่อสถาบันเต็ม (เช่น NUS, UCL, Waseda University) แล้วกดยืนยันด้านล่างได้เลย"
-                    : "Studying abroad? Type your university name directly (e.g. NUS, UCL, Waseda University) and tap confirm below."}
-                </p>
+                {/* Category Filter Tabs */}
+                <div className="mt-2.5 flex shrink-0 flex-wrap gap-1.5">
+                  {(
+                    [
+                      { id: "all" as const, label: isTh ? "ทั้งหมด (408)" : "All (408)" },
+                      { id: "thai" as const, label: isTh ? "มหาลัยไทย" : "Thai Uni" },
+                      { id: "vocational" as const, label: isTh ? "อาชีวะ / เทคนิค" : "Vocational" },
+                      { id: "overseas" as const, label: isTh ? "ต่างประเทศ" : "Overseas" },
+                    ]
+                  ).map((cat) => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setUniGroup(cat.id)}
+                      className={`thai-safe min-h-[30px] cursor-pointer rounded-full px-3 text-xs font-medium transition-colors ${
+                        uniGroup === cat.id
+                          ? "bg-[#161823] text-white"
+                          : "bg-[#E6E6E8] text-[#475569] hover:bg-[#DCDCE0] lg:bg-[#F2F2F4]"
+                      }`}
+                    >
+                      {cat.label}
+                    </button>
+                  ))}
+                </div>
+
+                {selectedUniversityEntry ? (
+                  <div className="mt-2.5 flex shrink-0 items-center gap-2 rounded-xl border border-[#14B86E]/35 bg-[#F6FBF8] px-3.5 py-2 text-xs font-medium text-[#137333]">
+                    <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span className="thai-safe truncate">
+                      {isTh
+                        ? `เลือกแล้ว: ${getCanonicalUniversityLabel(selectedUniversityEntry, locale)}`
+                        : `Selected: ${getCanonicalUniversityLabel(selectedUniversityEntry, locale)}`}
+                    </span>
+                  </div>
+                ) : null}
 
                 <div
                   role="listbox"
                   aria-label={t.onboarding.universityLabel}
-                  className="-mx-2 mt-3 flex-1 overflow-y-auto px-2 pb-2"
+                  className="-mx-2 mt-2.5 flex-1 overflow-y-auto px-2 pb-2"
                 >
-                  {cleanUniversity.length >= 2 && !selectedUniversityEntry ? (
-                    <button
-                      type="button"
-                      role="option"
-                      aria-selected={true}
-                      onClick={() => {
-                        setUniversity(cleanUniversity);
-                        goToStep(3, "forward");
-                      }}
-                      className="mb-2 flex min-h-[54px] w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-[#1A73E8]/30 bg-[#E8F0FE] px-3.5 py-2.5 text-left transition-colors hover:bg-[#D2E3FC]"
-                    >
-                      <div className="min-w-0">
-                        <p className="thai-safe truncate text-sm font-semibold text-[#174EA6]">
-                          {locale === "th"
-                            ? `ใช้ชื่อสถาบันนี้: ${cleanUniversity}`
-                            : `Use custom university: ${cleanUniversity}`}
-                        </p>
-                        <p className="thai-safe truncate text-xs text-[#174EA6]/80">
-                          {locale === "th"
-                            ? "มหาวิทยาลัยต่างประเทศ / สถาบันนอกรายการ · เข้าร่วมตารางลีคได้ทันที"
-                            : "Overseas / custom institution · Competes on the live league"}
-                        </p>
-                      </div>
-                      <Check
-                        className="h-4 w-4 shrink-0 text-[#1A73E8] stroke-[2.5]"
-                        aria-hidden="true"
-                      />
-                    </button>
-                  ) : null}
-
                   {universityMatches.length > 0 ? (
                     <div className="flex flex-col divide-y divide-[rgba(22,24,35,0.06)]">
-                      {universityMatches.map((entry) => {
+                      {universityMatches.slice(0, 60).map((entry) => {
                         const isSelected =
-                          selectedUniversityEntry?.nameTh === entry.nameTh;
+                          selectedUniversityEntry?.abbrEn === entry.abbrEn;
+                        const catBadge =
+                          entry.category === "overseas"
+                            ? isTh
+                              ? "ต่างประเทศ"
+                              : "Overseas"
+                            : entry.category === "vocational"
+                              ? isTh
+                                ? "อาชีวะ/เทคนิค"
+                                : "Technical"
+                              : null;
                         return (
                           <button
-                            key={entry.nameTh}
+                            key={entry.abbrEn}
                             type="button"
                             role="option"
                             aria-selected={isSelected}
                             onClick={() => handleSelectUniversity(entry)}
-                            className={`flex min-h-[54px] w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition-colors ${
+                            className={`flex min-h-[52px] w-full cursor-pointer items-center justify-between gap-3 rounded-xl px-3 py-2 text-left transition-colors ${
                               isSelected
                                 ? "bg-[#E6E6E8] lg:bg-[#F2F2F4]"
                                 : "hover:bg-[rgba(22,24,35,0.04)]"
                             }`}
                           >
                             <div className="min-w-0">
-                              <p className="thai-safe truncate text-[15px] font-medium text-[#161823]">
-                                {locale === "th" ? entry.nameTh : entry.nameEn}
-                              </p>
+                              <div className="flex items-center gap-1.5">
+                                <p className="thai-safe truncate text-[14.5px] font-medium text-[#161823]">
+                                  {entry.category === "overseas"
+                                    ? entry.nameEn
+                                    : locale === "th"
+                                      ? entry.nameTh
+                                      : entry.nameEn}
+                                </p>
+                                {catBadge ? (
+                                  <span className="thai-safe shrink-0 rounded bg-[#E8F0FE] px-1.5 py-0.5 text-[10px] font-medium text-[#174EA6]">
+                                    {catBadge}
+                                  </span>
+                                ) : null}
+                              </div>
                               <p className="thai-safe truncate text-xs text-[#6B6D76]">
-                                {entry.abbrEn} · {entry.abbrTh} ·{" "}
-                                {locale === "th" ? entry.nameEn : entry.nameTh}
+                                {entry.abbrEn} · {entry.abbrTh}
+                                {entry.category !== "overseas"
+                                  ? ` · ${locale === "th" ? entry.nameEn : entry.nameTh}`
+                                  : ""}
                               </p>
                             </div>
                             {isSelected ? (
                               <Check
-                                className="h-4 w-4 shrink-0 text-[#FE2C55] stroke-[2.5]"
+                                className="h-4 w-4 shrink-0 text-[#14B86E] stroke-[2.5]"
                                 aria-hidden="true"
                               />
                             ) : null}
@@ -866,11 +1348,97 @@ export function OnboardingModal() {
                         );
                       })}
                     </div>
-                  ) : cleanUniversity.length < 2 ? (
-                    <p className="thai-safe rounded-xl bg-white px-4 py-3 text-xs text-[#6B6D76] lg:bg-[#F2F2F4]">
-                      {t.university.emptyHint}
-                    </p>
-                  ) : null}
+                  ) : (
+                    <div className="flex flex-col gap-2.5 rounded-2xl border border-[#E2E8F0] bg-white p-4 text-xs lg:bg-[#F8FAFC]">
+                      <p className="thai-safe font-semibold text-[#0F172A]">
+                        {isTh
+                          ? "ไม่พบสถาบันนี้ในรายชื่อที่รับรอง"
+                          : "Institution not found in verified directory"}
+                      </p>
+                      <p className="thai-safe leading-relaxed text-[#64748B]">
+                        {isTh
+                          ? "เพื่อป้องกันการตั้งชื่อมหาลัยปลอมหรือพิมพ์สัญลักษณ์มั่ว (เช่น --) ระบบอนุญาตให้เลือกเฉพาะสถาบันจริงจากรายการเท่านั้น ลองค้นหาด้วยชื่อเต็มภาษาอังกฤษ หรือส่งคำขอให้แอดมินเพิ่มสถาบันจริงของคุณได้ทันที"
+                          : "To keep the campus league fair and free of fake entries, only verified institutions can be selected. Try searching the English name or request an admin addition below."}
+                      </p>
+
+                      {uniReqSent ? (
+                        <p className="thai-safe font-medium text-[#137333]">
+                          {isTh
+                            ? "ส่งคำขอเพิ่มสถาบันเรียบร้อยแล้ว แอดมินจะตรวจสอบและเพิ่มให้โดยเร็วที่สุด"
+                            : "Request received — admin will verify and add your institution shortly."}
+                        </p>
+                      ) : !uniRequestOpen ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setUniReqName(cleanUniversity);
+                            setUniRequestOpen(true);
+                          }}
+                          className="thai-safe inline-flex w-fit cursor-pointer items-center gap-1.5 rounded-xl bg-[#E8F0FE] px-3.5 py-2 font-semibold text-[#174EA6] hover:bg-[#D2E3FC]"
+                        >
+                          <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>
+                            {isTh
+                              ? "ขอให้แอดมินเพิ่มสถาบันจริงของคุณ"
+                              : "Request admin to add your institution"}
+                          </span>
+                        </button>
+                      ) : (
+                        <div className="flex flex-col gap-2 pt-1">
+                          <input
+                            type="text"
+                            value={uniReqName}
+                            onChange={(e) => setUniReqName(e.target.value)}
+                            placeholder={
+                              isTh
+                                ? "ชื่อเต็มสถาบันจริง (ไทยหรืออังกฤษ)"
+                                : "Full official institution name"
+                            }
+                            maxLength={120}
+                            className="thai-safe min-h-[38px] rounded-xl border border-[#CBD5E1] bg-white px-3 text-xs text-[#0F172A] outline-none focus:border-[#1A73E8]"
+                          />
+                          <input
+                            type="text"
+                            value={uniReqType}
+                            onChange={(e) => setUniReqType(e.target.value)}
+                            placeholder={
+                              isTh
+                                ? "ประเทศ / ประเภท (เช่น เทคนิคไทย, สหราชอาณาจักร)"
+                                : "Country / type"
+                            }
+                            maxLength={80}
+                            className="thai-safe min-h-[38px] rounded-xl border border-[#CBD5E1] bg-white px-3 text-xs text-[#0F172A] outline-none focus:border-[#1A73E8]"
+                          />
+                          <input
+                            type="text"
+                            value={uniReqNote}
+                            onChange={(e) => setUniReqNote(e.target.value)}
+                            placeholder={
+                              isTh
+                                ? "ลิงก์เว็บไซต์สถาบัน (ถ้ามี)"
+                                : "Official website URL (optional)"
+                            }
+                            maxLength={200}
+                            className="thai-safe min-h-[38px] rounded-xl border border-[#CBD5E1] bg-white px-3 text-xs text-[#0F172A] outline-none focus:border-[#1A73E8]"
+                          />
+                          <button
+                            type="button"
+                            disabled={uniReqSending}
+                            onClick={() => void handleSubmitMissingUniRequest()}
+                            className="thai-safe inline-flex min-h-[38px] cursor-pointer items-center justify-center rounded-xl bg-[#1A73E8] px-4 text-xs font-semibold text-white hover:bg-[#1557B0] disabled:opacity-50"
+                          >
+                            {uniReqSending
+                              ? isTh
+                                ? "กำลังส่งคำขอ..."
+                                : "Sending..."
+                              : isTh
+                                ? "ส่งคำขอเพิ่มสถาบันจริง"
+                                : "Send institution request"}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             ) : null}
@@ -987,14 +1555,14 @@ export function OnboardingModal() {
             ) : null}
           </div>
 
-          {/* Footer CTA Bar (Mobile Full Pill, Desktop Back + Primary Pill) */}
+          {/* Footer CTA Bar */}
           <footer className="shrink-0 px-6 pb-[max(1.5rem,env(safe-area-inset-bottom,0px))] pt-3 lg:flex lg:items-center lg:justify-between lg:gap-4 lg:border-t lg:border-[rgba(22,24,35,0.08)] lg:px-8 lg:py-5">
             <div className="hidden lg:block">
               {step > 0 ? (
                 <button
                   type="button"
                   onClick={handleBack}
-                  disabled={isPending}
+                  disabled={isPending || isVerifying}
                   className="thai-safe inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 text-sm font-semibold text-[#575962] transition-colors hover:bg-[#F2F2F4] hover:text-[#161823] disabled:opacity-40"
                 >
                   <ChevronLeft className="h-4 w-4 stroke-[2.2]" aria-hidden="true" />
@@ -1005,19 +1573,27 @@ export function OnboardingModal() {
 
             <button
               type="button"
-              disabled={isPending || !canAdvance}
+              disabled={isPending || isVerifying || !canAdvance}
               onClick={handleContinue}
-              className={`thai-safe flex h-[52px] w-full items-center justify-center rounded-full text-[16px] font-semibold text-white transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FE2C55] lg:h-[48px] lg:w-auto lg:min-w-[200px] lg:px-8 lg:text-[15px] ${
-                isPending || !canAdvance
+              className={`thai-safe flex h-[52px] w-full cursor-pointer items-center justify-center rounded-full text-[15.5px] font-semibold text-white transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FE2C55] lg:h-[48px] lg:w-auto lg:min-w-[216px] lg:px-8 lg:text-[15px] ${
+                isPending || isVerifying || !canAdvance
                   ? "cursor-not-allowed bg-[#F39EB0]"
                   : "bg-[#FE2C55] hover:bg-[#E8254B] active:scale-[0.99]"
               }`}
             >
-              {step < 3
-                ? t.onboarding.continueButton
-                : isPending
-                  ? t.onboarding.savingButton
-                  : t.onboarding.submitButton}
+              {step === 0
+                ? isVerifying
+                  ? isTh
+                    ? "กำลังตรวจสอบตัวตน..."
+                    : "Verifying..."
+                  : isTh
+                    ? "ตรวจสอบตัวตนและดำเนินการต่อ"
+                    : "Verify & continue"
+                : step < 3
+                  ? t.onboarding.continueButton
+                  : isPending
+                    ? t.onboarding.savingButton
+                    : t.onboarding.submitButton}
             </button>
           </footer>
         </div>

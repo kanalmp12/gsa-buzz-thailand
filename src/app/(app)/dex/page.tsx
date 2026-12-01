@@ -9,11 +9,13 @@ import { extractGsaUserMeta } from "@/lib/gsa-meta";
 import {
   SCOUT_DAILY_BOUNTY_BONUS,
   SCOUT_UNLOCK_POINTS,
+  parseGsaSlotNumber,
+} from "@/lib/mystery-dex";
+import {
   getActiveOfficialRosterIds,
   isDailyWantedCode,
-  parseGsaSlotNumber,
   pickFeaturedDailyWantedIds,
-} from "@/lib/mystery-dex";
+} from "@/lib/mystery-dex-server";
 import { fetchAllPublicUsers } from "@/lib/public-users";
 import { computeUnifiedScoringSnapshot } from "@/lib/scoring";
 import { THAI_UNIVERSITY_CATALOG, findUniversityEntry } from "@/lib/universities";
@@ -296,11 +298,13 @@ export default async function MysteryDexPage() {
     const rawUni = m.university.trim();
     if (!rawUni) continue;
     const matched = findUniversityEntry(rawUni);
-    const key = matched ? matched.abbrEn.toUpperCase() : rawUni.toLowerCase();
-    if (matched) joinedAbbrSet.add(matched.abbrEn.toUpperCase());
+    // Strict verified-university firewall: skip unverified / garbage entries (e.g. "--")
+    if (!matched) continue;
+    const key = matched.abbrEn.toUpperCase();
+    joinedAbbrSet.add(key);
     const prev = activeCampusCountByKey.get(key) ?? {
-      label: matched ? matched.nameTh : rawUni,
-      abbr: matched ? matched.abbrTh : rawUni.slice(0, 12),
+      label: matched.category === "overseas" ? matched.nameEn : matched.nameTh,
+      abbr: matched.category === "overseas" ? matched.abbrTh : matched.abbrTh,
       count: 0,
     };
     prev.count += 1;

@@ -10,6 +10,10 @@ import {
   buildShadowClaimSlug,
   encodeShadowHelpPrompt,
 } from "@/lib/shadow-codec";
+import {
+  findUniversityEntry,
+  getCanonicalUniversityLabel,
+} from "@/lib/universities";
 
 export async function POST(request: Request) {
   try {
@@ -51,6 +55,12 @@ export async function POST(request: Request) {
     }
 
     const displayFriendName = friendName || `@${friendHandle}`;
+    const resolvedFriendUni = friendUniversity
+      ? findUniversityEntry(friendUniversity)
+      : null;
+    const safeFriendUniversity = resolvedFriendUni
+      ? getCanonicalUniversityLabel(resolvedFriendUni, "th")
+      : "";
     const platform = detectPlatform(videoUrl);
     const normalizedUrl = videoUrl.toLowerCase().replace(/\/+$/, "");
     const claimSlug = buildShadowClaimSlug(
@@ -64,7 +74,7 @@ export async function POST(request: Request) {
       slug: claimSlug,
       handle: friendHandle || claimSlug,
       friendName: displayFriendName,
-      university: friendUniversity,
+      university: safeFriendUniversity,
       gsaId: friendGsaId,
       nominatorName,
       note: "",
@@ -78,7 +88,7 @@ export async function POST(request: Request) {
         creator_uid: user.id,
         creator_name: displayFriendName,
         creator_gsa_id: friendGsaId || `@${friendHandle || claimSlug}`,
-        creator_university: friendUniversity || "GSA Thailand",
+        creator_university: safeFriendUniversity || "GSA Thailand",
         week_id: `SHADOW-${claimSlug.slice(0, 24)}`,
         mission_number: 1,
         platform,
@@ -104,7 +114,7 @@ export async function POST(request: Request) {
             creator_uid: user.id,
             creator_name: displayFriendName,
             creator_gsa_id: friendGsaId || `@${friendHandle || claimSlug}`,
-            creator_university: friendUniversity || "GSA Thailand",
+            creator_university: safeFriendUniversity || "GSA Thailand",
             week_id: `${weekId}-SH-${Date.now().toString(36).slice(-4)}`,
             mission_number: 1,
             platform,

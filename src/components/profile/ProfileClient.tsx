@@ -38,7 +38,10 @@ import {
 } from "@/lib/buzz";
 import { sanitizeSocialLinks } from "@/lib/social";
 import { getStoryShareDayCount, readLocalBackup, saveLocalSocialHandle } from "@/lib/local-backup";
-import { formatUniversityDisplay } from "@/lib/universities";
+import {
+  formatUniversityDisplay,
+  isVerifiedUniversity,
+} from "@/lib/universities";
 import type { SocialLinkItem } from "@/types/buzz";
 import { useLocale } from "@/components/i18n/LocaleContext";
 import {
@@ -206,8 +209,11 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
   }
 
   function validateUniversity(value: string): string | null {
-    const clean = value.trim();
-    if (clean.length < 2 || clean.length > 120) return t.onboarding.errUniversity;
+    if (!isVerifiedUniversity(value)) {
+      return locale === "th"
+        ? "กรุณาเลือกชื่อมหาวิทยาลัยหรือสถาบันจริงจากรายการที่รับรองเท่านั้น"
+        : "Please select a real verified university from the dropdown.";
+    }
     return null;
   }
 
