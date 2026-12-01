@@ -49,19 +49,22 @@ Recommended shell split:
 2. **Dynamic Client Boundary (`components/M3eAppShell.tsx`):**
    - Loaded in Server Components via `dynamic(() => import("@/components/M3eClientShell"), { ssr: false })` with a lightweight, zero-JS HTML/Tailwind skeleton fallback matching the final layout height (prevents CLS and avoids `ReferenceError: HTMLElement is not defined` during Next.js SSR).
    - Starts with `"use client";` at line 1.
-3. **Root `<M3eTheme>` Wrapper:**
+3. **Root `<M3eTheme>` Wrapper (Synced with Light & Dark Mode):**
 
 ```tsx
 "use client";
 
 import type { ReactNode } from "react";
 import { M3eTheme } from "@m3e/react/theme";
+import { useTheme } from "@/components/shell/ThemeContext";
 
 export function BuzzThemeProvider({ children }: { children: ReactNode }) {
+  const { resolvedTheme } = useTheme();
+
   return (
     <M3eTheme
       color="#1A73E8"
-      scheme="light"
+      scheme={resolvedTheme}
       contrast="standard"
       variant="tonal-spot"
       motion="expressive"
@@ -75,14 +78,14 @@ export function BuzzThemeProvider({ children }: { children: ReactNode }) {
 
 Verified `<M3eTheme>` (`<m3e-theme>`, `@m3e/react/theme`) props & behavior:
 - `color` (default `"#6750A4"`): Hex seed color (`"#1A73E8"` Google Blue for GSA Buzz).
-- `scheme` (`"auto"` default; set `"light"` to lock GSA Buzz's clean light mode).
+- `scheme` (`"auto"` | `"light"` | `"dark"`): Driven by `useTheme().resolvedTheme` (`src/components/shell/ThemeContext.tsx`) so M3E Shadow DOM surfaces automatically follow the user's System / Light / Dark selection.
 - `contrast` (`"standard"` | `"medium"` | `"high"`).
 - `variant` (`"tonal-spot"` default, etc.).
 - `motion` (`"expressive"` default | `"standard"`).
 - `density` (`number`, `0`, `-1`, `-2`).
 - `strongFocus` (`strong-focus` attribute, boolean).
 - `onChange` event prop.
-- **Note from `m3e-theme` spec:** When `<m3e-theme>` is nested directly beneath `<body>`, it automatically applies `--md-sys-color-background` and `--md-sys-color-on-background` to `<body>` and sets the document's `scrollbar-color` from `--m3e-scrollbar-thumb-color` and `--m3e-scrollbar-track-color`.
+- **Third-party sync:** `DingToaster` (`@yusufceng1z/ding-react`) and `BuzzSkulletProvider` (`skullet/react`) also subscribe to `useTheme().resolvedTheme` so toasts and shimmer skeletons match Light & Dark Mode seamlessly.
 
 ---
 
@@ -92,7 +95,7 @@ Verified `<M3eTheme>` (`<m3e-theme>`, `@m3e/react/theme`) props & behavior:
 
 | PRD Feature | `@m3e/react` Import & JSX Tag | Verified Props / Attributes | Verified Slots | Verified Event Props | `modern-web-guidance` / Fallback Notes |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Theme Root** | `import { M3eTheme } from "@m3e/react/theme"` → `<M3eTheme>` | `color="#1A73E8"`, `scheme="light"`, `contrast="standard"`, `motion="expressive"`, `density={0}`, `strongFocus` | `(default)` | `onChange` | Enforce `color-scheme: light` on `:root` (`browser-ui-theming`). |
+| **Theme Root & Switchers** | `import { M3eTheme } from "@m3e/react/theme"` + `ThemeProvider`, `ThemeToggleCompact`, `ThemeModeSegmented` (`src/components/shell/ThemeContext.tsx`) | `color="#1A73E8"`, `scheme={resolvedTheme}`, `contrast="standard"`, `motion="expressive"`, `density={0}` | `(default)` | `onChange` | Enforce `<meta name="color-scheme" content="light dark">` + synchronous FOUC inline script in `layout.tsx`, and `:root { color-scheme: light dark; }` mapped back from `<meta>` via `:has()` (`dark-mode`, `dark-mode-toggle`). Available on all 12 routes. |
 | **Top App Bar** | `import { M3eAppBar } from "@m3e/react/app-bar"` → `<M3eAppBar>` | `size="small"`, `scrollBehavior="elevate"`, `centered`, `for` (scroll container ID) | `leading`, `title`, `subtitle`, `trailing` | — | Pair `for` with main scroll container ID; include `env(safe-area-inset-top, 0px)` padding (`form-factor-adaptation`). |
 | **Mobile Bottom Nav** (`Buzz Hub`, `Community`, `Inbox`) | `import { M3eNavBar, M3eNavItem } from "@m3e/react/nav-bar"` → `<M3eNavBar>`, `<M3eNavItem>` | `M3eNavBar`: `mode="compact"` (`"compact"` \| `"expanded"` \| `"auto"`)<br>`M3eNavItem`: `selected`, `href`, `target`, `disabled`, `disabledInteractive` | `M3eNavItem`: `(default)` label, `icon`, `selected-icon` | `M3eNavBar`: `onChange`, `onBeforeInput`, `onInput`<br>`M3eNavItem`: `onClick`, `onChange`, `onBeforeInput`, `onInput` | Fixed bottom nav MUST include `padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px))` and matching `scroll-padding-bottom` on `html` (`form-factor-adaptation`). Hide at `>= 600px` or switch to `M3eNavRail`. |
 | **Tablet / Desktop Nav Rail** (`>= 600px`) | `import { M3eNavRail } from "@m3e/react/nav-rail"` & `M3eNavItem` from `@m3e/react/nav-bar` | `mode="compact"` \| `"expanded"` \| `"auto"` | `(default)` accepts `<M3eNavItem>` | `onChange`, `onBeforeInput`, `onInput` | Render on Medium/Expanded (`>= 600px`) viewports; keep Compact (`< 600px`) on `M3eNavBar`. |
@@ -150,93 +153,71 @@ Verified `<M3eTheme>` (`<m3e-theme>`, `@m3e/react/theme`) props & behavior:
 | **University Quick Filters** | `import { M3eFilterChipSet, M3eFilterChip } from "@m3e/react/chips"` | `M3eFilterChipSet`: `multi={false}`<br>`M3eFilterChip`: `selected`, `value`, `variant="outlined"` | `(default)`, `icon`, `trailing-icon` | `onChange`, `onBeforeInput`, `onInput` | Make horizontal chip row natively swipeable (`overflow-x: auto; scroll-snap-type: x proximity`) on Compact phones (`natural-interactions`). |
 | **Directory Results List** | `<M3eList>` + `<M3eListItem>` + `<M3eDivider>` + `<M3eAvatar>` | `variant="standard"` | `leading`, `(default)`, `supporting-text`, `trailing` | — | For 500 members, pair pagination or `content-visibility: auto; contain-intrinsic-size: auto 4.5rem;` on below-the-fold list sections (`performance`). |
 
+### 2.5 Extended Production Screens & Modals (Post-MVP)
+
+| Feature / Screen | Implementation Component(s) | Notes |
+| :--- | :--- | :--- |
+| **Owner Leaderboard Updater** | `OwnerLeaderboardModal.tsx` (`/community`) | 4-tab modal (Universities Single + Bulk Paste CSV/Sheets, Ambassadors, Campaign Week & Hall of Fame Finalize/Edit/Delete, Active Overrides with Revert). |
+| **Daily Habits & Gamification** | `DailyQuestsBar.tsx`, `HoneyGachaModal.tsx`, `PendingGiftBoxModal.tsx`, `BuzzerHiveBar.tsx` | Daily check-in streaks, 3 daily quests, Honey Gacha wheel, Gift Vault, and 11-week Campaign Hive milestone bar. |
+| **Community Buzz Tree** | `BuzzTreePageClient.tsx`, `CommunityBuzzTree.tsx` (`/tree`) | Interactive SVG community tree that grows with collective Buzzes. |
+| **Bug Bounty & Feedback** | `FeedbackClient.tsx` (`/feedback`) | Bug/UX idea submission and reward status tracker. |
+| **Public Portfolio & Shadow Boost** | `PublicPortfolioClient.tsx` (`/u/[gsa_id]`), `ClaimShadowClient.tsx` (`/claim/[slug]`), `StoryFlexModal.tsx` | Public shareable portfolio, shadow-nominated clip claim flow, and 9:16 IG Story PNG card generator (`story-card-canvas.ts`). |
+| **Profile Settings & Showcase** | `ProfileClient.tsx`, `ThemeModeSegmented`, `AchievementsShowcase.tsx`, `AvatarFramePicker.tsx`, `ProfileVideoGallery.tsx` | Includes 3-state theme selector (`System` / `Light` / `Dark`), animated CSS conic-gradient avatar frames, and pinned badges. |
+
 ---
 
-## 3. Verified CSS Custom Properties for GSA Buzz Light Theme
+## 3. Verified CSS Custom Properties for GSA Buzz Light & Dark Themes
 
 ### 3.1 System & Theme Tokens
 
-Verified from `m3e-theme`, `m3e-heading`, `m3e-form-field`, and `m3e-interface-guidelines`:
+Verified from `m3e-theme`, `m3e-heading`, `m3e-form-field`, `m3e-interface-guidelines`, and `modern-web-guidance` (`dark-mode`, `dark-mode-toggle`):
 
-- **Applied by `<M3eTheme>` on `<body>`:** `--md-sys-color-background`, `--md-sys-color-on-background`, `--m3e-scrollbar-thumb-color`, `--m3e-scrollbar-track-color`
-- **Density token (verified in `m3e-form-field`, `m3e-button`, `m3e-tabs` examples):** `--md-sys-density-scale` (`0` default down to `-3`)
-- **Typography scale tokens (verified via `list_css_properties` on `m3e-heading`):**
-  - Baseline: `--md-sys-typescale-{display|headline|title|label}-{large|medium|small}-{font-size|font-weight|line-height|tracking}`
-  - Emphasized: `--md-sys-typescale-emphasized-{display|headline|title|label}-{large|medium|small}-{font-size|font-weight|line-height|tracking}`
-- **System color roles mapped from `PRD.md` (via `color-and-surfaces.md`):**
-  - `--md-sys-color-surface: #f8f9fa` (Page canvas)
-  - `--md-sys-color-surface-container-lowest: #ffffff` (Crisp white cards)
-  - `--md-sys-color-primary: #1a73e8` / `--md-sys-color-on-primary: #ffffff` (Google Blue)
-  - `--md-sys-color-error: #ea4335` / `--md-sys-color-on-error: #ffffff` (Google Red)
+- **Root Color Scheme & FOUC Prevention (`src/app/layout.tsx` + `src/app/globals.css`):**
+  - `<meta name="color-scheme" content="light dark">` + synchronous inline `<script>` in `<head>` reading `localStorage.getItem("color-scheme")`.
+  - `:root { color-scheme: light dark; }` with `&:has(> head > meta[name="color-scheme"][content="dark"])` / `[content="light"]` mapping, plus Tailwind v4 `@custom-variant dark`.
+  - Semantic tokens (`--surface-canvas`, `--surface-card`, `--surface-subtle`, `--surface-muted`, `--border-hairline`, `--border-strong`, `--ink-primary`, `--ink-secondary`, `--ink-muted`, `--accent-*`) defined via `light-dark()` with `@media (prefers-color-scheme: dark)` fallbacks.
+  - Native UI tokens: `accent-color: var(--accent-blue)` and `scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track)` (never animated/transitioned to avoid WebKit flicker).
 
-### 3.2 Verified Component-Level `--m3e-*` Tokens (From `m3e` MCP)
+### 3.2 Verified Component-Level `--m3e-*` Tokens (Shadow DOM Safe)
 
-Use these exact verified CSS custom properties in `app/globals.css` or scoped classes to apply GSA Buzz's `#F8F9FA`, `#FFFFFF`, `#1A73E8`, `#FBBC04`, `#34A853`, and `#EA4335` palette across Shadow DOM boundaries:
+Always bind `--m3e-*` tokens to semantic CSS variables (never hardcoded `#FFFFFF` in JSX `style` props) so M3E Web Components automatically adapt in both Light & Dark Mode:
 
 ```css
 :root {
-  color-scheme: light;
+  color-scheme: light dark;
 
-  /* PRD Canvas & Surface */
-  --md-sys-color-background: #f8f9fa;
-  --md-sys-color-surface: #f8f9fa;
-  --md-sys-color-surface-container-lowest: #ffffff;
-  --md-sys-color-primary: #1a73e8;
+  /* Semantic M3 & M3E Component Tokens (auto-adapt via light-dark() + fallback) */
+  --md-sys-color-background: var(--surface-canvas);
+  --md-sys-color-surface: var(--surface-canvas);
+  --md-sys-color-on-surface: var(--ink-primary);
+  --md-sys-color-surface-container-lowest: var(--surface-card);
+  --md-sys-color-primary: var(--accent-blue);
   --md-sys-color-on-primary: #ffffff;
-  --md-sys-color-error: #ea4335;
+  --md-sys-color-error: var(--accent-red);
   --md-sys-color-on-error: #ffffff;
 
-  /* Cards: PRD rounded-2xl (16px) & crisp #FFFFFF surface */
-  --m3e-card-shape: 16px;
-  --m3e-elevated-card-container-color: #ffffff;
-  --m3e-outlined-card-container-color: #ffffff;
+  --m3e-card-shape: 20px;
+  --m3e-elevated-card-container-color: var(--surface-card);
+  --m3e-outlined-card-container-color: var(--surface-card);
+  --m3e-outlined-card-outline-color: var(--border-hairline);
+  --m3e-filled-card-container-color: var(--surface-subtle);
 
-  /* Bottom Sheet & Dialog Surfaces */
-  --m3e-dialog-container-color: #ffffff;
-  --m3e-dialog-shape: 28px;
-  --m3e-bottom-sheet-container-color: #ffffff;
-  --m3e-bottom-sheet-container-shape: 28px;
+  --m3e-dialog-container-color: var(--surface-card);
+  --m3e-dialog-shape: 24px;
+  --m3e-bottom-sheet-container-color: var(--surface-card);
+  --m3e-bottom-sheet-container-shape: 24px;
 
-  /* Navigation Bar */
-  --m3e-nav-bar-container-color: #ffffff;
+  --m3e-nav-bar-container-color: var(--surface-card);
+  --m3e-nav-rail-container-color: var(--surface-card);
+  --m3e-search-bar-container-color: var(--surface-card);
 
-  /* Search Bar */
-  --m3e-search-bar-container-color: #ffffff;
-
-  /* Form Field Error Color (Google Red) */
-  --m3e-form-field-invalid-color: #ea4335;
-  --m3e-form-field-focused-outline-color: #1a73e8;
-  --m3e-form-field-focused-color: #1a73e8;
-}
-
-/* Google Green (#34A853) for unlocked "Confirm Buzz" & Boosted states */
-.buzz-btn-unlocked {
-  --m3e-filled-button-container-color: #34a853;
-  --m3e-filled-button-label-text-color: #ffffff;
-  --m3e-filled-button-icon-color: #ffffff;
-}
-
-/* Buzz Meter: Google Yellow (#FBBC04) active -> Google Green (#34A853) boosted */
-.buzz-meter-active {
-  --m3e-progress-indicator-color: #fbbc04;
-  --m3e-progress-indicator-track-color: #fef3c7;
-}
-.buzz-meter-boosted {
-  --m3e-progress-indicator-color: #34a853;
-  --m3e-progress-indicator-track-color: #dcfce7;
-}
-
-/* Gold Rank Badge / Buzz Energy Callout (dark ink on yellow for >= 4.5:1 contrast!) */
-.buzz-gold-callout {
-  --m3e-tertiary-container-callout-container-color: #fef7e0;
-  --m3e-tertiary-container-callout-leading-accent-color: #fbbc04;
-  --m3e-tertiary-container-callout-label-text-color: #3c2e00;
-  --m3e-tertiary-container-callout-content-color: #3c2e00;
-  --m3e-tertiary-container-callout-icon-color: #b06000;
+  --m3e-form-field-invalid-color: var(--accent-red);
+  --m3e-form-field-focused-outline-color: var(--accent-blue);
+  --m3e-form-field-focused-color: var(--accent-blue);
 }
 ```
 
-> **Accessibility Guard (`color.md`):** Never place `#FFFFFF` text on `#FBBC04` (fails WCAG 4.5:1). Always pair `#FBBC04` fills/accents with dark ink (`#3C2E00` / `#1F1F1F`). Pair Google Green `#34A853` (`~3.1:1` with white) only with large/bold button text or use a darker green (`#188038`, `>= 4.5:1`) for small body/badge text.
+> **Accessibility Guard (`color.md`):** Never place `#FFFFFF` text on `#FBBC04` (fails WCAG 4.5:1). Always pair solid `#FBBC04` fills with dark ink (`#451A03` / `#1F1F1F`) in **both** Light and Dark modes. Pair Google Green `#34A853` (`~3.1:1` with white) only with large/bold button text or use `#137333` (Light) / `#86EFAC` (Dark) for small text.
 
 ---
 

@@ -16,14 +16,21 @@
 
 | สกุลเงิน | บทบาทหน้าที่ | วิธีการได้รับ (Minting) | เพดานและข้อจำกัด (Cap & Rules) |
 | :--- | :--- | :--- | :--- |
-| **⚡ Buzz** *(Utility Energy)* | ใช้ปลดล็อกสิทธิ์ลงคลิปประจำสัปดาห์ (กฎ 3-for-1) | ดูคลิปผ่าน Page Visibility API ครบ 25 วินาที + พิมพ์คอมเมนต์ | • จำกัดสูงสุด **6 Buzz / วัน**<br>• **ไม่นับ** รวมในตารางอันดับบอส |
-| **🍯 Honey** *(Prestige Merit)* | ชิงตำแหน่ง **Weekly Boss**, บวกคะแนนมหาวิทยาลัย, และแลก **Spotlight 15 นาที** | **เจ้าของคลิป** กดมอบให้เมื่อคอมเมนต์ตอบโจทย์จริง | • เสกเองไม่ได้ 100%<br>• ถูกจำกัดงบแจกต่อคลิปและกฎกันฮั้วอย่างเข้มงวด |
+| **⚡ Buzz** *(Utility Energy)* | ใช้ปลดล็อกสิทธิ์ลงคลิปประจำสัปดาห์ (กฎ 3-for-1) และปลดล็อก Backlog Vault | ดูคลิปผ่าน Page Visibility API ครบ 25 วินาที + พิมพ์คอมเมนต์ Kudos | • **ไม่จำกัดจำนวนต่อวัน (Unlimited Daily Buzz)** ตั้งแต่ Migration `20261201000003`<br>• ควบคุมคุณภาพด้วยบทลงโทษ **3x Fake Buzz Penalty (`-30 pts`)** |
+| **🍯 Honey** *(Prestige Merit)* | ชิงตำแหน่ง **Weekly Boss**, บวกคะแนนรวม (`+10 pts/Honey`), และแลก **Spotlight 15 นาที** | **เจ้าของคลิป** กดมอบให้เมื่อคอมเมนต์ตอบโจทย์จริง | • เสกเองไม่ได้ 100%<br>• ถูกจำกัดงบแจกต่อคลิปและกฎกันฮั้ว 4 ชั้นอย่างเข้มงวด |
+| **🔥 Buzz More** *(Unified Score)* | คะแนนกลางสำหรับจัดอันดับ **Live Weekly Boss**, **University Podium**, และ **Season Grand Ranking** | ส่งคลิป (`+15`), ซัพพอร์ตคลิป (`+10` / Retro `+15` / Rescue Bounty `+5`), Honey (`+10/Honey`), และกิจกรรมโบนัสที่มีเพดานสมดุล | • มีระบบ Anti-Runaway Bonus Cap และ University Contribution Curve เพื่อความเป็นธรรมทุกขนาดสถาบัน |
 
-### กติกาปลดล็อกสิทธิ์ลงคลิป (Weekly 3-Ticket System)
+### กติกาปลดล็อกสิทธิ์ลงคลิป (Weekly 3-Ticket + Backlog Vault)
 รีเซ็ตทุก **วันจันทร์ 00:00 น. – วันอาทิตย์ 23:59 น. (UTC+7)**:
-- **Ticket 1:** ปลดล็อกฟรีทันทีเมื่อเข้าสู่ระบบในสัปดาห์นั้น (`0 Buzz`)
-- **Ticket 2:** ปลดล็อกเมื่อสะสมครบ `3 Buzz` ในสัปดาห์นั้น
-- **Ticket 3:** ปลดล็อกเมื่อสะสมครบ `6 Buzz` ในสัปดาห์นั้น
+- **Current Week (3-Ticket Rule):**
+  - **Ticket 1:** ปลดล็อกฟรีทันที (`0 Buzz`)
+  - **Ticket 2:** ปลดล็อกเมื่อสะสมครบ `3 Buzz` ในสัปดาห์นั้น
+  - **Ticket 3:** ปลดล็อกเมื่อสะสมครบ `6 Buzz` ในสัปดาห์นั้น
+- **Backlog Vault (คลิปภารกิจสัปดาห์ย้อนหลัง สูงสุด 3 คลิป/สัปดาห์):**
+  - **Backlog Ticket 1:** ปลดล็อกฟรีทันที (`0 Buzz`)
+  - **Backlog Ticket 2:** ปลดล็อกเมื่อสะสมครบ `2 Buzz` ในสัปดาห์นั้น
+  - **Backlog Ticket 3:** ปลดล็อกเมื่อสะสมครบ `4 Buzz` ในสัปดาห์นั้น
+  - ผู้ที่ช่วยดันคลิป Backlog (`mission_week < current_campaign_week`) จะได้รับ **1.5x Retro Bonus (`+15 Buzz More`)** แทน `+10` ปกติ
 
 ---
 
@@ -63,96 +70,52 @@
 
 - **การเผาแต้มแลก Spotlight (Token Sink):**
   - ผู้ใช้สามารถกดเผา **`5 Honey`** (หักจาก `honey_spendable`) เพื่อเปิดใช้งาน **🔦 15-Minute Spotlight** ปักหมุดคลิปของตัวเองไว้ตำแหน่งบนสุดของหน้าเว็บเป็นเวลา 15 นาที (จำกัด 1 คิว Spotlight ต่อช่วงเวลา เพื่อไม่ให้ยึดฟีดพร้อมกัน)
-- **การคำนวณตำแหน่ง Weekly Boss & University Ranking:**
-  - คำนวณจาก **`weekly_honey_earned`** (ยอดน้ำผึ้งที่ได้รับทั้งหมดในสัปดาห์นั้น *ก่อน* หักไปแลก Spotlight)
-  - การเผาแต้มแลก Spotlight **ไม่ทำให้คะแนนบนตารางอันดับลดลง** ทำให้คนขยันกล้าใช้แต้มโดยไม่ต้องกลัวอันดับตก
+- **การคำนวณตำแหน่ง Weekly Boss & University Ranking (Unified Scoring Engine — `src/lib/scoring.ts`):**
+  - **คะแนนรายบุคคล (`totalPoints` / `weekly_buzz_more`):**
+    - ส่งคลิปภารกิจ: `+15 pts/คลิป`
+    - ซัพพอร์ตคลิปสัปดาห์ปัจจุบัน: `+10 pts` (คลิปย้อนหลัง Retro: `+15 pts`)
+    - Rescue Bounty (ซัพพอร์ตคลิปที่มี `0–2 Buzz` แรก): โบนัส `+5 pts`
+    - ได้รับ Honey จากเจ้าของคลิป: `+10 pts / Honey`
+    - โบนัสกิจกรรมเสริม (`user_bonus_points` / `_gsa_meta` เช่น Check-in, Quests, Gacha, Story Share, Reactions): ถูกจำกัดเพดานสมดุล `min(100, max(40, 60% ของคะแนนหลัก))` เพื่อไม่ให้แต้มเฟ้อ
+    - ถูกเจ้าของคลิปรายงาน Fake Buzz (`is_flagged_fake = true`): โดนหัก **3x Penalty `-30 pts`**
+  - **คะแนนมหาวิทยาลัย (Balanced Campus Score):**
+    - คะแนนต่อคนไม่เกิน `150 pts` นับ `100%` ส่วนที่เกิน `150 pts` นับ `35%` เพื่อให้ทีมที่ช่วยกันหลายคนได้เปรียบอย่างสมดุล และสถาบันขนาดเล็กที่มีผู้ร่วมดัน `1–2` คน (`>= 30 pts`) ได้รับ `+20 Solo/Duo Spirit Bonus`
+    - **#1 University Priority Buff:** สมาชิกทุกคนของมหาวิทยาลัยอันดับ 1 จะได้สิทธิ์ดันคลิปขึ้นคิวหน้าสุด (ต่อจากคลื่น Bounty)
+  - การเผาแต้มแลก Spotlight (`5 Honey` จาก `honey_spendable`) **ไม่ทำให้คะแนนบนตารางอันดับลดลง**
+- **3-Tier Leaderboards & Owner Leaderboard Overrides:**
+  - ตารางคะแนนแบ่งเป็น 3 ระดับ: **Live Weekly Arena**, **Weekly Hall of Fame** (`public.weekly_hall_of_fame`), และ **Season Grand Ranking**
+  - **Owner Overrides (`public.leaderboard_overrides` + `public.campaign_config`):** เจ้าของระบบสามารถอัปเดตคะแนนมหาวิทยาลัยหรือรายบุคคลแบบ `SET` / `DELTA` (แยกขอบเขต `WEEKLY` / `SEASON` / `BOTH`), นำเข้าแบบกลุ่ม (Bulk Paste), เปลี่ยน `current_campaign_week`, และ Finalize/แก้ไข/ลบ Hall of Fame ผ่าน `/api/admin/leaderboard` และ `/api/admin/hall-of-fame` โดยไม่ทำลาย log ดิบของ `clips` / `supports`
 
 ---
 
-## 6. AI Coding Agent Implementation Specs
+## 6. Production Schema & Migration Map (`supabase/migrations/`)
 
-> **Instructions for AI Agents (Cursor, Replit Agent, Copilot, Windsurf):**  
-> Implement the database schema and validation logic below strictly to enforce anti-collusion, daily caps, and weekly resets (`Asia/Bangkok` / `UTC+7`).
+> **Instructions for AI Agents:**
+> Enforce anti-collusion, 25s watch-time verification, and `Asia/Bangkok` (`UTC+7`) weekly resets via atomic PostgreSQL RPCs and server-side scoring (`src/lib/scoring.ts`).
 
-### A. Conceptual PostgreSQL Schema & Production Mapping
+### A. Production Supabase Tables (Migrations `001` – `20261201000004`)
 
-ในโค้ดเบส Supabase จริง (`supabase/migrations/20261130000004_ecosystem_tokenomics.sql`) ระบบต่อยอดตารางเดิมแบบ additive migration เพื่อรักษาข้อมูลจริง, RLS และ Multi-link clips:
-- `users` (`uid` PK) → เพิ่ม `daily_buzz_count`, `last_buzz_date`, `weekly_buzz_earned`, `weekly_buzz_week_id`, `weekly_honey_earned`, `weekly_honey_week_id`, `honey_spendable`
-- `missions` → แมปเข้ากับ `public.clips` (`clip_id` PK) โดยเพิ่ม `help_prompt`, `best_feedback_remaining`, `helpful_tip_remaining`, `spotlight_expires_at`
-- `buzz_logs` → แมปเข้ากับ `public.supports` (`support_id` PK) โดยเพิ่ม `source`, `watch_duration_sec`, `reward_type`, `honey_awarded`, `is_flagged_fake`, `flagged_at`, `rewarded_at`, `supporter_university`
-
-```sql
--- 1. ตารางผู้ใช้งานและกระเป๋าเงิน (Users & Wallets)
-CREATE TABLE users (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  email VARCHAR(255) UNIQUE NOT NULL,
-  gsa_id VARCHAR(20) UNIQUE NOT NULL, -- e.g., GSATHB2134
-  nickname VARCHAR(100) NOT NULL,
-  university VARCHAR(150) NOT NULL,
-  
-  -- Token Balances
-  daily_buzz_count INT DEFAULT 0, -- รีเซ็ตทุกวัน 00:00 น. (Max 6/day)
-  weekly_buzz_earned INT DEFAULT 0, -- รีเซ็ตทุกวันจันทร์ (ใช้ปลดล็อก Ticket 2 & 3)
-  weekly_honey_earned INT DEFAULT 0, -- รีเซ็ตทุกวันจันทร์ (ใช้นับอันดับ Boss & University)
-  honey_spendable INT DEFAULT 0, -- ยอดคงเหลือสำหรับกดแลก Spotlight
-  last_buzz_date DATE DEFAULT CURRENT_DATE,
-  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
-);
-
--- 2. ตารางภารกิจคลิป (Missions -> public.clips)
-CREATE TABLE missions (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  user_id UUID REFERENCES users(id) ON DELETE CASCADE,
-  week_identifier VARCHAR(20) NOT NULL, -- Format: 'YYYY-Www' (e.g., '2026-W49')
-  video_url TEXT NOT NULL,
-  platform VARCHAR(50) NOT NULL, -- 'TikTok', 'Reels', 'Shorts'
-  help_prompt VARCHAR(150) NOT NULL, -- โจทย์ที่ขอให้เพื่อนช่วยดู เช่น 'เช็ก 3 วิแรก'
-  
-  -- Wave & Reward Tracking
-  buzz_count INT DEFAULT 0, -- กำหนด Wave อัตโนมัติ (0-4: W1, 5-14: W2, 15-29: W3, 30+: W4)
-  best_feedback_remaining INT DEFAULT 1, -- โควตาแจก +3 Honey (Max 1)
-  helpful_tip_remaining INT DEFAULT 2, -- โควตาแจก +1 Honey (Max 2)
-  spotlight_expires_at TIMESTAMP WITH TIME ZONE, -- เวลาหมดอายุ Spotlight 15 นาที
-  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
-);
-
--- 3. ตารางบันทึกการซัพพอร์ตและการแจกน้ำผึ้ง (Buzz & Honey Logs -> public.supports)
-CREATE TABLE buzz_logs (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  week_identifier VARCHAR(20) NOT NULL,
-  sender_id UUID REFERENCES users(id) ON DELETE CASCADE,
-  receiver_id UUID REFERENCES users(id) ON DELETE CASCADE,
-  mission_id UUID REFERENCES missions(id) ON DELETE CASCADE,
-  
-  source VARCHAR(20) NOT NULL, -- 'QUEUE' หรือ 'DIRECTORY' (รับ Honey ได้เฉพาะ 'QUEUE')
-  comment_mirror TEXT NOT NULL, -- ข้อความที่คอมเมนต์จริงในแอปปลายทาง
-  watch_duration_sec INT NOT NULL, -- ต้อง >= 25 วินาที (ตรวจผ่าน Page Visibility API)
-  
-  -- Honey Reward Status
-  reward_type VARCHAR(20) DEFAULT 'NONE', -- 'NONE', 'BEST_FEEDBACK' (+3), 'HELPFUL_TIP' (+1), 'THANK_YOU' (+0)
-  honey_awarded INT DEFAULT 0,
-  is_flagged_fake BOOLEAN DEFAULT FALSE, -- เจ้าของคลิปกดรายงานว่าไม่พบคอมเมนต์จริง
-  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-  
-  UNIQUE(sender_id, mission_id) -- ห้ามส่ง Buzz ซ้ำคลิปเดิม
-);
-```
+ระบบใช้ additive migrations ทั้งหมด **10 ไฟล์** ใน `supabase/migrations/`:
+- `public.users` (`uid` PK): โปรไฟล์ GSA + `social_links` (รวม `_gsa_meta` fallback), `daily_buzz_count`, `weekly_buzz_earned`, `weekly_honey_earned`, `honey_spendable`, `weekly_buzz_more`, `season_buzz_more`
+- `public.clips` (`clip_id` PK): คลิปภารกิจ + `mission_week`, `submitted_week`, `is_retro`, `video_links`, `help_prompt`, `best_feedback_remaining`, `helpful_tip_remaining`, `spotlight_expires_at`
+- `public.supports` (`support_id` PK): บันทึกการซัพพอร์ต + `source` (`QUEUE`/`DIRECTORY`), `watch_duration_sec`, `reward_type`, `honey_awarded`, `buzz_more_base`, `buzz_more_bonus`, `is_retro_support`, `is_flagged_fake`
+- `public.campaign_config`: เก็บ `current_campaign_week` แบบไดนามิก (ปรับเปลี่ยนได้จาก Owner Panel โดยไม่ต้อง redeploy)
+- `public.weekly_hall_of_fame`: เก็บทำเนียบแชมป์รายสัปดาห์ที่ล็อกถาวร
+- `public.leaderboard_overrides`: เก็บค่าปรับแต่งคะแนนของเจ้าของ (`target_type`, `target_key`, `scope`, `mode`, `points_value`, `honey_value`, `note`, `updated_by`, `updated_at`)
+- `public.user_bonus_points`: ซิงก์แต้มโบนัสข้ามอุปกรณ์ (`add_bonus_points` RPC)
+- `public.clip_reactions` & `public.system_feedback`: รีแอ็กชันคลิปและระบบ Bug Bounty Feedback
 
 ### B. Backend Validation Rules (Enforced via Atomic PostgreSQL RPCs)
 
 ```ts
-// 1. กฎการส่ง Buzz (RPC: confirm_buzz)
+// 1. กฎการส่ง Buzz (RPC: confirm_buzz — Migration 20261201000003)
 async function submitBuzz(senderId: string, missionId: string, payload: BuzzPayload) {
   // Check 1: Page Visibility watch time >= 25s
   if (payload.watchDurationSec < 25) throw new Error("Watch time incomplete");
 
-  // Check 2: Daily Buzz Cap (สูงสุด 6 Buzz ต่อวัน ตามวัน Asia/Bangkok)
-  const sender = await getUserWithResetCheck(senderId);
-  if (sender.daily_buzz_count >= 6) {
-    throw new Error("Daily Buzz cap (6/day) reached. Come back tomorrow!");
-  }
-
-  // Insert support log & increment clip.buzz_count + sender.weekly_buzz_earned + sender.daily_buzz_count
+  // Check 2: Unlimited daily grind (3x fake penalty -30 pts enforces quality)
+  // Check 3: Reject self-support and duplicate (clip_id, supporter_uid)
+  // Insert support log & credit +10 Buzz More (or +15 for Retro Backlog clip)
 }
 
 // 2. กฎการแจก Honey ของเจ้าของคลิป (RPC: award_honey)
