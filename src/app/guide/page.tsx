@@ -57,13 +57,13 @@ export default async function GuideAndPoliciesPage() {
           </div>
         </div>
 
-        {/* Playful, Punchy Hero: What is GSA Buzz? */}
+        {/* Creative, Natural Hero: What is GSA Buzz? */}
         <header className="relative overflow-hidden rounded-3xl border border-[#E2E8F0] bg-white p-6 md:p-8">
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FEF7E0] px-3 py-1 text-xs font-bold text-[#9A4A00] ring-1 ring-[#FBBC04]/50">
               <Zap className="h-3.5 w-3.5 stroke-[2.2]" aria-hidden="true" />
               <span>
-                {isTh ? "อ่าน 10 วิ เข้าใจเลย · GSA Buzz 🐝" : "10-Second Playbook · GSA Buzz 🐝"}
+                {isTh ? "คู่มือฉบับไว · GSA Buzz 🐝" : "Quick Playbook · GSA Buzz 🐝"}
               </span>
             </span>
           </div>
@@ -71,13 +71,13 @@ export default async function GuideAndPoliciesPage() {
           <h1 className="thai-safe mt-3 text-2xl font-extrabold tracking-tight text-[#0F172A] md:text-3xl">
             {isTh
               ? "GSA Buzz 🐝 คืออะไร?"
-              : "Wait… What Even Is GSA Buzz 🐝?"}
+              : "What Is GSA Buzz 🐝?"}
           </h1>
 
           <p className="thai-safe mt-2.5 max-w-2xl text-sm leading-relaxed text-[#475569] md:text-base">
             {isTh
-              ? "สนามประลองปั่นแต้มของชาว GSA Thailand Batch 2 — ฉากหน้าคือศึกทวงบัลลังก์มหาลัย แย่ง Top 3 ปาดหน้าเพื่อนกันแบบไม่มีใครยอมใคร ส่วนเบื้องหลังทำไมยิ่งปั่นแล้วคลิปทุกคนยิ่งพุ่ง... ลองกดส่องคลิปเพื่อนสัก 1 คลิป เดี๋ยวก็อ๋อเอง 😉"
-              : "The underground score arena for GSA Thailand Batch 2 — on the surface it's an all-out campus turf war for the #1 Throne & Top 3 bragging rights. Why does everyone's clip blow up along the way? Watch 1 clip and you'll get it immediately 😉"}
+              ? "คลับรวมตัวสายคอนเทนต์ของชาว GSA Thailand Batch 2 — พื้นที่ให้เพื่อนต่างมหาลัยทั่วประเทศเข้ามาส่องไอเดียคลิปเด็ด แลกฟีดแบ็กและกำลังใจกันแบบเรียลๆ สะสมแต้มพาสถาบันขึ้นบัลลังก์ #1 ปลดล็อกกรอบแรร์ และช่วยกันเลี้ยงต้นไม้ Buzz Tree ประจำรุ่นให้เติบโตไปด้วยกัน 🐝✨"
+              : "The Campus Creator Arena for GSA Thailand Batch 2 — discover creative clips from ambassadors nationwide, exchange genuine feedback, carry your university to the #1 Throne, unlock collector frames, and grow our cohort's Buzz Tree together 🐝✨"}
           </p>
 
           <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -85,7 +85,7 @@ export default async function GuideAndPoliciesPage() {
               href="/hub"
               className="taste-btn thai-safe inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[#0F172A] px-4 text-xs font-bold text-white hover:bg-[#1E293B]"
             >
-              <span>{isTh ? "ไปลองปั่นสักคลิปเลย" : "Jump In & Try 1 Clip"}</span>
+              <span>{isTh ? "ไปส่องคลิปเพื่อนเลย" : "Explore Peer Clips"}</span>
               <ArrowRight className="h-3.5 w-3.5 stroke-[2.2]" aria-hidden="true" />
             </Link>
             <Link
@@ -93,14 +93,14 @@ export default async function GuideAndPoliciesPage() {
               className="taste-btn thai-safe inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-[#CBD5E1] bg-[#F8FAFC] px-4 text-xs font-semibold text-[#0F172A] hover:bg-[#F1F5F9]"
             >
               <Trophy className="h-3.5 w-3.5 text-[#D97706]" aria-hidden="true" />
-              <span>{isTh ? "แอบส่องตารางอันดับ" : "Peek at the Throne"}</span>
+              <span>{isTh ? "ดูบัลลังก์มหาลัย" : "View Campus Throne"}</span>
             </Link>
           </div>
         </header>
 
         {/* Ultra-Scannable 3-Step Playbook */}
         <section
-          aria-label={isTh ? "กติกา 3 ข้อสั้นๆ" : "3 Quick Moves"}
+          aria-label={isTh ? "กติกา 3 ข้อสั้นๆ" : "3 Quick Steps"}
           className="grid grid-cols-1 gap-4 md:grid-cols-3"
         >
           {/* Step 1 */}
@@ -111,24 +111,24 @@ export default async function GuideAndPoliciesPage() {
                   <Heart className="h-5 w-5 stroke-[2]" aria-hidden="true" />
                 </span>
                 <span className="tabular-nums rounded-full bg-[#F1F5F9] px-2.5 py-0.5 text-[11px] font-bold text-[#174EA6]">
-                  01 · กดปั่น
+                  01 · ส่องไอเดีย & แลก Kudos
                 </span>
               </div>
               <h2 className="thai-safe text-base font-bold text-[#0F172A]">
                 {isTh
-                  ? "ส่อง 25 วิ + เม้นต์จริง = แต้มเข้า"
-                  : "Watch 25s + Real Comment = Points"}
+                  ? "ชมคลิปเพื่อน 25 วิ + ฝากคอมเมนต์จริง"
+                  : "Watch 25s + Share Real Feedback"}
               </h2>
               <p className="thai-safe text-xs leading-relaxed text-[#475569]">
                 {isTh
-                  ? "กดเปิดคลิปเพื่อนใน TikTok / IG / Shorts ดูให้ครบ 25 วิ กดใจ + เม้นต์จริง แล้วกลับมากดส่ง Buzz แต้มพุ่งเข้ากระเป๋า + ปลดล็อกตั๋วลงคลิปตัวเอง!"
-                  : "Open a clip in the real app, watch 25s, drop a genuine like & comment, then verify Buzz to score points & unlock your own mission tickets."}
+                  ? "เปิดดูผลงานเพื่อนร่วมรุ่นใน TikTok / IG / Shorts ให้ครบ 25 วิ ฝากคอมเมนต์หรือกำลังใจจริงในแอป แล้วกลับมากดส่ง Buzz เพื่อรับแต้มเข้ามหาลัยและปลดล็อกตั๋วลงคลิปของคุณ"
+                  : "Watch a peer's clip in TikTok, Reels, or Shorts for 25s, leave genuine feedback in the app, then verify Buzz to earn Campus Points & unlock mission tickets."}
               </p>
             </div>
-            <div className="rounded-xl bg-[#FCE8E6] px-3 py-2 text-[11px] font-semibold text-[#A50E0E]">
+            <div className="rounded-xl bg-[#F8FAFC] px-3 py-2 text-[11px] font-semibold text-[#475569]">
               {isTh
-                ? "⚠️ อย่าแอบเนียนไม่เม้นต์นะ โดนกดแจ้งหัก -30 แต้มทันที!"
-                : "⚠️ No fake comments — getting flagged costs -30 pts!"}
+                ? "✨ คอมเมนต์จริงใจ มีลุ้นรับ Honey จากเจ้าของคลิป (งดเม้นต์ทิพย์ หากโดนแจ้งหัก -30 แต้ม)"
+                : "✨ Thoughtful comments earn Honey tips (fake logs incur a -30 pt penalty)"}
             </div>
           </article>
 
@@ -140,22 +140,22 @@ export default async function GuideAndPoliciesPage() {
                   <Target className="h-5 w-5 stroke-[2]" aria-hidden="true" />
                 </span>
                 <span className="tabular-nums rounded-full bg-[#FBBC04]/25 px-2.5 py-0.5 text-[11px] font-bold text-[#9A4A00]">
-                  02 · ล่าแต้มล้น
+                  02 · โฟกัสแต้มพิเศษ
                 </span>
               </div>
               <h2 className="thai-safe text-base font-bold text-[#0F172A]">
-                {isTh ? "เจอ Buzz Pin / ป้าย x2 = รีบคว้า!" : "Spot Buzz Pin / 2x Tag = Grab Fast!"}
+                {isTh ? "เก็บแต้มไวจากป้าย x2 และ Buzz Pin" : "Catch 2x Clips & Buzz Pin"}
               </h2>
               <p className="thai-safe text-xs leading-relaxed text-[#78350F]">
                 {isTh
-                  ? "คลิปที่ติด Buzz Pin (จ่าย Honey ปักหมุด) หรือคลิปใหม่ป้าย x2 แจกแต้มล้นสูงสุด +20 แต้ม! ใครกดไวได้แต้มเยอะกว่า ใครช้าโดนเพื่อนปาดหน้าไปก่อนนะ"
-                  : "Buzz Pin clips & fresh 2x Bounty clips pay up to +20 overflow points. Early birds scoop the biggest bonus before slots run out."}
+                  ? "คลิปเพื่อนใหม่ที่เพิ่งเปิดตัว (ป้าย x2) หรือคลิปที่ติด Buzz Pin ช่องเด่นด้านบน จะมีแต้มพิเศษให้เก็บไวกว่าปกติ ยิ่งเข้าไปทักทายเพื่อนไว ยิ่งพาสถาบันแซงโค้งเร็วขึ้น!"
+                  : "Freshly launched clips (2x tag) and featured Buzz Pin clips award extra bonus points. Jumping in early helps your campus climb faster!"}
               </p>
             </div>
             <div className="rounded-xl bg-white/85 px-3 py-2 text-[11px] font-semibold text-[#9A4A00]">
               {isTh
-                ? "🔥 Buzz Pin +20/+15/+13 · ลงคลิป +15 · ปกติ +10"
-                : "🔥 Buzz Pin +20/+15/+13 · Submit +15 · Standard +10"}
+                ? "⚡ Buzz Pin +13 ถึง +20 · ป้าย x2 สูงสุด +20 · ส่งคลิป +15"
+                : "⚡ Buzz Pin +13 to +20 · 2x Fresh up to +20 · Submit +15"}
             </div>
           </article>
 
@@ -167,64 +167,64 @@ export default async function GuideAndPoliciesPage() {
                   <Crown className="h-5 w-5 stroke-[2]" aria-hidden="true" />
                 </span>
                 <span className="tabular-nums rounded-full bg-[#E6F4EA] px-2.5 py-0.5 text-[11px] font-bold text-[#137333]">
-                  03 · แย่งบัลลังก์
+                  03 · ชิงบัลลังก์ & ต้นไม้รุ่น
                 </span>
               </div>
               <h2 className="thai-safe text-base font-bold text-[#0F172A]">
                 {isTh
-                  ? "พามหาลัยขึ้น #1 + รดน้ำต้นไม้รุ่น"
-                  : "Take the #1 Throne & Grow the Tree"}
+                  ? "พามหาลัยครอง #1 & รดน้ำ Buzz Tree"
+                  : "Lead Campus #1 & Grow Buzz Tree"}
               </h2>
               <p className="thai-safe text-xs leading-relaxed text-[#475569]">
                 {isTh
-                  ? "มหาลัยอันดับ 1 ได้บัฟ +Priority คลิปเด้งขึ้นคิวหน้ายกแก๊ง! แถมทุกแต้มที่ทำได้เอาไปกดใส่ปุ๋ยต้นไม้ Buzz Tree ให้รุ่นเราโตไปด้วยกันได้ด้วย"
-                  : "The #1 campus unlocks +Priority Queue for every member, and every point you score becomes fertilizer you can pour on the cohort Buzz Tree!"}
+                  ? "ทุกแต้มที่ทำได้ช่วยดันสถาบันขึ้นบัลลังก์ Top 3 (อันดับ #1 รับสิทธิ์ +Priority คลิปแนะนำพิเศษยกมหาลัย) แถมแปลงเป็นปุ๋ยไปกดรดน้ำต้นไม้ Buzz Tree ให้รุ่นเราโตไปด้วยกัน!"
+                  : "Every point powers your campus toward the Top 3 Throne (#1 unlocks +Priority Showcase for every campus peer) and fuels fertilizer for our cohort Buzz Tree!"}
               </p>
             </div>
             <div className="rounded-xl bg-[#E6F4EA] px-3 py-2 text-[11px] font-semibold text-[#137333]">
               {isTh
-                ? "🍯 สะสม 5 Honey = ปัก Buzz Pin ดันคลิปตัวเองขึ้นบนสุด"
-                : "🍯 5 Honey = Buzz Pin your own clip to the top slot"}
+                ? "🍯 สะสมครบ 5 Honey นำไปปัก Buzz Pin โปรโมตคลิปตัวเองขึ้นช่องเด่นได้"
+                : "🍯 Collect 5 Honey to feature your clip in the top Buzz Pin slot"}
             </div>
           </article>
         </section>
 
-        {/* Compact Secret Tricks Cheat Sheet */}
+        {/* Compact Quick Tips */}
         <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <div className="flex flex-col gap-1 rounded-2xl border border-[#E2E8F0] bg-white p-3.5">
             <Sparkles className="h-4 w-4 text-[#B45309]" aria-hidden="true" />
             <span className="thai-safe text-xs font-bold text-[#0F172A]">
-              {isTh ? "Honey หายังไง?" : "How to Get Honey?"}
+              {isTh ? "Honey หายังไง?" : "How to Earn Honey?"}
             </span>
             <span className="thai-safe text-[11px] text-[#64748B]">
-              {isTh ? "เม้นต์โดนใจ เจ้าของคลิปแจกให้ในกล่อง Kudos" : "Drop awesome comments — creators tip Honey in Inbox"}
+              {isTh ? "ฝากฟีดแบ็กโดนใจ เจ้าของคลิปจะกดมอบ Honey ให้ในกล่อง Kudos" : "Leave thoughtful feedback — creators tip Honey in Kudos Inbox"}
             </span>
           </div>
           <div className="flex flex-col gap-1 rounded-2xl border border-[#E2E8F0] bg-white p-3.5">
             <Megaphone className="h-4 w-4 text-[#1A73E8]" aria-hidden="true" />
             <span className="thai-safe text-xs font-bold text-[#0F172A]">
-              {isTh ? "ชวนเพื่อนม.เดียวกัน" : "Recruit Your Campus"}
+              {isTh ? "ชวนเพื่อนร่วมสถาบัน" : "Invite Campus Friends"}
             </span>
             <span className="thai-safe text-[11px] text-[#64748B]">
-              {isTh ? "ส่งลิงก์ชวน รับ +30 แต้ม & ปลดล็อกกรอบ" : "Invite peers for +30 pts & unlock Recruiter frame"}
+              {isTh ? "ส่งลิงก์ชวนเพื่อนม.เดียวกัน รับ +30 แต้ม & ปลดล็อกกรอบแรร์" : "Share your invite link for +30 pts & the Recruiter frame"}
             </span>
           </div>
           <div className="flex flex-col gap-1 rounded-2xl border border-[#E2E8F0] bg-white p-3.5">
             <Trophy className="h-4 w-4 text-[#188038]" aria-hidden="true" />
             <span className="thai-safe text-xs font-bold text-[#0F172A]">
-              {isTh ? "22 เหรียญ + กรอบแรร์" : "22 Badges + Rare Frames"}
+              {isTh ? "22 เหรียญ & กรอบแรร์" : "22 Badges & Rare Frames"}
             </span>
             <span className="thai-safe text-[11px] text-[#64748B]">
-              {isTh ? "กดรูปดินสอข้างรูปโปรไฟล์เพื่อแต่งโชว์ใน Top 3" : "Tap the pencil on your avatar to flex on Top 3"}
+              {isTh ? "กดรูปดินสอข้างรูปโปรไฟล์ แต่งกรอบและเลือกตราโชว์บน Top 3" : "Tap the pencil on your avatar to customize frames & Top 3 badges"}
             </span>
           </div>
           <div className="flex flex-col gap-1 rounded-2xl border border-[#E2E8F0] bg-white p-3.5">
             <Flame className="h-4 w-4 text-[#EA4335]" aria-hidden="true" />
             <span className="thai-safe text-xs font-bold text-[#0F172A]">
-              {isTh ? "เช็กอิน & แชร์สตอรี่" : "Streak & Story Flex"}
+              {isTh ? "ส่งกำลังใจ & เช็กอิน" : "Daily Cheers & Streaks"}
             </span>
             <span className="thai-safe text-[11px] text-[#64748B]">
-              {isTh ? "เข้าทุกวันไฟติด + แชร์ตาราง Top 10 รับ +10 แต้ม" : "Keep your daily fire alive + Story share = +10 pts"}
+              {isTh ? "ส่งกำลังใจให้เพื่อนในทำเนียบ + เก็บไฟต่อเนื่อง รับแต้มและปุ๋ยต้นไม้ทุกวัน" : "Cheer peers in the directory + keep your daily streak for Tree power"}
             </span>
           </div>
         </section>

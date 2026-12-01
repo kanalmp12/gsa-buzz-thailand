@@ -10,7 +10,6 @@ import { M3eTab, M3eTabPanel, M3eTabs } from "@m3e/react/tabs";
 import type { M3eFilterChipSetElement } from "@m3e/web/chips";
 import type { M3eTabsElement } from "@m3e/web/tabs";
 import {
-  Activity,
   Award,
   Building2,
   CheckCircle2,
@@ -29,8 +28,6 @@ import {
   ShieldCheck,
   Sparkles,
   TableProperties,
-  TrendingDown,
-  TrendingUp,
   Trophy,
   Users,
   Video,
@@ -96,6 +93,8 @@ export interface CommunityClientProps {
 interface RankSnapshot {
   uniRanks: Record<string, number>;
   bossRanks: Record<string, number>;
+  lastUniDeltas?: Record<string, number>;
+  lastBossDeltas?: Record<string, number>;
 }
 
 function readRankSnapshot(uid: string): RankSnapshot | null {
@@ -109,6 +108,8 @@ function readRankSnapshot(uid: string): RankSnapshot | null {
         return {
           uniRanks: parsed.uniRanks ?? {},
           bossRanks: parsed.bossRanks ?? {},
+          lastUniDeltas: parsed.lastUniDeltas ?? {},
+          lastBossDeltas: parsed.lastBossDeltas ?? {},
         };
       }
     }
@@ -128,6 +129,8 @@ function readRankSnapshot(uid: string): RankSnapshot | null {
         return {
           uniRanks: parsed.uniRanks ?? {},
           bossRanks: parsed.bossRanks ?? {},
+          lastUniDeltas: parsed.lastUniDeltas ?? {},
+          lastBossDeltas: parsed.lastBossDeltas ?? {},
         };
       }
     }
@@ -149,6 +152,12 @@ function writeRankSnapshot(uid: string, snap: RankSnapshot): void {
     const compact: RankSnapshot = {
       uniRanks: Object.fromEntries(Object.entries(snap.uniRanks).slice(0, 15)),
       bossRanks: Object.fromEntries(Object.entries(snap.bossRanks).slice(0, 15)),
+      lastUniDeltas: snap.lastUniDeltas
+        ? Object.fromEntries(Object.entries(snap.lastUniDeltas).slice(0, 10))
+        : {},
+      lastBossDeltas: snap.lastBossDeltas
+        ? Object.fromEntries(Object.entries(snap.lastBossDeltas).slice(0, 10))
+        : {},
     };
     const encoded = encodeURIComponent(JSON.stringify(compact));
     if (encoded.length < 3400) {
@@ -275,22 +284,48 @@ export function CommunityClient({
     [profile.uid, profile.university, serverTopUniversities],
   );
 
+  // Short inline green/red rank-shift arrows (▲ / ▼) next to names:
+  // Shown automatically for 5s on entry, and re-shown for 5s whenever user taps the Throne!
+  const [showDeltaArrows, setShowDeltaArrows] = useState(false);
+  const deltaArrowTimerRef = useRef<number | null>(null);
+
+  const revealDeltaArrowsFor5s = useCallback(() => {
+    setShowDeltaArrows(true);
+    if (deltaArrowTimerRef.current !== null) {
+      window.clearTimeout(deltaArrowTimerRef.current);
+    }
+    deltaArrowTimerRef.current = window.setTimeout(() => {
+      setShowDeltaArrows(false);
+      deltaArrowTimerRef.current = null;
+    }, 5000);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (deltaArrowTimerRef.current !== null) {
+        window.clearTimeout(deltaArrowTimerRef.current);
+        deltaArrowTimerRef.current = null;
+      }
+    };
+  }, []);
+
   // Detect real rank changes since user's last visit (cookie + localStorage).
   // Plays FLIP slide animation ONLY when ranks genuinely shifted; never replays on refresh.
+  // Remembers the latest shift arrows so tapping the Throne reveals who last moved up/down for 5s.
   useEffect(() => {
     if (!profile.uid || (topUniversities.length === 0 && topBosses.length === 0)) {
       return;
     }
-    const currentSnap: RankSnapshot = {
+    const prevSnap = readRankSnapshot(profile.uid);
+    const currentSnapBase: RankSnapshot = {
       uniRanks: Object.fromEntries(
         topUniversities.map((u) => [u.university, u.rank]),
       ),
       bossRanks: Object.fromEntries(topBosses.map((b) => [b.uid, b.rank])),
     };
 
-    const prevSnap = readRankSnapshot(profile.uid);
     if (!prevSnap) {
-      writeRankSnapshot(profile.uid, currentSnap);
+      writeRankSnapshot(profile.uid, currentSnapBase);
       return;
     }
 
@@ -313,13 +348,32 @@ export function CommunityClient({
       }
     }
 
-    // Always persist latest snapshot immediately so hitting Refresh will NOT replay
-    writeRankSnapshot(profile.uid, currentSnap);
+    const savedUniDeltas = changed
+      ? nextUniDeltas
+      : (prevSnap.lastUniDeltas ?? {});
+    const savedBossDeltas = changed
+      ? nextBossDeltas
+      : (prevSnap.lastBossDeltas ?? {});
+
+    // Always persist latest snapshot + latest recorded arrows immediately
+    writeRankSnapshot(profile.uid, {
+      ...currentSnapBase,
+      lastUniDeltas: savedUniDeltas,
+      lastBossDeltas: savedBossDeltas,
+    });
+
+    const hasAnyArrows =
+      Object.keys(savedUniDeltas).length > 0 ||
+      Object.keys(savedBossDeltas).length > 0;
+
+    setUniRankDeltas(savedUniDeltas);
+    setBossRankDeltas(savedBossDeltas);
+
+    if (hasAnyArrows) {
+      revealDeltaArrowsFor5s();
+    }
 
     if (!changed) return;
-
-    setUniRankDeltas(nextUniDeltas);
-    setBossRankDeltas(nextBossDeltas);
 
     // Check if user's own university or personal rank climbed
     const myUni = topUniversities.find((u) => u.is_my_university);
@@ -456,116 +510,6 @@ export function CommunityClient({
     if (uid) return directoryAvatarByUid.get(uid) ?? null;
     return null;
   };
-
-  // Interactive Throne Movement Ticker (auto-shows 5s on entry, re-opens for 5s when user taps the Throne!)
-  const [throneTickerOpen, setThroneTickerOpen] = useState(true);
-  const [throneTickerKey, setThroneTickerKey] = useState(1);
-  const throneTimerRef = useRef<number | null>(null);
-
-  const openThroneTickerFor5s = useCallback(() => {
-    setThroneTickerOpen(true);
-    setThroneTickerKey((k) => k + 1);
-    if (throneTimerRef.current !== null) {
-      window.clearTimeout(throneTimerRef.current);
-    }
-    throneTimerRef.current = window.setTimeout(() => {
-      setThroneTickerOpen(false);
-      throneTimerRef.current = null;
-    }, 5000);
-  }, []);
-
-  const toggleThroneTicker = useCallback(() => {
-    if (throneTickerOpen) {
-      if (throneTimerRef.current !== null) {
-        window.clearTimeout(throneTimerRef.current);
-        throneTimerRef.current = null;
-      }
-      setThroneTickerOpen(false);
-    } else {
-      openThroneTickerFor5s();
-    }
-  }, [throneTickerOpen, openThroneTickerFor5s]);
-
-  useEffect(() => {
-    openThroneTickerFor5s();
-    return () => {
-      if (throneTimerRef.current !== null) {
-        window.clearTimeout(throneTimerRef.current);
-        throneTimerRef.current = null;
-      }
-    };
-  }, [openThroneTickerFor5s]);
-
-  // Summarize latest rank climbers & droppers for the Throne Movement Ticker
-  const throneMovements = useMemo(() => {
-    const climbers: Array<{ label: string; rank: number; delta: number; kind: "UNI" | "BOSS" }> = [];
-    const droppers: Array<{ label: string; rank: number; delta: number; kind: "UNI" | "BOSS" }> = [];
-
-    for (const u of topUniversities) {
-      const d = uniRankDeltas[u.university] ?? 0;
-      if (d > 0) {
-        climbers.push({
-          label: formatUniversityCompact(u.university, locale) || u.university,
-          rank: u.rank,
-          delta: d,
-          kind: "UNI",
-        });
-      } else if (d < 0) {
-        droppers.push({
-          label: formatUniversityCompact(u.university, locale) || u.university,
-          rank: u.rank,
-          delta: d,
-          kind: "UNI",
-        });
-      }
-    }
-    for (const b of topBosses) {
-      const d = bossRankDeltas[b.uid] ?? 0;
-      if (d > 0) {
-        climbers.push({
-          label: b.nickname,
-          rank: b.rank,
-          delta: d,
-          kind: "BOSS",
-        });
-      } else if (d < 0) {
-        droppers.push({
-          label: b.nickname,
-          rank: b.rank,
-          delta: d,
-          kind: "BOSS",
-        });
-      }
-    }
-    climbers.sort((a, b) => b.delta - a.delta || a.rank - b.rank);
-    droppers.sort((a, b) => a.delta - b.delta || a.rank - b.rank);
-
-    const uniFirst = topUniversities[0] ?? null;
-    const uniSecond = topUniversities[1] ?? null;
-    const uniGap =
-      uniFirst && uniSecond
-        ? Math.max(0, uniFirst.weekly_buzz_more - uniSecond.weekly_buzz_more)
-        : null;
-
-    const bossFirst = topBosses[0] ?? null;
-    const bossSecond = topBosses[1] ?? null;
-    const bossGap =
-      bossFirst && bossSecond
-        ? Math.max(0, bossFirst.weekly_buzz_more - bossSecond.weekly_buzz_more)
-        : null;
-
-    return {
-      climbers: climbers.slice(0, 3),
-      droppers: droppers.slice(0, 3),
-      hasShifts: climbers.length > 0 || droppers.length > 0,
-      uniFirst,
-      uniSecond,
-      uniGap,
-      bossFirst,
-      bossSecond,
-      bossGap,
-    };
-  }, [topUniversities, topBosses, uniRankDeltas, bossRankDeltas, locale]);
 
   const pinnedBadgesByUid = useMemo(() => {
     const map = new Map<string, string[]>();
@@ -1269,21 +1213,6 @@ export function CommunityClient({
                           <div className="flex flex-wrap items-center gap-2">
                             <button
                               type="button"
-                              onClick={toggleThroneTicker}
-                              aria-expanded={throneTickerOpen}
-                              className={`taste-btn thai-safe inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors ${
-                                throneTickerOpen
-                                  ? "border-[#1A73E8] bg-[#E8F0FE] text-[#174EA6]"
-                                  : "border-[#CBD5E1] bg-white text-[#0F172A] hover:bg-[#F8FAFC]"
-                              }`}
-                            >
-                              <Activity className="h-3.5 w-3.5 stroke-[2.2]" aria-hidden="true" />
-                              <span>
-                                {isTh ? "ความเคลื่อนไหว" : "Live Moves"}
-                              </span>
-                            </button>
-                            <button
-                              type="button"
                               onClick={openUniversityTop10Story}
                               className="taste-btn thai-safe inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full bg-[#FBBC04] px-3.5 text-xs font-bold text-[#451A03] transition-colors hover:bg-[#F59E0B]"
                             >
@@ -1296,101 +1225,21 @@ export function CommunityClient({
                           </div>
                         </div>
 
-                        {/* Interactive 5-Second Live Movement Overlay (Auto-opens 5s on entry, tap Throne anytime to re-open!) */}
-                        {throneTickerOpen ? (
-                          <div
-                            key={`throne-mv-${throneTickerKey}`}
-                            className="gsa-card-rise relative z-10 mb-4 overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white/95 px-4 py-3 shadow-sm backdrop-blur-sm"
-                          >
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div className="flex flex-wrap items-center gap-2 text-xs">
-                                <span className="thai-safe inline-flex items-center gap-1 rounded-full bg-[#0F172A] px-2.5 py-0.5 text-[10px] font-bold text-white">
-                                  <Activity className="h-3 w-3 text-[#FBBC04]" aria-hidden="true" />
-                                  <span>{isTh ? "อัปเดตความเคลื่อนไหวล่าสุด" : "Latest Movements"}</span>
-                                </span>
-
-                                {throneMovements.climbers.map((c, idx) => (
-                                  <span
-                                    key={`climb-${c.kind}-${c.label}-${idx}`}
-                                    className="thai-safe inline-flex items-center gap-1 rounded-full bg-[#E6F4EA] px-2.5 py-0.5 text-[11px] font-bold text-[#137333]"
-                                  >
-                                    <TrendingUp className="h-3 w-3 stroke-[2.4]" aria-hidden="true" />
-                                    <span>
-                                      {c.label} ขึ้น #{c.rank} (+{c.delta})
-                                    </span>
-                                  </span>
-                                ))}
-
-                                {throneMovements.droppers.map((d, idx) => (
-                                  <span
-                                    key={`drop-${d.kind}-${d.label}-${idx}`}
-                                    className="thai-safe inline-flex items-center gap-1 rounded-full bg-[#FCE8E6] px-2.5 py-0.5 text-[11px] font-bold text-[#C5221F]"
-                                  >
-                                    <TrendingDown className="h-3 w-3 stroke-[2.4]" aria-hidden="true" />
-                                    <span>
-                                      {d.label} หล่น #{d.rank} ({d.delta})
-                                    </span>
-                                  </span>
-                                ))}
-
-                                {!throneMovements.hasShifts ? (
-                                  <>
-                                    {throneMovements.uniFirst && throneMovements.uniSecond && throneMovements.uniGap !== null ? (
-                                      <span className="thai-safe inline-flex items-center gap-1 rounded-full bg-[#FEF7E0] px-2.5 py-0.5 text-[11px] font-semibold text-[#9A4A00]">
-                                        <Flame className="h-3 w-3 stroke-[2.2]" aria-hidden="true" />
-                                        <span>
-                                          {isTh
-                                            ? `${formatUniversityCompact(throneMovements.uniSecond.university, locale) || throneMovements.uniSecond.university} ไล่จี้ #1 ${formatUniversityCompact(throneMovements.uniFirst.university, locale) || throneMovements.uniFirst.university} ห่าง ${throneMovements.uniGap.toLocaleString()} แต้ม`
-                                            : `#2 trails #1 by ${throneMovements.uniGap.toLocaleString()} pts`}
-                                        </span>
-                                      </span>
-                                    ) : null}
-                                    {throneMovements.bossFirst && throneMovements.bossSecond && throneMovements.bossGap !== null ? (
-                                      <span className="thai-safe inline-flex items-center gap-1 rounded-full bg-[#E8F0FE] px-2.5 py-0.5 text-[11px] font-semibold text-[#174EA6]">
-                                        <TrendingUp className="h-3 w-3 stroke-[2.2]" aria-hidden="true" />
-                                        <span>
-                                          {isTh
-                                            ? `เดี่ยว: ${throneMovements.bossSecond.nickname} ตาม ${throneMovements.bossFirst.nickname} แค่ ${throneMovements.bossGap.toLocaleString()} แต้ม`
-                                            : `Ace: ${throneMovements.bossSecond.nickname} trails #1 by ${throneMovements.bossGap.toLocaleString()} pts`}
-                                        </span>
-                                      </span>
-                                    ) : null}
-                                  </>
-                                ) : null}
-                              </div>
-
-                              <button
-                                type="button"
-                                onClick={() => toggleThroneTicker()}
-                                aria-label={isTh ? "ซ่อนแถบความเคลื่อนไหว" : "Hide"}
-                                className="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#64748B] hover:bg-[#F1F5F9]"
-                              >
-                                <X className="h-3.5 w-3.5" aria-hidden="true" />
-                              </button>
-                            </div>
-                            {/* Subtle 5-second auto-collapse progress line */}
-                            <div
-                              aria-hidden="true"
-                              className="gsa-throne-timer-bar absolute inset-x-0 bottom-0 h-0.5 bg-[#1A73E8]/55"
-                            />
-                          </div>
-                        ) : null}
-
-                        {/* 3-Step Championship Podium | 2 | 1 | 3 | (Tap pedestals to view latest movements!) */}
+                        {/* 3-Step Championship Podium | 2 | 1 | 3 | (Tap pedestals to reveal ▲/▼ shift arrows for 5s) */}
                         <div
                           role="button"
                           tabIndex={0}
-                          onClick={() => openThroneTickerFor5s()}
+                          onClick={() => revealDeltaArrowsFor5s()}
                           onKeyDown={(e) => {
                             if (e.key === "Enter" || e.key === " ") {
                               e.preventDefault();
-                              openThroneTickerFor5s();
+                              revealDeltaArrowsFor5s();
                             }
                           }}
                           title={
                             isTh
-                              ? "แตะแท่นบัลลังก์เพื่อดูความเคลื่อนไหวอันดับล่าสุด"
-                              : "Tap the throne to view latest rank movements"
+                              ? "แตะแท่นบัลลังก์เพื่อดูลูกศรอันดับขึ้น/ลงล่าสุด (5 วินาที)"
+                              : "Tap the throne to peek at recent rank-shift arrows (5s)"
                           }
                           className="relative z-10 grid cursor-pointer grid-cols-3 items-end gap-2 sm:gap-4"
                         >
@@ -1424,9 +1273,22 @@ export function CommunityClient({
                                       <Award className="h-4 w-4 stroke-[2]" aria-hidden="true" />
                                     )}
                                   </span>
-                                  <p className="thai-safe mt-1.5 line-clamp-2 max-w-[14ch] text-xs font-bold text-[#0F172A] sm:text-sm">
-                                    {shortName}
-                                  </p>
+                                  <div className="mt-1.5 flex flex-wrap items-center justify-center gap-1">
+                                    {showDeltaArrows && delta !== 0 ? (
+                                      <span
+                                        className={`gsa-card-rise tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${
+                                          delta > 0
+                                            ? "bg-[#E6F4EA] text-[#137333]"
+                                            : "bg-[#FCE8E6] text-[#C5221F]"
+                                        }`}
+                                      >
+                                        {delta > 0 ? `▲+${delta}` : `▼${delta}`}
+                                      </span>
+                                    ) : null}
+                                    <p className="thai-safe line-clamp-2 max-w-[14ch] text-xs font-bold text-[#0F172A] sm:text-sm">
+                                      {shortName}
+                                    </p>
+                                  </div>
                                   <div className="mt-0.5 flex flex-wrap items-center justify-center gap-1">
                                     {uni?.is_my_university ? (
                                       <span className="rounded-full bg-[#1A73E8] px-2 py-0.5 text-[10px] font-semibold text-white">
@@ -1437,17 +1299,6 @@ export function CommunityClient({
                                         {isTh ? slot.labelTh : slot.labelEn}
                                       </span>
                                     )}
-                                    {delta !== 0 ? (
-                                      <span
-                                        className={`tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
-                                          delta > 0
-                                            ? "bg-[#E6F4EA] text-[#137333]"
-                                            : "bg-[#FCE8E6] text-[#C5221F]"
-                                        }`}
-                                      >
-                                        {delta > 0 ? `▲ +${delta}` : `▼ ${delta}`}
-                                      </span>
-                                    ) : null}
                                   </div>
                                 </div>
 
@@ -1644,9 +1495,9 @@ export function CommunityClient({
                                         >
                                           #{uni.rank}
                                         </span>
-                                        {delta !== 0 ? (
+                                        {showDeltaArrows && delta !== 0 ? (
                                           <span
-                                            className={`tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                                            className={`gsa-card-rise tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
                                               delta > 0
                                                 ? "bg-[#E6F4EA] text-[#137333]"
                                                 : "bg-[#FCE8E6] text-[#C5221F]"
@@ -1947,9 +1798,9 @@ export function CommunityClient({
                                     : `${t.community.rankLabel}${entry.rank}`}
                                 </span>
                               </span>
-                              {bossDelta !== 0 ? (
+                              {showDeltaArrows && bossDelta !== 0 ? (
                                 <span
-                                  className={`tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                                  className={`gsa-card-rise tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
                                     bossDelta > 0
                                       ? "bg-[#E6F4EA] text-[#137333]"
                                       : "bg-[#FCE8E6] text-[#C5221F]"
@@ -2182,9 +2033,9 @@ export function CommunityClient({
                                   <span className="tabular-nums text-sm font-bold text-[#475569]">
                                     #{entry.rank}
                                   </span>
-                                  {delta !== 0 ? (
+                                  {showDeltaArrows && delta !== 0 ? (
                                     <span
-                                      className={`tabular-nums rounded-full px-1 py-0.5 text-[9px] font-bold leading-none ${
+                                      className={`gsa-card-rise tabular-nums rounded-full px-1 py-0.5 text-[9px] font-bold leading-none ${
                                         delta > 0
                                           ? "bg-[#E6F4EA] text-[#137333]"
                                           : "bg-[#FCE8E6] text-[#C5221F]"
