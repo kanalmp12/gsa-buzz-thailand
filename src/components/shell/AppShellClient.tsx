@@ -18,6 +18,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
+  TreePine,
   Trophy,
   User,
   Zap,
@@ -442,6 +443,12 @@ function AppShellInner({
       href: "/community",
       label: t.nav.community,
       icon: <Trophy className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />,
+      badge: 0,
+    },
+    {
+      href: "/tree",
+      label: locale === "th" ? "Buzz Tree 10K" : "Buzz Tree 10K",
+      icon: <TreePine className="h-[18px] w-[18px] text-[#188038] stroke-[1.75]" aria-hidden="true" />,
       badge: 0,
     },
     {
