@@ -35,6 +35,7 @@ import {
   getShadowBoostClips,
   mergeClipsWithLocalBackup,
   mergeWalletWithLocalBackup,
+  syncLocalBonusPointsToServer,
   performDailyCheckIn,
   readLocalBackup,
   saveLocalAvatarUrl,
@@ -198,6 +199,7 @@ function AppShellInner({
     );
     setPendingGifts(getActivePendingGifts(initialProfile.uid));
     setShadowClips(getShadowBoostClips());
+    void syncLocalBonusPointsToServer(initialProfile.uid);
 
     if (referralResult.claimed) {
       showToast(
@@ -215,6 +217,17 @@ function AppShellInner({
     initialWeeklySupportCount,
     weekId,
   ]);
+
+  useEffect(() => {
+    const uid = initialProfile.uid;
+    const tick = () => void syncLocalBonusPointsToServer(uid);
+    const id = window.setInterval(tick, 20000);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, [initialProfile.uid]);
 
   useEffect(() => {
     const readIds = getReadKudosIds(initialProfile.uid);
@@ -974,7 +987,7 @@ function AppShellInner({
 
           <main
             className={`relative z-0 mx-auto w-full flex-1 overflow-x-clip px-4 pb-28 pt-5 transition-[max-width] duration-200 md:px-8 md:pb-12 md:pt-7 ${
-              sidebarCollapsed ? "max-w-[1520px]" : "max-w-[1220px]"
+              sidebarCollapsed ? "max-w-[1680px]" : "max-w-[1400px]"
             }`}
           >
             <SsgoiLayoutBoundary>{children}</SsgoiLayoutBoundary>

@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { HoneyIcon, PlatformIcon } from "@/components/icons/PlatformIcons";
 import { UserAvatar } from "@/components/shared/UserAvatar";
+import { ClipSocial } from "@/components/hub/ClipSocial";
 import { useLocale } from "@/components/i18n/LocaleContext";
 import {
   BUZZ_MORE_RETRO_POINTS,
@@ -90,6 +91,7 @@ export function ClipQueueCard({
   onDailyCapHint,
 }: ClipQueueCardProps) {
   void defaultShowPlayer;
+  void comments;
   const { locale, t } = useLocale();
   const isTh = locale === "th";
   const links = useMemo(() => getClipVideoLinks(clip), [clip]);
@@ -445,6 +447,39 @@ export function ClipQueueCard({
               allowFullScreen
               loading="lazy"
             />
+            {showPeerActionControls && !alreadySupported ? (
+              <a
+                href={activeLink?.url ?? clip.video_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={handleOpenRealApp}
+                aria-label={isTh ? `แตะเพื่อดูใน ${activePlatformName}` : `Tap to watch in ${activePlatformName}`}
+                className="absolute inset-0 z-10 flex items-end justify-center bg-gradient-to-t from-black/45 via-transparent to-transparent pb-5"
+              >
+                <span className="thai-safe inline-flex min-h-[44px] items-center gap-2 rounded-full bg-white/95 px-5 text-sm font-semibold text-[#0F172A] shadow-lg">
+                  {hasStartedWatch ? (
+                    isWatchUnlocked ? (
+                      <>
+                        <CheckCircle2 className="h-4 w-4 text-[#188038]" aria-hidden="true" />
+                        {isTh ? "ดูครบแล้ว กดส่ง Buzz ด้านล่าง" : "Done — send your Buzz below"}
+                      </>
+                    ) : (
+                      <>
+                        <Clock className="h-4 w-4" aria-hidden="true" />
+                        <span className="tabular-nums">
+                          {isTh ? `เหลือ ${secondsLeft} วิ · แตะเพื่อดูต่อ` : `${secondsLeft}s left · tap to continue`}
+                        </span>
+                      </>
+                    )
+                  ) : (
+                    <>
+                      <Play className="h-4 w-4 fill-current" aria-hidden="true" />
+                      {isTh ? `แตะเพื่อดูใน ${activePlatformName}` : `Tap to watch in ${activePlatformName}`}
+                    </>
+                  )}
+                </span>
+              </a>
+            ) : null}
           </div>
         ) : (
           /* Clean Video Poster Fallback (while resolving short links or non-embeddable links) */
@@ -591,39 +626,7 @@ export function ClipQueueCard({
           </div>
         ) : null}
 
-        {/* Optional Attached Kudos Thread */}
-        {comments && comments.length > 0 ? (
-          <div className="flex flex-col gap-1.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-2.5">
-            <span className="thai-safe text-[11px] font-semibold text-[#475569]">
-              {isTh ? `คอมเมนต์จากเพื่อน (${comments.length})` : `Peer comments (${comments.length})`}
-            </span>
-            <div className="flex max-h-[110px] flex-col gap-1.5 overflow-y-auto">
-              {comments.slice(0, 3).map((c) => (
-                <div
-                  key={c.support_id}
-                  className="rounded-lg bg-white px-2.5 py-1.5 text-xs ring-1 ring-[#E2E8F0]"
-                >
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="inline-flex min-w-0 items-center gap-1.5">
-                      <UserAvatar
-                        src={c.supporter_avatar_url}
-                        name={c.supporter_name}
-                        size="xs"
-                      />
-                      <span className="truncate font-semibold text-[#0F172A]">
-                        {c.supporter_name}
-                      </span>
-                    </span>
-                    <span className="shrink-0 text-[10px] text-[#94A3B8]">
-                      {formatRelativeBangkok(c.created_at, locale)}
-                    </span>
-                  </div>
-                  <p className="thai-safe mt-1 text-[#475569]">{c.kudos_message}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-        ) : null}
+        <ClipSocial clipId={clip.clip_id} isOwnClip={isOwnClip} />
 
         {/* Step-by-Step Engagement Controls */}
         {!showPeerActionControls ? (
@@ -713,16 +716,6 @@ export function ClipQueueCard({
               </div>
             ) : null}
 
-            {/* Unmistakable Real-App Algorithm Prompt */}
-            <div className="flex items-center gap-1.5 rounded-lg bg-[#F8FAFC] px-2.5 py-1.5 text-[11px] font-medium text-[#475569]">
-              <Heart className="h-3.5 w-3.5 shrink-0 text-[#EA4335] stroke-[2]" aria-hidden="true" />
-              <span className="thai-safe">
-                {isTh
-                  ? `กดไลก์ + คอมเมนต์ในแอป ${activePlatformName} จริง (25 วิ) แล้วกลับมาส่ง Buzz`
-                  : `Like & comment in ${activePlatformName} app (25s away), then confirm Buzz`}
-              </span>
-            </div>
-
             {/* Paused Early Warning (Strict Visibility Timer) */}
             {isPausedEarly ? (
               <div className="flex items-center justify-between gap-2 rounded-lg border border-[#FBBC04]/60 bg-[#FFFBEB] px-2.5 py-1.5 text-[11px] font-semibold text-[#9A4A00]">
@@ -738,23 +731,7 @@ export function ClipQueueCard({
               </div>
             ) : null}
 
-            {/* 2-Step Action Buttons */}
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <a
-                href={activeLink?.url ?? clip.video_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={handleOpenRealApp}
-                className="taste-btn thai-safe inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#0F172A]/15 bg-[#0F172A] px-3 text-xs font-semibold text-white hover:bg-[#1E293B]"
-              >
-                <PlatformIcon platform={activePlatform} className="h-3.5 w-3.5 shrink-0" />
-                <span className="truncate">
-                  {isTh
-                    ? `1. เปิดแอป ${activePlatformName} ↗`
-                    : `1. Open ${activePlatformName} ↗`}
-                </span>
-              </a>
-
+            <div className="grid grid-cols-1 gap-2">
               <button
                 type="button"
                 onClick={handleConfirmButtonClick}
@@ -787,15 +764,15 @@ export function ClipQueueCard({
                     <span className="truncate">
                       {isOwnClip && simulatingPeerView
                         ? isTh
-                          ? "2. ทดลองคอมเมนต์"
-                          : "2. Test comment"
+                          ? "ทดลองคอมเมนต์"
+                          : "Test comment"
                         : isWatchUnlocked
                           ? isTh
-                            ? "2. ยืนยัน & ส่ง Buzz"
-                            : "2. Verify & Buzz"
+                            ? "ยืนยัน & ส่ง Buzz"
+                            : "Verify & Buzz"
                           : isTh
-                            ? "2. ส่ง Buzz (25s)"
-                            : "2. Send Buzz (25s)"}
+                            ? "แตะคลิปด้านบนก่อน แล้วส่ง Buzz"
+                            : "Tap the clip first, then send Buzz"}
                     </span>
                   </>
                 )}

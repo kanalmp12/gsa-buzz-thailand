@@ -475,7 +475,7 @@ export function getLocalPendingBonusPoints(uid: string): number {
   const localFeedbackPts = backup.feedbackItems
     .filter((f) => f.feedback_id.startsWith("local-"))
     .reduce((sum, f) => sum + (Number(f.bonus_buzz_more_awarded) || 15), 0);
-  return (
+  const gross =
     localOnlyClipsPts +
     localHoneyAwardPts +
     localFeedbackPts +
@@ -486,8 +486,40 @@ export function getLocalPendingBonusPoints(uid: string): number {
     (backup.dailyQuestBonusPoints || 0) +
     (backup.gachaBonusPoints || 0) +
     (backup.shadowBoostBonusPoints || 0) +
-    (backup.claimedGiftBonusPoints || 0)
-  );
+    (backup.claimedGiftBonusPoints || 0);
+  return Math.max(0, gross - getSyncedBonusBaseline(uid));
+}
+
+const SYNCED_PTS_KEY = "gsa_buzz_synced_pts_v1";
+
+/** Local points already persisted to the DB (avoid double-counting across devices). */
+export function getSyncedBonusBaseline(uid: string): number {
+  if (typeof window === "undefined" || !uid) return 0;
+  try {
+    return Math.max(
+      0,
+      Number(window.localStorage.getItem(`${SYNCED_PTS_KEY}:${uid}`) ?? 0) || 0,
+    );
+  } catch {
+    return 0;
+  }
+}
+
+export function setSyncedBonusBaseline(uid: string, value: number): void {
+  if (typeof window === "undefined" || !uid) return;
+  try {
+    window.localStorage.setItem(
+      `${SYNCED_PTS_KEY}:${uid}`,
+      String(Math.max(0, Math.round(value))),
+    );
+  } catch {
+    // ignore
+  }
+}
+
+/** Gross local bonus total (before subtracting what is already in the DB). */
+export function getLocalGrossBonusPoints(uid: string): number {
+  return getLocalPendingBonusPoints(uid) + getSyncedBonusBaseline(uid);
 }
 
 // Kudos Inbox Read State (clears red sidebar badge)
@@ -2072,3 +2104,82 @@ export function claimShadowClipsForUser(
 }
 
 
+
+let bonusSyncInFlight = false;
+
+/** Pushes unsynced local bonus points to the DB (one shared score across devices). */
+export async function syncLocalBonusPointsToServer(uid: string): Promise<void> {
+  if (typeof window === "undefined" || !uid || bonusSyncInFlight) return;
+  const pending = getLocalPendingBonusPoints(uid);
+  if (pending <= 0) return;
+  bonusSyncInFlight = true;
+  try {
+    const gross = getLocalGrossBonusPoints(uid);
+    const res = await fetch("/api/points/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ delta: Math.min(pending, 5000) }),
+    });
+    const json = (await res.json().catch(() => ({}))) as { ok?: boolean };
+    if (json.ok) {
+      setSyncedBonusBaseline(uid, gross - Math.max(0, pending - 5000));
+    }
+  } catch {
+    // keep local until next attempt
+  } finally {
+    bonusSyncInFlight = false;
+  }
+}
+
+const LOCAL_REACTIONS_KEY = "gsa_buzz_bee_reactions_v1";
+
+export function readLocalReactions(uid: string): Record<string, string> {
+  if (typeof window === "undefined" || !uid) return {};
+  try {
+    return JSON.parse(window.localStorage.getItem(`${LOCAL_REACTIONS_KEY}:${uid}`) ?? "{}");
+  } catch {
+    return {};
+  }
+}
+
+export function writeLocalReaction(uid: string, clipId: string, reaction: string | null): void {
+  if (typeof window === "undefined" || !uid) return;
+  try {
+    const cur = readLocalReactions(uid);
+    if (reaction) cur[clipId] = reaction;
+    else delete cur[clipId];
+    window.localStorage.setItem(`${LOCAL_REACTIONS_KEY}:${uid}`, JSON.stringify(cur));
+  } catch {
+    // ignore
+  }
+}
+
+/** +2 Uni Pts for a first-time Bee reaction on a clip, capped at 5 per Bangkok day. */
+export function awardBeeReactionPoints(uid: string, myUniversity?: string | null): number {
+  if (!uid) return 0;
+  const store = readStore();
+  const current = normalizeEntry(store[uid]);
+  const today = getBangkokDateString();
+  const capKey = `gsa_buzz_bee_cap_v1:${uid}`;
+  let used = 0;
+  try {
+    const raw = JSON.parse(window.localStorage.getItem(capKey) ?? "{}") as { d?: string; n?: number };
+    used = raw.d === today ? Number(raw.n ?? 0) : 0;
+    if (used >= 5) return 0;
+    window.localStorage.setItem(capKey, JSON.stringify({ d: today, n: used + 1 }));
+  } catch {
+    return 0;
+  }
+  const uni = (myUniversity ?? "").trim();
+  const prevUni = uni ? Number(current.universityBonusPoints[uni] ?? 0) : 0;
+  store[uid] = {
+    ...current,
+    cheerBonusPoints: (current.cheerBonusPoints || 0) + 2,
+    universityBonusPoints: uni
+      ? { ...current.universityBonusPoints, [uni]: prevUni + 2 }
+      : current.universityBonusPoints,
+    updated_at: new Date().toISOString(),
+  };
+  writeStore(store);
+  return 2;
+}

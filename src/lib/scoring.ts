@@ -7,6 +7,7 @@ import {
   getBangkokWeekId,
 } from "@/lib/buzz";
 import { fetchAllPublicUsers } from "@/lib/public-users";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { sanitizeSocialLinks } from "@/lib/social";
 import type {
   ClipItem,
@@ -290,6 +291,18 @@ export async function computeUnifiedScoringSnapshot(
     if (u.honeyEarned > 0 && u.totalPoints < u.honeyEarned * HONEY_POINT_VALUE) {
       u.totalPoints += u.honeyEarned * HONEY_POINT_VALUE;
     }
+  }
+
+  // Cross-device bonus points (check-in, quests, gacha, reactions, ...) persisted in DB
+  try {
+    const db = createAdminClient() ?? supabase;
+    const { data } = await db.from("user_bonus_points").select("uid, points");
+    for (const row of (data ?? []) as Array<{ uid: string; points: number }>) {
+      const u = usersMap.get(String(row.uid));
+      if (u) u.totalPoints += Math.max(0, Number(row.points) || 0);
+    }
+  } catch {
+    // table not migrated yet — fall back silently
   }
 
   // Build per-user lookup maps
