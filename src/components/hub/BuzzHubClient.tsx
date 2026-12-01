@@ -1388,8 +1388,8 @@ export function BuzzHubClient({
             className="h-full w-full"
             style={
               {
-                "--m3e-outlined-card-container-color": "#FFFFFF",
-                "--m3e-outlined-card-outline-color": "rgba(26, 26, 24, 0.08)",
+                "--m3e-outlined-card-container-color": "var(--surface-card)",
+                "--m3e-outlined-card-outline-color": "var(--border-hairline)",
               } as React.CSSProperties
             }
           >
@@ -1721,8 +1721,8 @@ export function BuzzHubClient({
             className="h-full w-full"
             style={
               {
-                "--m3e-outlined-card-container-color": "#FFFFFF",
-                "--m3e-outlined-card-outline-color": "rgba(26, 26, 24, 0.08)",
+                "--m3e-outlined-card-container-color": "var(--surface-card)",
+                "--m3e-outlined-card-outline-color": "var(--border-hairline)",
               } as React.CSSProperties
             }
           >

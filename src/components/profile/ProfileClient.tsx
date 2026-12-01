@@ -47,6 +47,7 @@ import { SocialLinksEditor } from "@/components/shared/SocialLinksEditor";
 import { SquadReferralButton } from "@/components/shared/SquadReferralButton";
 import { UserAvatar } from "@/components/shared/UserAvatar";
 import { useAppShell } from "@/components/shell/AppShellContext";
+import { ThemeModeSegmented } from "@/components/shell/ThemeContext";
 import { AchievementsShowcase } from "./AchievementsShowcase";
 import { AvatarFramePicker } from "./AvatarFramePicker";
 import { ProfileVideoGallery } from "./ProfileVideoGallery";
@@ -304,8 +305,8 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
         style={
           {
             "--m3e-card-shape": "16px",
-            "--m3e-outlined-card-container-color": "#FFFFFF",
-            "--m3e-outlined-card-outline-color": "rgba(26, 26, 24, 0.08)",
+            "--m3e-outlined-card-container-color": "var(--surface-card)",
+            "--m3e-outlined-card-outline-color": "var(--border-hairline)",
           } as React.CSSProperties
         }
       >
@@ -444,8 +445,8 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
         style={
           {
             "--m3e-card-shape": "16px",
-            "--m3e-outlined-card-container-color": "#FFFFFF",
-            "--m3e-outlined-card-outline-color": "rgba(26, 26, 24, 0.08)",
+            "--m3e-outlined-card-container-color": "var(--surface-card)",
+            "--m3e-outlined-card-outline-color": "var(--border-hairline)",
           } as React.CSSProperties
         }
       >
@@ -627,6 +628,33 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
         </div>
       </M3eCard>
 
+      {/* Appearance / Theme Settings Card */}
+      <M3eCard
+        variant="outlined"
+        className="w-full"
+        style={
+          {
+            "--m3e-card-shape": "16px",
+            "--m3e-outlined-card-container-color": "var(--surface-card)",
+            "--m3e-outlined-card-outline-color": "var(--border-hairline)",
+          } as React.CSSProperties
+        }
+      >
+        <div slot="content" className="flex flex-col gap-3">
+          <div className="flex flex-col gap-0.5">
+            <M3eHeading variant="title" size="large" level={2}>
+              {locale === "th" ? "ธีมการแสดงผล (Light / Dark Mode)" : "Appearance (Light / Dark Mode)"}
+            </M3eHeading>
+            <p className="thai-safe text-xs text-[var(--ink-secondary)]">
+              {locale === "th"
+                ? "เลือกให้ปรับตามระบบของเครื่อง หรือล็อกโหมดสว่าง / โหมดมืดตามที่ต้องการ"
+                : "Follow your device color scheme or pin Light / Dark mode."}
+            </p>
+          </div>
+          <ThemeModeSegmented />
+        </div>
+      </M3eCard>
+
       {/* Edit Profile Form */}
       <M3eCard
         variant="outlined"
@@ -634,8 +662,8 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
         style={
           {
             "--m3e-card-shape": "16px",
-            "--m3e-outlined-card-container-color": "#FFFFFF",
-            "--m3e-outlined-card-outline-color": "rgba(26, 26, 24, 0.08)",
+            "--m3e-outlined-card-container-color": "var(--surface-card)",
+            "--m3e-outlined-card-outline-color": "var(--border-hairline)",
           } as React.CSSProperties
         }
       >

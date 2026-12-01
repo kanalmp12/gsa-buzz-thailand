@@ -57,6 +57,7 @@ import type {
   WalletSummary,
 } from "@/types/buzz";
 import { useLocale, LocaleSwitcher } from "@/components/i18n/LocaleContext";
+import { ThemeToggleCompact } from "@/components/shell/ThemeContext";
 import { HoneyGachaModal } from "@/components/habits/HoneyGachaModal";
 import { PendingGiftBoxModal } from "@/components/habits/PendingGiftBoxModal";
 import { StoryFlexModal } from "@/components/shared/StoryFlexModal";
@@ -614,14 +615,14 @@ function AppShellInner({
               className="flex-1 px-2"
               style={
                 {
-                  "--m3e-nav-rail-container-color": "#FFFFFF",
+                  "--m3e-nav-rail-container-color": "var(--surface-card)",
                   "--m3e-nav-rail-expanded-width": "100%",
                   "--m3e-nav-rail-top-space": "4px",
-                  "--m3e-nav-item-active-container-color": "#E8F0FE",
-                  "--m3e-nav-item-active-icon-color": "#1A73E8",
-                  "--m3e-nav-item-active-label-text-color": "#174EA6",
-                  "--m3e-nav-item-inactive-icon-color": "#475569",
-                  "--m3e-nav-item-inactive-label-text-color": "#475569",
+                  "--m3e-nav-item-active-container-color": "var(--accent-blue-soft)",
+                  "--m3e-nav-item-active-icon-color": "var(--accent-blue)",
+                  "--m3e-nav-item-active-label-text-color": "var(--accent-blue-ink)",
+                  "--m3e-nav-item-inactive-icon-color": "var(--ink-secondary)",
+                  "--m3e-nav-item-inactive-label-text-color": "var(--ink-secondary)",
                 } as React.CSSProperties
               }
             >
@@ -775,6 +776,7 @@ function AppShellInner({
                   frame={equippedFrame}
                 />
               </Link>
+              <ThemeToggleCompact />
               <LocaleSwitcher compact />
             </div>
           ) : (
@@ -920,7 +922,10 @@ function AppShellInner({
                     </p>
                   </div>
                 </Link>
-                <LocaleSwitcher compact />
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <ThemeToggleCompact />
+                  <LocaleSwitcher compact />
+                </div>
               </div>
             </div>
           )}
@@ -939,8 +944,8 @@ function AppShellInner({
             className="sticky top-0 z-30 border-b border-[#E2E8F0] md:hidden"
             style={
               {
-                "--m3e-app-bar-container-color": "#FFFFFF",
-                "--m3e-app-bar-container-color-on-scroll": "#FFFFFF",
+                "--m3e-app-bar-container-color": "var(--surface-card)",
+                "--m3e-app-bar-container-color-on-scroll": "var(--surface-card)",
                 paddingTop: "env(safe-area-inset-top, 0px)",
               } as React.CSSProperties
             }
@@ -993,6 +998,7 @@ function AppShellInner({
                 <HoneyIcon className="h-3.5 w-3.5" />
                 <span>{wallet.honey_spendable}</span>
               </button>
+              <ThemeToggleCompact className="h-8 w-8 rounded-lg" />
               <LocaleSwitcher compact />
               <Link
                 href="/profile"
