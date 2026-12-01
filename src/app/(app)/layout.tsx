@@ -189,6 +189,7 @@ export default async function AuthenticatedAppLayout({
   const isThroneSovereign =
     myUniversityRank === 1 || (myBossRank !== null && myBossRank <= 3);
 
+  const userMeta = extractGsaUserMeta(rawProfile?.social_links);
   const initialPrestige: UserPrestigeSummary = {
     foundingSeatNumber,
     totalMemberCount: Math.max(orderedMembers.length, resolvedSeat),
@@ -196,10 +197,10 @@ export default async function AuthenticatedAppLayout({
     isThroneSovereign,
     myUniversityRank,
     myBossRank,
+    treeFertilizerPoured: userMeta.treeFertilizerPoured ?? 0,
   };
 
-  const rawEquipped =
-    extractGsaUserMeta(rawProfile?.social_links).equippedFrame ?? "none";
+  const rawEquipped = userMeta.equippedFrame ?? "none";
   const resolvedEquippedFrame =
     rawEquipped === "throne-sovereign" && !isThroneSovereign
       ? "none"

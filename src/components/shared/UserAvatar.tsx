@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Crown } from "lucide-react";
+import { Crown, Sparkles, Zap } from "lucide-react";
 import { getInitials } from "@/lib/buzz";
 import {
   getAvatarFrameDef,
@@ -14,6 +14,8 @@ export interface UserAvatarProps {
   size?: "xs" | "sm" | "md" | "lg" | "xl";
   highlight?: "none" | "blue" | "gold";
   frame?: AvatarFrameId | null;
+  /** Optional unique seat serial number (1..100) displayed on the Founding 100 frame */
+  seatNumber?: number | null;
   className?: string;
 }
 
@@ -34,12 +36,65 @@ const TONE_CLASSES: Record<
   gold: "bg-[#FEF7E0] text-[#451A03] ring-[#FBBC04]/70",
 };
 
+/**
+ * Compact Prestige Flair Pill rendered next to a member's name when wearing a
+ * Limited or Exclusive collector frame (Founding 100, Throne Sovereign, Squad Recruiter).
+ */
+export function FrameFlairBadge({
+  frame,
+  seatNumber,
+  locale = "th",
+}: {
+  frame?: AvatarFrameId | null;
+  seatNumber?: number | null;
+  locale?: "th" | "en";
+}) {
+  if (!frame || frame === "none") return null;
+  const isTh = locale === "th";
+
+  if (frame === "founding-100") {
+    const serial =
+      typeof seatNumber === "number" && seatNumber >= 1 && seatNumber <= 100
+        ? ` #${seatNumber}`
+        : "";
+    return (
+      <span className="gsa-flair-shimmer inline-flex shrink-0 items-center gap-1 rounded-full border border-[#F59E0B]/70 bg-[#0F172A] px-2 py-0.5 text-[10px] font-bold tracking-tight text-[#FDE68A] shadow-xs">
+        <Sparkles className="h-2.5 w-2.5 shrink-0 stroke-[2.4]" aria-hidden="true" />
+        <span className="tabular-nums">
+          {isTh ? `รุ่นบุกเบิก${serial}` : `Founding${serial}`}
+        </span>
+      </span>
+    );
+  }
+
+  if (frame === "throne-sovereign") {
+    return (
+      <span className="gsa-flair-shimmer inline-flex shrink-0 items-center gap-1 rounded-full border border-[#FBBC04]/80 bg-[#FEF7E0] px-2 py-0.5 text-[10px] font-bold text-[#9A4A00]">
+        <Crown className="h-2.5 w-2.5 shrink-0 stroke-[2.4]" aria-hidden="true" />
+        <span>{isTh ? "ราชันย์บัลลังก์" : "Throne Sovereign"}</span>
+      </span>
+    );
+  }
+
+  if (frame === "squad-recruiter") {
+    return (
+      <span className="gsa-flair-shimmer inline-flex shrink-0 items-center gap-1 rounded-full border border-[#38BDF8]/60 bg-[#E8F0FE] px-2 py-0.5 text-[10px] font-bold text-[#174EA6]">
+        <Zap className="h-2.5 w-2.5 shrink-0 stroke-[2.4]" aria-hidden="true" />
+        <span>{isTh ? "ผู้นำแก๊งรุ่น" : "Squad Recruiter"}</span>
+      </span>
+    );
+  }
+
+  return null;
+}
+
 export function UserAvatar({
   src,
   name,
   size = "md",
   highlight = "none",
   frame = null,
+  seatNumber = null,
   className = "",
 }: UserAvatarProps) {
   const [failed, setFailed] = useState(false);
@@ -55,6 +110,8 @@ export function UserAvatar({
   const showEmblem =
     Boolean(frameDef?.emblemStyle) &&
     (size === "md" || size === "lg" || size === "xl");
+  const showLaurels =
+    Boolean(frameDef?.emblemStyle) && (size === "lg" || size === "xl");
 
   const avatarCore = showImage ? (
     <span
@@ -91,25 +148,79 @@ export function UserAvatar({
     return avatarCore;
   }
 
+  const f100Text =
+    typeof seatNumber === "number" && seatNumber >= 1 && seatNumber <= 100
+      ? `F100 #${seatNumber}`
+      : "F100";
+
   return (
     <span
       className={`gsa-frame-ring ${frameDef.ringClass} shrink-0 ${className}`}
       title={frameDef.nameTh}
     >
       {avatarCore}
+
+      {/* Founding 100: Sculpted Gold Laurel Accents + Unique Serial Pill */}
       {showEmblem && frameDef.emblemStyle === "obsidian-gold" ? (
+        <>
+          {showLaurels ? (
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 64 64"
+              className="pointer-events-none absolute -inset-1.5 z-10 h-[calc(100%+12px)] w-[calc(100%+12px)]"
+              fill="none"
+            >
+              <path
+                d="M10 38C7 30 9 20 15 14M54 38C57 30 55 20 49 14"
+                stroke="#F59E0B"
+                strokeWidth="2"
+                strokeLinecap="round"
+              />
+              <circle cx="15" cy="14" r="2" fill="#FDE68A" />
+              <circle cx="49" cy="14" r="2" fill="#FDE68A" />
+            </svg>
+          ) : null}
+          <span
+            aria-hidden="true"
+            className="gsa-flair-shimmer pointer-events-none absolute -bottom-1.5 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full border border-[#F59E0B]/90 bg-[#0F172A] px-1.5 py-[1px] text-[8px] font-extrabold leading-none tracking-tight text-[#FDE68A] shadow-sm"
+          >
+            {f100Text}
+          </span>
+        </>
+      ) : null}
+
+      {/* Throne Sovereign: Elevated Crown Crest + Orbiting Gold Sparks */}
+      {showEmblem && frameDef.emblemStyle === "royal-crown" ? (
+        <>
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-2 left-1/2 z-10 flex h-4.5 w-4.5 -translate-x-1/2 items-center justify-center rounded-full border border-[#FFFBEB] bg-[#FBBC04] text-[#451A03] shadow-sm"
+          >
+            <Crown className="h-2.5 w-2.5 stroke-[2.6]" />
+          </span>
+          {showLaurels ? (
+            <>
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute -left-0.5 top-2 z-10 h-1.5 w-1.5 rounded-full bg-[#FBBF24] shadow-[0_0_6px_#FBBC04]"
+              />
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute -right-0.5 top-2 z-10 h-1.5 w-1.5 rounded-full bg-[#60A5FA] shadow-[0_0_6px_#3B82F6]"
+              />
+            </>
+          ) : null}
+        </>
+      ) : null}
+
+      {/* Squad Recruiter: Electric Orbit Bolt Emblem */}
+      {showEmblem && frameDef.emblemStyle === "squad-orbit" ? (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute -bottom-1.5 left-1/2 z-10 -translate-x-1/2 rounded-full border border-[#F59E0B]/80 bg-[#0F172A] px-1.5 py-[1px] text-[8px] font-extrabold leading-none tracking-tight text-[#FDE68A] shadow-sm"
+          className="pointer-events-none absolute -bottom-1.5 left-1/2 z-10 flex h-4 items-center gap-0.5 -translate-x-1/2 rounded-full border border-white bg-[#1A73E8] px-1.5 text-[8px] font-extrabold leading-none text-white shadow-sm"
         >
-          F100
-        </span>
-      ) : showEmblem && frameDef.emblemStyle === "royal-crown" ? (
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-1.5 left-1/2 z-10 flex h-4 w-4 -translate-x-1/2 items-center justify-center rounded-full border border-[#FFFBEB] bg-[#0F172A] text-[#FBBF24] shadow-sm"
-        >
-          <Crown className="h-2.5 w-2.5 stroke-[2.5]" />
+          <Zap className="h-2.5 w-2.5 stroke-[2.6]" />
+          <span>LEAD</span>
         </span>
       ) : null}
     </span>

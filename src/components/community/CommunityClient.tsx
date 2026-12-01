@@ -50,7 +50,7 @@ import {
 import { AchievementSvgIcon } from "@/components/profile/AchievementsShowcase";
 import { RivalAlertStrip } from "@/components/shared/RivalAlertStrip";
 import { SquadReferralButton } from "@/components/shared/SquadReferralButton";
-import { UserAvatar } from "@/components/shared/UserAvatar";
+import { FrameFlairBadge, UserAvatar } from "@/components/shared/UserAvatar";
 import { getAvatarFrameDef, type AvatarFrameId } from "@/lib/avatar-frames";
 import { useAppShell } from "@/components/shell/AppShellContext";
 import {
@@ -80,6 +80,7 @@ import type {
   DirectoryClipItem,
   DirectoryMember,
   HallOfFameEntry,
+  StoryLeaderboardRow,
   SupportSource,
   ThreeTierLeaderboards,
 } from "@/types/buzz";
@@ -89,6 +90,72 @@ export interface CommunityClientProps {
   directory: DirectoryMember[];
   weekId: string;
   isOwnerAdmin?: boolean;
+}
+
+interface RankSnapshot {
+  uniRanks: Record<string, number>;
+  bossRanks: Record<string, number>;
+}
+
+function readRankSnapshot(uid: string): RankSnapshot | null {
+  if (typeof window === "undefined" || !uid) return null;
+  const key = `gsa_buzz_rank_snap_v1:${uid}`;
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<RankSnapshot>;
+      if (parsed && typeof parsed === "object") {
+        return {
+          uniRanks: parsed.uniRanks ?? {},
+          bossRanks: parsed.bossRanks ?? {},
+        };
+      }
+    }
+  } catch {
+    // fallback to cookie
+  }
+  try {
+    const cookieKey = `gsa_rs_${uid.slice(0, 8)}=`;
+    const match = document.cookie
+      .split("; ")
+      .find((row) => row.startsWith(cookieKey));
+    if (match) {
+      const parsed = JSON.parse(
+        decodeURIComponent(match.slice(cookieKey.length)),
+      ) as Partial<RankSnapshot>;
+      if (parsed && typeof parsed === "object") {
+        return {
+          uniRanks: parsed.uniRanks ?? {},
+          bossRanks: parsed.bossRanks ?? {},
+        };
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+function writeRankSnapshot(uid: string, snap: RankSnapshot): void {
+  if (typeof window === "undefined" || !uid) return;
+  const key = `gsa_buzz_rank_snap_v1:${uid}`;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(snap));
+  } catch {
+    // ignore
+  }
+  try {
+    const compact: RankSnapshot = {
+      uniRanks: Object.fromEntries(Object.entries(snap.uniRanks).slice(0, 15)),
+      bossRanks: Object.fromEntries(Object.entries(snap.bossRanks).slice(0, 15)),
+    };
+    const encoded = encodeURIComponent(JSON.stringify(compact));
+    if (encoded.length < 3400) {
+      document.cookie = `gsa_rs_${uid.slice(0, 8)}=${encoded}; path=/; max-age=2592000; SameSite=Lax`;
+    }
+  } catch {
+    // ignore
+  }
 }
 
 function getPodiumTheme(rank: number) {
@@ -125,6 +192,7 @@ export function CommunityClient({
   const isTh = locale === "th";
   const {
     profile,
+    prestige,
     equippedFrame,
     myClips,
     wallet,
@@ -144,6 +212,17 @@ export function CommunityClient({
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedUniversity, setSelectedUniversity] = useState<string>("ALL");
   const [showAllUniversities, setShowAllUniversities] = useState(false);
+
+  // Change-only Rank-Shift FLIP Animation state (never replays on refresh when ranks are unchanged)
+  const [uniRankDeltas, setUniRankDeltas] = useState<Record<string, number>>({});
+  const [bossRankDeltas, setBossRankDeltas] = useState<Record<string, number>>({});
+  const [flipPhase, setFlipPhase] = useState<"idle" | "offset" | "settling">("idle");
+  const [rankUpNotice, setRankUpNotice] = useState<{
+    kind: "UNIVERSITY" | "LEADERBOARD";
+    label: string;
+    fromRank: number;
+    toRank: number;
+  } | null>(null);
 
   // Live leaderboards & Hall of Fame state (supports immediate update after Owner edits)
   const [liveLeaderboards, setLiveLeaderboards] =
@@ -198,6 +277,97 @@ export function CommunityClient({
       ),
     [profile.uid, profile.university, serverTopUniversities],
   );
+
+  // Detect real rank changes since user's last visit (cookie + localStorage).
+  // Plays FLIP slide animation ONLY when ranks genuinely shifted; never replays on refresh.
+  useEffect(() => {
+    if (!profile.uid || (topUniversities.length === 0 && topBosses.length === 0)) {
+      return;
+    }
+    const currentSnap: RankSnapshot = {
+      uniRanks: Object.fromEntries(
+        topUniversities.map((u) => [u.university, u.rank]),
+      ),
+      bossRanks: Object.fromEntries(topBosses.map((b) => [b.uid, b.rank])),
+    };
+
+    const prevSnap = readRankSnapshot(profile.uid);
+    if (!prevSnap) {
+      writeRankSnapshot(profile.uid, currentSnap);
+      return;
+    }
+
+    const nextUniDeltas: Record<string, number> = {};
+    const nextBossDeltas: Record<string, number> = {};
+    let changed = false;
+
+    for (const u of topUniversities) {
+      const prevRank = prevSnap.uniRanks[u.university];
+      if (typeof prevRank === "number" && prevRank !== u.rank) {
+        nextUniDeltas[u.university] = prevRank - u.rank;
+        changed = true;
+      }
+    }
+    for (const b of topBosses) {
+      const prevRank = prevSnap.bossRanks[b.uid];
+      if (typeof prevRank === "number" && prevRank !== b.rank) {
+        nextBossDeltas[b.uid] = prevRank - b.rank;
+        changed = true;
+      }
+    }
+
+    // Always persist latest snapshot immediately so hitting Refresh will NOT replay
+    writeRankSnapshot(profile.uid, currentSnap);
+
+    if (!changed) return;
+
+    setUniRankDeltas(nextUniDeltas);
+    setBossRankDeltas(nextBossDeltas);
+
+    // Check if user's own university or personal rank climbed
+    const myUni = topUniversities.find((u) => u.is_my_university);
+    const myBoss = topBosses.find((b) => b.is_self);
+    if (myUni && (nextUniDeltas[myUni.university] ?? 0) > 0) {
+      const delta = nextUniDeltas[myUni.university];
+      setRankUpNotice({
+        kind: "UNIVERSITY",
+        label:
+          formatUniversityCompact(myUni.university, locale) || myUni.university,
+        fromRank: myUni.rank + delta,
+        toRank: myUni.rank,
+      });
+    } else if (myBoss && (nextBossDeltas[myBoss.uid] ?? 0) > 0) {
+      const delta = nextBossDeltas[myBoss.uid];
+      setRankUpNotice({
+        kind: "LEADERBOARD",
+        label: myBoss.nickname,
+        fromRank: myBoss.rank + delta,
+        toRank: myBoss.rank,
+      });
+    }
+
+    const reducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (reducedMotion) return;
+
+    setFlipPhase("offset");
+    const raf1 = window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        setFlipPhase("settling");
+      });
+    });
+    const doneTimer = window.setTimeout(() => {
+      setFlipPhase("idle");
+    }, 1100);
+
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      window.clearTimeout(doneTimer);
+    };
+    // Run once per session load / profile change against stored snapshot
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile.uid]);
   const rivalAlert = useMemo(
     () => computeRivalAlert(topUniversities, profile.university),
     [topUniversities, profile.university],
@@ -527,8 +697,98 @@ export function CommunityClient({
         {/* TIER 1: Week 7 Live Arena (University Podium First -> Individual Top 10 Bosses) */}
         <M3eTabPanel slot="panel" id="panel-live">
           <div className="flex flex-col gap-8 pt-4">
-            {/* Section 1A: Championship University Throne Stage + Collapsible Top 10 League */}
+            {/* Section 1A: White Light-Mode Championship University Throne + Collapsible Top 10 League */}
             <section className="flex flex-col gap-5">
+              {/* Live Rank-Up Celebration Banner (Only shown when user's rank genuinely climbed since last visit) */}
+              {rankUpNotice ? (
+                <div className="gsa-card-rise flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#34A853]/40 bg-[#E6F4EA] px-4 py-3 text-xs">
+                  <div className="flex items-center gap-2.5">
+                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#188038] text-white">
+                      <Trophy className="h-4 w-4 stroke-[2.2]" aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="thai-safe font-bold text-[#0F172A]">
+                        {rankUpNotice.kind === "UNIVERSITY"
+                          ? isTh
+                            ? `${rankUpNotice.label} ขยับขึ้นอันดับ #${rankUpNotice.fromRank} → #${rankUpNotice.toRank} (+${rankUpNotice.fromRank - rankUpNotice.toRank} อันดับ)`
+                            : `${rankUpNotice.label} climbed #${rankUpNotice.fromRank} → #${rankUpNotice.toRank}`
+                          : isTh
+                            ? `อันดับของคุณขยับขึ้น #${rankUpNotice.fromRank} → #${rankUpNotice.toRank} (+${rankUpNotice.fromRank - rankUpNotice.toRank} อันดับ)`
+                            : `You climbed #${rankUpNotice.fromRank} → #${rankUpNotice.toRank}`}
+                      </p>
+                      <p className="thai-safe text-[11px] text-[#137333]">
+                        {isTh
+                          ? "โมเมนต์แซงอันดับมาแล้ว แชร์ตาราง Top 10 ลง IG Story ให้เพื่อนเห็นเลย!"
+                          : "Fresh overtake — share the live Top 10 standings to IG Story!"}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const myUni =
+                          topUniversities.find((u) => u.is_my_university) ??
+                          topUniversities[0];
+                        const shortUni = myUni
+                          ? formatUniversityCompact(myUni.university, locale) ||
+                            myUni.university
+                          : "GSA Thailand";
+                        const storyRows: StoryLeaderboardRow[] = topUniversities
+                          .slice(0, 10)
+                          .map((u) => ({
+                            rank: u.rank,
+                            name:
+                              formatUniversityCompact(u.university, locale) ||
+                              u.university,
+                            subtitle: `${u.contributor_count} ${isTh ? "คนช่วยดัน" : "members"}`,
+                            score: u.weekly_buzz_more,
+                            avatarUrl:
+                              u.top_contributor_avatars?.[0]?.avatar_url ?? null,
+                            isHighlight: u.is_my_university,
+                          }));
+                        openStoryModal({
+                          kind: "UNIVERSITY",
+                          eyebrow: `WEEK ${campaignWeek} UNIVERSITY TOP 10`,
+                          headline: myUni
+                            ? `#${myUni.rank} ${shortUni}`
+                            : "GSA University Top 10",
+                          subline: isTh
+                            ? `อัปเดตล่าสุด · แซงขึ้นจาก #${rankUpNotice.fromRank} สู่ #${rankUpNotice.toRank}`
+                            : `Climbed from #${rankUpNotice.fromRank} to #${rankUpNotice.toRank}`,
+                          name:
+                            profile.nickname ||
+                            profile.email.split("@")[0] ||
+                            "GSA Ambassador",
+                          university: myUni?.university || "GSA Thailand",
+                          gsaId: profile.gsa_id,
+                          avatarUrl: profile.avatar_url,
+                          streakCount: habitState.streakCount,
+                          leaderboardRows: storyRows,
+                          communityMembersCount: Math.max(
+                            prestige.totalMemberCount,
+                            directory.length,
+                          ),
+                          communityCampusesCount: topUniversities.length,
+                        });
+                      }}
+                      className="taste-btn thai-safe inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full bg-[#188038] px-3.5 text-xs font-bold text-white hover:bg-[#137333]"
+                    >
+                      <Share2 className="h-3.5 w-3.5 stroke-[2.2]" aria-hidden="true" />
+                      <span>{isTh ? "แชร์ตาราง Top 10" : "Share Top 10"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRankUpNotice(null)}
+                      aria-label={isTh ? "ปิดแถบแจ้งเตือน" : "Dismiss"}
+                      className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-[#137333] hover:bg-black/5"
+                    >
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+
               <RivalAlertStrip
                 alert={rivalAlert}
                 locale={locale}
@@ -546,23 +806,67 @@ export function CommunityClient({
                 </div>
               ) : (
                 <>
-                  {/* Screenshot-Ready Obsidian & Gold Championship Throne Stage */}
+                  {/* Clean White Editorial Championship Throne Stage (Auto-Obsidian in Dark Mode) */}
                   {(() => {
                     const first = topUniversities[0] ?? null;
                     const second = topUniversities[1] ?? null;
                     const third = topUniversities[2] ?? null;
                     const leaderPts = first?.weekly_buzz_more ?? 0;
 
+                    const openUniversityTop10Story = () => {
+                      const myUni =
+                        topUniversities.find((u) => u.is_my_university) ??
+                        topUniversities[0];
+                      const shortUni =
+                        formatUniversityCompact(myUni.university, locale) ||
+                        myUni.university;
+                      const storyRows: StoryLeaderboardRow[] = topUniversities
+                        .slice(0, 10)
+                        .map((u) => ({
+                          rank: u.rank,
+                          name:
+                            formatUniversityCompact(u.university, locale) ||
+                            u.university,
+                          subtitle: `${u.contributor_count} ${isTh ? "คนร่วมดัน" : "members"} · ${u.total_honey} Honey`,
+                          score: u.weekly_buzz_more,
+                          avatarUrl:
+                            u.top_contributor_avatars?.[0]?.avatar_url ?? null,
+                          isHighlight: u.is_my_university,
+                        }));
+                      openStoryModal({
+                        kind: "UNIVERSITY",
+                        eyebrow: `WEEK ${campaignWeek} UNIVERSITY TOP 10`,
+                        headline: isTh
+                          ? `อันดับ #${myUni.rank} ${shortUni} · บัลลังก์ Top 10`
+                          : `#${myUni.rank} ${shortUni} · Top 10 Throne`,
+                        subline: isTh
+                          ? `${myUni.weekly_buzz_more.toLocaleString()} PTS · รวมพลังเพื่อน ${myUni.contributor_count} คน`
+                          : `${myUni.weekly_buzz_more.toLocaleString()} PTS · ${myUni.contributor_count} campus ambassadors`,
+                        name:
+                          profile.nickname ||
+                          profile.email.split("@")[0] ||
+                          "GSA Ambassador",
+                        university: myUni.university,
+                        gsaId: profile.gsa_id,
+                        avatarUrl: profile.avatar_url,
+                        streakCount: habitState.streakCount,
+                        leaderboardRows: storyRows,
+                        communityMembersCount: Math.max(
+                          prestige.totalMemberCount,
+                          directory.length,
+                        ),
+                        communityCampusesCount: topUniversities.length,
+                      });
+                    };
+
                     const podiumSlots = [
                       {
                         place: 2 as const,
                         entry: second,
                         stepHeight: "min-h-[138px] sm:min-h-[164px]",
-                        pedestalClass:
-                          "border-white/15 bg-gradient-to-b from-slate-800/90 to-slate-900/95",
-                        rankClass: "text-slate-200",
-                        badgeClass:
-                          "bg-slate-200 text-slate-900",
+                        pedestalClass: "gsa-throne-pedestal-2",
+                        rankClass: "text-[#334155]",
+                        badgeClass: "bg-[#E2E8F0] text-[#0F172A]",
                         labelTh: "รองแชมป์",
                         labelEn: "Runner-up",
                       },
@@ -570,11 +874,10 @@ export function CommunityClient({
                         place: 1 as const,
                         entry: first,
                         stepHeight: "min-h-[182px] sm:min-h-[214px]",
-                        pedestalClass:
-                          "border-[#F59E0B]/70 bg-gradient-to-b from-[#2A1F0A] via-[#1B170F] to-[#0F172A] shadow-[0_12px_36px_-10px_rgba(245,158,11,0.45)]",
-                        rankClass: "text-[#FDE68A]",
+                        pedestalClass: "gsa-throne-pedestal-1",
+                        rankClass: "text-[#B45309]",
                         badgeClass:
-                          "bg-[#FBBC04] text-[#451A03] shadow-[0_0_16px_rgba(251,188,4,0.5)]",
+                          "bg-[#FBBC04] text-[#451A03] shadow-[0_4px_14px_rgba(251,188,4,0.4)]",
                         labelTh: "ครองบัลลังก์ #1",
                         labelEn: "Reigning #1",
                       },
@@ -582,11 +885,9 @@ export function CommunityClient({
                         place: 3 as const,
                         entry: third,
                         stepHeight: "min-h-[118px] sm:min-h-[140px]",
-                        pedestalClass:
-                          "border-[#D97706]/35 bg-gradient-to-b from-[#251A13] to-slate-900/95",
-                        rankClass: "text-[#FDBA74]",
-                        badgeClass:
-                          "bg-[#FDBA74] text-[#431407]",
+                        pedestalClass: "gsa-throne-pedestal-3",
+                        rankClass: "text-[#9A3412]",
+                        badgeClass: "bg-[#FED7AA] text-[#7C2D12]",
                         labelTh: "อันดับ 3",
                         labelEn: "3rd Place",
                       },
@@ -599,32 +900,34 @@ export function CommunityClient({
                             ? "บัลลังก์ชิงแชมป์มหาวิทยาลัยอันดับ 1 ถึง 3"
                             : "Championship University Throne Stage"
                         }
-                        className="relative overflow-hidden rounded-3xl border border-[#1E293B] bg-[#0B1220] px-4 pb-0 pt-5 text-white shadow-[0_20px_50px_-20px_rgba(15,23,42,0.55)] sm:px-6 sm:pt-6"
+                        className="gsa-throne-stage relative overflow-hidden rounded-3xl border px-4 pb-0 pt-5 shadow-[0_4px_24px_-12px_rgba(15,23,42,0.08)] sm:px-6 sm:pt-6"
                       >
-                        {/* Subtle ambient gold spotlight behind #1 */}
+                        {/* Subtle warm champagne accent glow at top center */}
                         <div
                           aria-hidden="true"
-                          className="pointer-events-none absolute -top-24 left-1/2 h-56 w-80 -translate-x-1/2 rounded-full bg-[#FBBC04]/15 blur-3xl"
+                          className="pointer-events-none absolute -top-20 left-1/2 h-44 w-72 -translate-x-1/2 rounded-full bg-[#FBBC04]/15 blur-3xl"
                         />
 
-                        {/* Throne Header + Share CTA */}
+                        {/* Throne Header + Share Top 10 CTA */}
                         <div className="relative z-10 flex flex-wrap items-start justify-between gap-3 pb-5">
                           <div>
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="inline-flex items-center gap-1 rounded-full border border-[#FBBC04]/40 bg-[#FBBC04]/15 px-2.5 py-0.5 text-[10px] font-bold tracking-wider text-[#FDE68A]">
+                              <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF7E0] px-2.5 py-0.5 text-[10px] font-bold tracking-wider text-[#9A4A00] ring-1 ring-[#FBBC04]/50">
                                 <Crown className="h-3 w-3 stroke-[2.2]" aria-hidden="true" />
                                 <span>WEEK {campaignWeek} THRONE</span>
                               </span>
-                              <span className="tabular-nums text-[11px] font-medium text-slate-400">
-                                {topUniversities.length} {isTh ? "สถาบันร่วมชิงชัย" : "campuses competing"}
+                              <span className="tabular-nums text-[11px] font-medium text-[#64748B]">
+                                {Math.max(prestige.totalMemberCount, directory.length)}{" "}
+                                {isTh ? "คน" : "members"} · {topUniversities.length}{" "}
+                                {isTh ? "สถาบันร่วมชิงชัย" : "campuses"}
                               </span>
                             </div>
-                            <h2 className="thai-safe mt-1.5 text-lg font-bold tracking-tight text-white sm:text-xl">
+                            <h2 className="thai-safe mt-1.5 text-lg font-bold tracking-tight text-[#0F172A] sm:text-xl">
                               {isTh
                                 ? "บัลลังก์รางวัลมหาวิทยาลัย GSA Thailand"
                                 : "GSA Thailand University Throne"}
                             </h2>
-                            <p className="thai-safe mt-0.5 text-xs text-slate-400">
+                            <p className="thai-safe mt-0.5 text-xs text-[#64748B]">
                               {isTh
                                 ? "อันดับ 1 รับบัฟ +Priority ดันคลิปทั้งมหาลัยขึ้นคิวหน้า และปลดล็อกกรอบราชันย์บัลลังก์"
                                 : "#1 campus unlocks +Priority Focus Queue and the Throne Sovereign frame for all members."}
@@ -634,36 +937,15 @@ export function CommunityClient({
                           <div className="flex flex-wrap items-center gap-2">
                             <button
                               type="button"
-                              onClick={() => {
-                                const myUni =
-                                  topUniversities.find((u) => u.is_my_university) ??
-                                  topUniversities[0];
-                                const shortUni =
-                                  formatUniversityCompact(myUni.university, locale) ||
-                                  myUni.university;
-                                openStoryModal({
-                                  kind: "UNIVERSITY",
-                                  eyebrow: `WEEK ${campaignWeek} UNIVERSITY THRONE`,
-                                  headline: `#${myUni.rank} ${shortUni} · ${myUni.weekly_buzz_more.toLocaleString()} PTS`,
-                                  subline: isTh
-                                    ? `รวมพลังเพื่อน ${myUni.contributor_count} คน ช่วยดันบัลลังก์มหาลัย`
-                                    : `${myUni.contributor_count} campus ambassadors carrying the throne`,
-                                  name:
-                                    profile.nickname ||
-                                    profile.email.split("@")[0] ||
-                                    "GSA Ambassador",
-                                  university: myUni.university,
-                                  gsaId: profile.gsa_id,
-                                  avatarUrl: profile.avatar_url,
-                                  streakCount: habitState.streakCount,
-                                });
-                              }}
+                              onClick={openUniversityTop10Story}
                               className="taste-btn thai-safe inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full bg-[#FBBC04] px-3.5 text-xs font-bold text-[#451A03] transition-colors hover:bg-[#F59E0B]"
                             >
                               <Share2 className="h-3.5 w-3.5 stroke-[2.2]" aria-hidden="true" />
-                              <span>{isTh ? "แชร์บัลลังก์ลงสตอรี่" : "Share Throne"}</span>
+                              <span>
+                                {isTh ? "แชร์ตาราง Top 10 ลงสตอรี่" : "Share Top 10 Story"}
+                              </span>
                             </button>
-                            <SquadReferralButton variant="compact" tone="dark" />
+                            <SquadReferralButton variant="compact" tone="light" />
                           </div>
                         </div>
 
@@ -679,6 +961,7 @@ export function CommunityClient({
                               uni && slot.place > 1
                                 ? Math.max(0, leaderPts - uni.weekly_buzz_more)
                                 : 0;
+                            const delta = uni ? uniRankDeltas[uni.university] ?? 0 : 0;
 
                             return (
                               <div
@@ -698,25 +981,38 @@ export function CommunityClient({
                                       <Award className="h-4 w-4 stroke-[2]" aria-hidden="true" />
                                     )}
                                   </span>
-                                  <p className="thai-safe mt-1.5 line-clamp-2 max-w-[14ch] text-xs font-bold text-white sm:text-sm">
+                                  <p className="thai-safe mt-1.5 line-clamp-2 max-w-[14ch] text-xs font-bold text-[#0F172A] sm:text-sm">
                                     {shortName}
                                   </p>
-                                  {uni?.is_my_university ? (
-                                    <span className="mt-1 rounded-full bg-[#1A73E8] px-2 py-0.5 text-[10px] font-semibold text-white">
-                                      {t.community.myUniBadge}
-                                    </span>
-                                  ) : (
-                                    <span className="thai-safe mt-0.5 text-[10px] font-medium text-slate-400">
-                                      {isTh ? slot.labelTh : slot.labelEn}
-                                    </span>
-                                  )}
+                                  <div className="mt-0.5 flex flex-wrap items-center justify-center gap-1">
+                                    {uni?.is_my_university ? (
+                                      <span className="rounded-full bg-[#1A73E8] px-2 py-0.5 text-[10px] font-semibold text-white">
+                                        {t.community.myUniBadge}
+                                      </span>
+                                    ) : (
+                                      <span className="thai-safe text-[10px] font-medium text-[#64748B]">
+                                        {isTh ? slot.labelTh : slot.labelEn}
+                                      </span>
+                                    )}
+                                    {delta !== 0 ? (
+                                      <span
+                                        className={`tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                                          delta > 0
+                                            ? "bg-[#E6F4EA] text-[#137333]"
+                                            : "bg-[#FCE8E6] text-[#C5221F]"
+                                        }`}
+                                      >
+                                        {delta > 0 ? `▲ +${delta}` : `▼ ${delta}`}
+                                      </span>
+                                    ) : null}
+                                  </div>
                                 </div>
 
                                 {/* Pedestal Block */}
                                 <div
                                   className={`flex w-full flex-col items-center justify-between rounded-t-2xl border border-b-0 px-2 py-3.5 text-center sm:px-4 sm:py-4 ${slot.stepHeight} ${slot.pedestalClass} ${
                                     uni?.is_my_university
-                                      ? "ring-2 ring-[#3B82F6]/70"
+                                      ? "ring-2 ring-[#1A73E8]/50"
                                       : ""
                                   }`}
                                 >
@@ -727,7 +1023,7 @@ export function CommunityClient({
                                       #{slot.place}
                                     </span>
                                     {slot.place === 1 && uni ? (
-                                      <span className="inline-flex items-center gap-1 rounded-full bg-[#FBBC04]/20 px-2 py-0.5 text-[10px] font-semibold text-[#FDE68A]">
+                                      <span className="inline-flex items-center gap-1 rounded-full bg-[#FBBC04]/25 px-2 py-0.5 text-[10px] font-bold text-[#9A4A00]">
                                         <ShieldCheck className="h-2.5 w-2.5 stroke-[2.2]" aria-hidden="true" />
                                         <span>+Priority</span>
                                       </span>
@@ -735,17 +1031,17 @@ export function CommunityClient({
                                   </div>
 
                                   <div className="flex flex-col items-center gap-1">
-                                    <span className="tabular-nums text-base font-extrabold text-white sm:text-lg">
+                                    <span className="tabular-nums text-base font-extrabold text-[#0F172A] sm:text-lg">
                                       {uni
                                         ? uni.weekly_buzz_more.toLocaleString()
                                         : "0"}
                                     </span>
-                                    <span className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
+                                    <span className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
                                       PTS
                                     </span>
 
                                     {gapToFirst > 0 ? (
-                                      <span className="tabular-nums text-[10px] font-medium text-slate-400">
+                                      <span className="tabular-nums text-[10px] font-medium text-[#64748B]">
                                         {isTh
                                           ? `ตาม #1 · ${gapToFirst.toLocaleString()}`
                                           : `-${gapToFirst.toLocaleString()} to #1`}
@@ -772,12 +1068,12 @@ export function CommunityClient({
                                                     c.uid,
                                                     c.avatar_frame,
                                                   )}
-                                                  className="ring-2 ring-[#0B1220]"
+                                                  className="ring-2 ring-white"
                                                 />
                                               ))}
                                           </div>
                                         ) : null}
-                                        <span className="tabular-nums text-[10px] text-slate-400">
+                                        <span className="tabular-nums text-[10px] text-[#64748B]">
                                           {uni.contributor_count}{" "}
                                           {isTh ? "คน" : "peers"}
                                         </span>
@@ -793,7 +1089,7 @@ export function CommunityClient({
                     );
                   })()}
 
-                  {/* Collapsible Top 10 University League Table (#11+ tucked behind toggle) */}
+                  {/* Collapsible Top 10 University League Table with Change-Only FLIP Slide Animation */}
                   {(() => {
                     const TOP_LIMIT = 10;
                     const visibleUniversities = showAllUniversities
@@ -855,31 +1151,64 @@ export function CommunityClient({
                                 const displayName =
                                   formatUniversityDisplay(uni.university, locale) ||
                                   uni.university;
+                                const delta = uniRankDeltas[uni.university] ?? 0;
+                                const offsetPx =
+                                  delta !== 0
+                                    ? Math.max(-132, Math.min(132, delta * 44))
+                                    : 0;
+                                const rowStyle: React.CSSProperties | undefined =
+                                  delta !== 0 && flipPhase === "offset"
+                                    ? {
+                                        transform: `translateY(${offsetPx}px)`,
+                                        transition: "none",
+                                      }
+                                    : delta !== 0 && flipPhase === "settling"
+                                      ? {
+                                          transform: "translateY(0px)",
+                                          transition:
+                                            "transform 850ms cubic-bezier(0.22, 1, 0.36, 1)",
+                                        }
+                                      : undefined;
+
                                 return (
                                   <tr
                                     key={uni.university}
-                                    className={
+                                    style={rowStyle}
+                                    className={`${
                                       uni.is_my_university
                                         ? "bg-[#FFFBEB]"
                                         : uni.rank <= 3
                                           ? "bg-[#FAFCFF]"
                                           : ""
-                                    }
+                                    } ${delta > 0 ? "gsa-rank-climb-flash" : ""}`}
                                   >
                                     <td className="tabular-nums px-4 py-3 font-bold text-[#0F172A]">
-                                      <span
-                                        className={`inline-flex h-6 min-w-[26px] items-center justify-center rounded-md px-1.5 text-xs font-bold ${
-                                          uni.rank === 1
-                                            ? "bg-[#0F172A] text-[#FDE68A]"
-                                            : uni.rank === 2
-                                              ? "bg-[#E2E8F0] text-[#1E293B]"
-                                              : uni.rank === 3
-                                                ? "bg-[#FFEDD5] text-[#9A3412]"
-                                                : "text-[#475569]"
-                                        }`}
-                                      >
-                                        #{uni.rank}
-                                      </span>
+                                      <div className="inline-flex items-center gap-1.5">
+                                        <span
+                                          className={`inline-flex h-6 min-w-[26px] items-center justify-center rounded-md px-1.5 text-xs font-bold ${
+                                            uni.rank === 1
+                                              ? "bg-[#FBBC04] text-[#451A03]"
+                                              : uni.rank === 2
+                                                ? "bg-[#E2E8F0] text-[#1E293B]"
+                                                : uni.rank === 3
+                                                  ? "bg-[#FFEDD5] text-[#9A3412]"
+                                                  : "text-[#475569]"
+                                          }`}
+                                        >
+                                          #{uni.rank}
+                                        </span>
+                                        {delta !== 0 ? (
+                                          <span
+                                            className={`tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                                              delta > 0
+                                                ? "bg-[#E6F4EA] text-[#137333]"
+                                                : "bg-[#FCE8E6] text-[#C5221F]"
+                                            }`}
+                                          >
+                                            {delta > 0 ? `▲${delta}` : `▼${Math.abs(delta)}`}
+                                          </span>
+                                        ) : null}
+                                      </div>
                                     </td>
                                     <td className="thai-safe px-4 py-3 font-semibold text-[#0F172A]">
                                       <div className="flex flex-wrap items-center gap-2">
@@ -940,7 +1269,7 @@ export function CommunityClient({
                           {myUniOutsideTop10 ? (
                             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#FBBC04]/50 bg-[#FFFBEB] px-4 py-3 text-xs">
                               <div className="flex flex-wrap items-center gap-2">
-                                <span className="tabular-nums rounded-md bg-[#0F172A] px-2 py-0.5 font-bold text-[#FDE68A]">
+                                <span className="tabular-nums rounded-md bg-[#FBBC04] px-2 py-0.5 font-bold text-[#451A03]">
                                   #{myUniOutsideTop10.rank}
                                 </span>
                                 <span className="thai-safe font-bold text-[#0F172A]">
@@ -1000,7 +1329,7 @@ export function CommunityClient({
               )}
             </section>
 
-            {/* Section 1B: Top 10 League Aces (Individual Champions Spotlight) */}
+            {/* Section 1B: Top 10 League Aces (White Light-Mode Championship Spotlight) */}
             <section className="flex flex-col gap-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -1018,10 +1347,59 @@ export function CommunityClient({
                       : "Top 3 weekly individual leaders unlock the dynamic Throne Sovereign frame."}
                   </p>
                 </div>
-                <span className="tabular-nums rounded-full border border-[#E2E8F0] bg-white px-3 py-1 text-xs font-medium text-[#475569]">
-                  {t.ticketBar.endsIn}{" "}
-                  {isTh ? countdown.formattedTh : countdown.formatted}
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  {topBosses.length >= 2 ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const myEntry =
+                          topBosses.find((b) => b.is_self) ?? topBosses[0];
+                        const storyRows: StoryLeaderboardRow[] = topBosses
+                          .slice(0, 10)
+                          .map((b) => ({
+                            rank: b.rank,
+                            name: b.nickname,
+                            subtitle:
+                              formatUniversityCompact(b.university, locale) ||
+                              b.university ||
+                              b.gsa_id,
+                            score: b.weekly_buzz_more,
+                            avatarUrl: resolveAvatarUrl(b.uid, b.avatar_url),
+                            isHighlight: b.is_self,
+                          }));
+                        openStoryModal({
+                          kind: "LEADERBOARD",
+                          eyebrow: `WEEK ${campaignWeek} LEAGUE ACES TOP 10`,
+                          headline: isTh
+                            ? `อันดับ #${myEntry.rank} ${myEntry.nickname} · Top 10 ลีค`
+                            : `#${myEntry.rank} ${myEntry.nickname} · League Top 10`,
+                          subline: `${myEntry.weekly_buzz_more.toLocaleString()} PTS · ${myEntry.weekly_honey_earned} Honey · ${myEntry.weekly_support_count} Buzzes`,
+                          name: myEntry.nickname,
+                          university: myEntry.university || "GSA Thailand",
+                          gsaId: myEntry.gsa_id,
+                          avatarUrl: resolveAvatarUrl(myEntry.uid, myEntry.avatar_url),
+                          streakCount: myEntry.is_self
+                            ? habitState.streakCount
+                            : myEntry.streak_count,
+                          leaderboardRows: storyRows,
+                          communityMembersCount: Math.max(
+                            prestige.totalMemberCount,
+                            directory.length,
+                          ),
+                          communityCampusesCount: topUniversities.length,
+                        });
+                      }}
+                      className="taste-btn thai-safe inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full border border-[#CBD5E1] bg-white px-3.5 text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+                    >
+                      <Share2 className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+                      <span>{isTh ? "แชร์ Top 10 รายบุคคล" : "Share Top 10"}</span>
+                    </button>
+                  ) : null}
+                  <span className="tabular-nums rounded-full border border-[#E2E8F0] bg-white px-3 py-1 text-xs font-medium text-[#475569]">
+                    {t.ticketBar.endsIn}{" "}
+                    {isTh ? countdown.formattedTh : countdown.formatted}
+                  </span>
+                </div>
               </div>
 
               {topBosses.length === 0 ? (
@@ -1030,8 +1408,8 @@ export function CommunityClient({
                   className="w-full"
                   style={
                     {
-                      "--m3e-outlined-card-container-color": "var(--surface-card)",
-                      "--m3e-outlined-card-outline-color": "var(--border-hairline)",
+                      "--m3e-outlined-card-container-color": "#FFFFFF",
+                      "--m3e-outlined-card-outline-color": "#E2E8F0",
                     } as React.CSSProperties
                   }
                 >
@@ -1050,16 +1428,16 @@ export function CommunityClient({
                 </M3eCard>
               ) : (
                 <>
-                  {/* Top 3 Championship Individual Spotlight Cards */}
+                  {/* Top 3 Championship Individual Spotlight Cards (White in Light Mode, Obsidian in Dark Mode) */}
                   <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
                     {topThreeBosses.map((entry) => {
                       const isChampion = entry.rank === 1;
                       const isSecond = entry.rank === 2;
                       const cardSurface = isChampion
-                        ? "border-[#F59E0B]/70 bg-gradient-to-br from-[#0F172A] via-[#131C31] to-[#1F1A0E] text-white shadow-[0_14px_34px_-14px_rgba(15,23,42,0.55)]"
+                        ? "gsa-ace-card-1 text-[#0F172A]"
                         : isSecond
-                          ? "border-[#CBD5E1] bg-gradient-to-b from-[#F8FAFC] to-white text-[#0F172A]"
-                          : "border-[#FDBA74]/80 bg-gradient-to-b from-[#FFF7ED] to-white text-[#0F172A]";
+                          ? "gsa-ace-card-2 text-[#0F172A]"
+                          : "gsa-ace-card-3 text-[#0F172A]";
                       const rankPill = isChampion
                         ? "bg-[#FBBC04] text-[#451A03]"
                         : isSecond
@@ -1084,6 +1462,7 @@ export function CommunityClient({
                         resolvedFrameId !== "none"
                           ? getAvatarFrameDef(resolvedFrameId)
                           : null;
+                      const bossDelta = bossRankDeltas[entry.uid] ?? 0;
 
                       return (
                         <div
@@ -1098,24 +1477,37 @@ export function CommunityClient({
                           } ${entry.is_self ? "ring-2 ring-[#1A73E8]" : ""}`}
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span
-                              className={`tabular-nums inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${rankPill}`}
-                            >
-                              {isChampion ? (
-                                <Crown className="h-3.5 w-3.5 stroke-[2.2]" aria-hidden="true" />
-                              ) : isSecond ? (
-                                <Medal className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
-                              ) : (
-                                <Award className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
-                              )}
-                              <span>
-                                {isChampion
-                                  ? isTh
-                                    ? "แชมป์อันดับ #1"
-                                    : "Champion #1"
-                                  : `${t.community.rankLabel}${entry.rank}`}
+                            <div className="flex items-center gap-1.5">
+                              <span
+                                className={`tabular-nums inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${rankPill}`}
+                              >
+                                {isChampion ? (
+                                  <Crown className="h-3.5 w-3.5 stroke-[2.2]" aria-hidden="true" />
+                                ) : isSecond ? (
+                                  <Medal className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+                                ) : (
+                                  <Award className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+                                )}
+                                <span>
+                                  {isChampion
+                                    ? isTh
+                                      ? "แชมป์อันดับ #1"
+                                      : "Champion #1"
+                                    : `${t.community.rankLabel}${entry.rank}`}
+                                </span>
                               </span>
-                            </span>
+                              {bossDelta !== 0 ? (
+                                <span
+                                  className={`tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                                    bossDelta > 0
+                                      ? "bg-[#E6F4EA] text-[#137333]"
+                                      : "bg-[#FCE8E6] text-[#C5221F]"
+                                  }`}
+                                >
+                                  {bossDelta > 0 ? `▲ +${bossDelta}` : `▼ ${bossDelta}`}
+                                </span>
+                              ) : null}
+                            </div>
 
                             <div
                               className="flex items-center gap-1.5"
@@ -1128,13 +1520,26 @@ export function CommunityClient({
                               ) : null}
                               <button
                                 type="button"
-                                aria-label={isTh ? "แชร์ลง IG Story" : "Share to IG Story"}
-                                title={isTh ? "แชร์ลง IG Story" : "Share to IG Story"}
-                                onClick={() =>
+                                aria-label={isTh ? "แชร์ตาราง Top 10 ลง IG Story" : "Share Top 10 to IG Story"}
+                                title={isTh ? "แชร์ตาราง Top 10 ลง IG Story" : "Share Top 10 to IG Story"}
+                                onClick={() => {
+                                  const storyRows: StoryLeaderboardRow[] = topBosses
+                                    .slice(0, 10)
+                                    .map((b) => ({
+                                      rank: b.rank,
+                                      name: b.nickname,
+                                      subtitle:
+                                        formatUniversityCompact(b.university, locale) ||
+                                        b.university ||
+                                        b.gsa_id,
+                                      score: b.weekly_buzz_more,
+                                      avatarUrl: resolveAvatarUrl(b.uid, b.avatar_url),
+                                      isHighlight: b.uid === entry.uid,
+                                    }));
                                   openStoryModal({
                                     kind: "LEADERBOARD",
-                                    eyebrow: `WEEK ${campaignWeek} LEAGUE ACE #${entry.rank}`,
-                                    headline: `#${entry.rank} · ${entry.weekly_buzz_more.toLocaleString()} PTS`,
+                                    eyebrow: `WEEK ${campaignWeek} LEAGUE TOP 10`,
+                                    headline: `#${entry.rank} ${entry.nickname} · ${entry.weekly_buzz_more.toLocaleString()} PTS`,
                                     subline: `${entry.weekly_honey_earned} Honey · ${entry.weekly_support_count} Buzzes`,
                                     name: entry.nickname,
                                     university: entry.university || "GSA Thailand",
@@ -1144,16 +1549,18 @@ export function CommunityClient({
                                       ? habitState.streakCount
                                       : entry.streak_count,
                                     badges: badges.map((b) => (isTh ? b.titleTh : b.titleEn)),
+                                    leaderboardRows: storyRows,
+                                    communityMembersCount: Math.max(
+                                      prestige.totalMemberCount,
+                                      directory.length,
+                                    ),
+                                    communityCampusesCount: topUniversities.length,
                                     shareUrl: entry.gsa_id
                                       ? `gsa-buzz-thailand.vercel.app/u/${entry.gsa_id}`
                                       : "gsa-buzz-thailand.vercel.app",
-                                  })
-                                }
-                                className={`taste-btn flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border transition-colors ${
-                                  isChampion
-                                    ? "border-white/20 bg-white/10 text-white hover:bg-white/20"
-                                    : "border-black/10 bg-white/90 text-[#0F172A] hover:bg-white"
-                                }`}
+                                  });
+                                }}
+                                className="taste-btn flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#E2E8F0] bg-white text-[#0F172A] transition-colors hover:bg-[#F8FAFC]"
                               >
                                 <Share2 className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
                               </button>
@@ -1166,13 +1573,19 @@ export function CommunityClient({
                               name={entry.nickname}
                               size="lg"
                               frame={resolvedFrameId}
+                              seatNumber={entry.is_self ? prestige.foundingSeatNumber : null}
                               highlight={isChampion ? "gold" : entry.is_self ? "blue" : "none"}
                             />
                             <div className="min-w-0">
-                              <div className="flex items-center gap-1.5">
-                                <p className="thai-safe truncate text-base font-bold">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <p className="thai-safe truncate text-base font-bold text-[#0F172A]">
                                   {entry.nickname}
                                 </p>
+                                <FrameFlairBadge
+                                  frame={resolvedFrameId}
+                                  seatNumber={entry.is_self ? prestige.foundingSeatNumber : null}
+                                  locale={locale}
+                                />
                                 {(() => {
                                   const streak = entry.is_self
                                     ? habitState.streakCount
@@ -1185,22 +1598,15 @@ export function CommunityClient({
                                   ) : null;
                                 })()}
                               </div>
-                              <p
-                                className={`tabular-nums truncate text-xs ${
-                                  isChampion ? "text-slate-300" : "text-[#64748B]"
-                                }`}
-                              >
+                              <p className="tabular-nums truncate text-xs text-[#64748B]">
                                 {entry.gsa_id}
                                 {compactUni ? ` · ${compactUni}` : ""}
                               </p>
-                              {frameDef ? (
-                                <span
-                                  className={`thai-safe mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                                    isChampion
-                                      ? "bg-[#FBBC04]/20 text-[#FDE68A]"
-                                      : "bg-[#F1F5F9] text-[#475569]"
-                                  }`}
-                                >
+                              {frameDef &&
+                              resolvedFrameId !== "founding-100" &&
+                              resolvedFrameId !== "throne-sovereign" &&
+                              resolvedFrameId !== "squad-recruiter" ? (
+                                <span className="thai-safe mt-1 inline-block rounded-full bg-[#F1F5F9] px-2 py-0.5 text-[10px] font-semibold text-[#475569]">
                                   {isTh ? frameDef.nameTh : frameDef.nameEn}
                                 </span>
                               ) : null}
@@ -1213,11 +1619,7 @@ export function CommunityClient({
                                 <span
                                   key={b.id}
                                   title={isTh ? b.titleTh : b.titleEn}
-                                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
-                                    isChampion
-                                      ? "border-white/15 bg-white/10 text-slate-100"
-                                      : "border-black/10 bg-white/85 text-[#0F172A]"
-                                  }`}
+                                  className="inline-flex items-center gap-1 rounded-full border border-[#E2E8F0] bg-white px-2 py-0.5 text-[10px] font-semibold text-[#0F172A]"
                                 >
                                   <AchievementSvgIcon
                                     iconKey={b.iconKey}
@@ -1242,22 +1644,14 @@ export function CommunityClient({
                             />
                           </div>
 
-                          <div
-                            className={`flex items-center justify-between border-t pt-3 text-xs ${
-                              isChampion ? "border-white/15" : "border-black/10"
-                            }`}
-                          >
-                            <span className="tabular-nums inline-flex items-center gap-1.5 font-bold">
+                          <div className="flex items-center justify-between border-t border-[#E2E8F0] pt-3 text-xs">
+                            <span className="tabular-nums inline-flex items-center gap-1.5 font-bold text-[#9A4A00]">
                               <HoneyIcon className="h-3.5 w-3.5" />
                               <span>
                                 {entry.weekly_honey_earned} {t.community.honeyUnit}
                               </span>
                             </span>
-                            <span
-                              className={`tabular-nums inline-flex items-center gap-1 font-bold ${
-                                isChampion ? "text-[#FDE68A]" : "text-[#1A73E8]"
-                              }`}
-                            >
+                            <span className="tabular-nums inline-flex items-center gap-1 font-bold text-[#1A73E8]">
                               <BuzzBoltIcon className="h-3.5 w-3.5" />
                               <span>{entry.weekly_buzz_more.toLocaleString()} pts</span>
                             </span>

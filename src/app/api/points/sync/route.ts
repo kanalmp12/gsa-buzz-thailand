@@ -24,6 +24,7 @@ export async function POST(request: Request) {
       totalBonusPoints?: number;
       equippedFrame?: string;
       referredBy?: string;
+      treeFertilizerPoured?: number;
     };
     const delta = Math.max(0, Math.min(5000, Math.floor(Number(body.delta) || 0)));
     const totalBonusPoints = Math.max(
@@ -36,11 +37,16 @@ export async function POST(request: Request) {
       typeof body.referredBy === "string" && body.referredBy.trim().length >= 3
         ? body.referredBy.trim().toUpperCase().slice(0, 32)
         : null;
+    const incomingFertilizer = Math.max(
+      0,
+      Math.min(100000, Math.floor(Number(body.treeFertilizerPoured) || 0)),
+    );
     if (
       delta <= 0 &&
       totalBonusPoints <= 0 &&
       !hasFrameUpdate &&
-      !incomingReferredBy
+      !incomingReferredBy &&
+      incomingFertilizer <= 0
     ) {
       return NextResponse.json({ ok: false });
     }
@@ -81,8 +87,9 @@ export async function POST(request: Request) {
       }
     }
 
-    // 2. Zero-migration universal sync path: persist bonusPoints, equippedFrame & write-once referredBy
+    // 2. Zero-migration universal sync path: persist bonusPoints, equippedFrame, referredBy & treeFertilizerPoured
     let syncedBonusPoints = totalBonusPoints;
+    let syncedFertilizer = incomingFertilizer;
     try {
       const { data: userRow } = await supabase
         .from("users")
@@ -110,10 +117,15 @@ export async function POST(request: Request) {
         ? incomingReferredBy ?? undefined
         : currentMeta.referredBy;
 
+      const prevFertilizer = currentMeta.treeFertilizerPoured ?? 0;
+      const nextFertilizer = Math.max(prevFertilizer, incomingFertilizer);
+      syncedFertilizer = nextFertilizer;
+
       if (
         nextBonus > currentMeta.bonusPoints ||
         hasFrameUpdate ||
         canSetReferredBy ||
+        nextFertilizer > prevFertilizer ||
         !persisted
       ) {
         const nextSocialLinks = mergeGsaUserMetaIntoSocialLinks(
@@ -123,6 +135,7 @@ export async function POST(request: Request) {
             bonusPoints: nextBonus,
             equippedFrame: nextFrame,
             referredBy: nextReferredBy,
+            treeFertilizerPoured: nextFertilizer,
           },
         );
         const { error: updateErr } = await supabase
@@ -141,7 +154,11 @@ export async function POST(request: Request) {
       // keep result from step 1
     }
 
-    return NextResponse.json({ ok: persisted, syncedBonusPoints });
+    return NextResponse.json({
+      ok: persisted,
+      syncedBonusPoints,
+      syncedFertilizer,
+    });
   } catch {
     return NextResponse.json({ ok: false });
   }

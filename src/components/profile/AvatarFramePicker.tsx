@@ -237,6 +237,7 @@ export function AvatarFramePicker({
                         name={displayName}
                         size="lg"
                         frame={frame.id}
+                        seatNumber={unlockStats.foundingSeatNumber}
                       />
                       {!isUnlocked ? (
                         <span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-[#475569] text-white ring-2 ring-white">

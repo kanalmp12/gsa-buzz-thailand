@@ -36,7 +36,7 @@ export function StoryFlexModal({
   onClose,
 }: StoryFlexModalProps) {
   const isTh = locale === "th";
-  const [theme, setTheme] = useState<StoryCardTheme>("ink");
+  const [theme, setTheme] = useState<StoryCardTheme>("paper");
   const [previewUrl, setPreviewUrl] = useState<string>("");
   const [pngBlob, setPngBlob] = useState<Blob | null>(null);
   const [rendering, setRendering] = useState(false);
@@ -67,8 +67,11 @@ export function StoryFlexModal({
   if (!open || !payload) return null;
 
   const fileName = `gsa-buzz-story-${payload.kind.toLowerCase()}.png`;
+  const hasTop10 = Boolean(payload.leaderboardRows && payload.leaderboardRows.length >= 2);
   const shareCaption = isTh
-    ? `${payload.headline} — ${payload.subline} มาช่วยกันแบกมหาลัยใน GSA Buzz Thailand กัน! #GSABuzzThailand #TeamGoogle #GoogleStudentAmbassador`
+    ? hasTop10
+      ? `${payload.headline} — อัปเดตตาราง Top 10 ล่าสุด! มีเพื่อน GSA ร่วมดันอยู่จริง ${payload.communityMembersCount ?? ""} คน มาช่วยแบกมหาลัยกันที่ ${payload.shareUrl || "gsa-buzz-thailand.vercel.app"} #GSABuzzThailand #TeamGoogle`
+      : `${payload.headline} — ${payload.subline} มาช่วยกันแบกมหาลัยใน GSA Buzz Thailand กัน! #GSABuzzThailand #TeamGoogle #GoogleStudentAmbassador`
     : `${payload.headline} — ${payload.subline} Join us on GSA Buzz Thailand! #GSABuzzThailand #TeamGoogle`;
 
   const handleCopyCaption = async () => {

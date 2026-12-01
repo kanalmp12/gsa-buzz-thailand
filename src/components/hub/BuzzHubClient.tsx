@@ -89,6 +89,7 @@ import type {
   WaveNumber,
 } from "@/types/buzz";
 import { SquadReferralButton } from "@/components/shared/SquadReferralButton";
+import { getBuzzTreeStage } from "@/components/shared/CommunityBuzzTree";
 import { BuzzerHiveBar, type UniversityStanding } from "./BuzzerHiveBar";
 import { ClipQueueCard } from "./ClipQueueCard";
 import { FirstTimeGuideModal } from "./FirstTimeGuideModal";
@@ -132,6 +133,7 @@ export function BuzzHubClient({
   const {
     profile,
     setProfile,
+    prestige,
     wallet,
     setWallet,
     habitState,
@@ -1142,26 +1144,62 @@ export function BuzzHubClient({
         </div>
 
         <aside className="flex flex-col gap-4 lg:col-span-4">
-          {/* Compact Buzz Tree Shortcut Link -> dedicated /tree page */}
-          <Link
-            href="/tree"
-            className="taste-btn flex min-h-[52px] cursor-pointer items-center justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-white px-4 py-3 transition-colors hover:border-[#34A853]/50 hover:bg-[#FAFCFB]"
-          >
-            <span className="flex min-w-0 items-center gap-2.5">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#E6F4EA] text-[#188038]">
-                <TreePine className="h-4 w-4 stroke-[2]" aria-hidden="true" />
-              </span>
-              <span className="min-w-0">
-                <span className="thai-safe block truncate text-xs font-semibold text-[#0F172A]">
-                  {isTh ? "ต้นไม้ Buzz Tree 10,000" : "Thailand Buzz Tree 10K"}
+          {/* Compact Buzz Tree Shortcut Link -> dedicated /tree page (Progressive Stage Goal + Pending Fertilizer Pill) */}
+          {(() => {
+            const treeTotal = Math.max(
+              totalBuzzes,
+              totalHelpedCount,
+              prestige.treeFertilizerPoured ?? 0,
+            );
+            const stage = getBuzzTreeStage(treeTotal);
+            const stageGoal = stage.nextAt ?? 10000;
+            const remaining = Math.max(0, stageGoal - treeTotal);
+            const earnedPower = Math.max(
+              wallet.weekly_buzz_more,
+              wallet.season_buzz_more,
+              totalHelpedCount * 10,
+            );
+            const pendingFert = Math.max(
+              0,
+              earnedPower - (prestige.treeFertilizerPoured ?? 0),
+            );
+            return (
+              <Link
+                href="/tree"
+                className="taste-btn flex min-h-[58px] cursor-pointer items-center justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-white px-4 py-3 transition-colors hover:border-[#34A853]/50 hover:bg-[#FAFCFB]"
+              >
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#E6F4EA] text-[#188038]">
+                    <TreePine className="h-4 w-4 stroke-[2]" aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="thai-safe block truncate text-xs font-bold text-[#0F172A]">
+                      {isTh
+                        ? `ต้นไม้ Buzz Tree · ขั้น ${stage.level}`
+                        : `Buzz Tree · Stage ${stage.level}`}
+                    </span>
+                    <span className="thai-safe tabular-nums block truncate text-[11px] text-[#64748B]">
+                      {remaining > 0
+                        ? isTh
+                          ? `${treeTotal.toLocaleString()}/${stageGoal.toLocaleString()} · อีก ${remaining.toLocaleString()} กำลังจะโต!`
+                          : `${treeTotal.toLocaleString()}/${stageGoal.toLocaleString()} · ${remaining.toLocaleString()} to grow`
+                        : `${treeTotal.toLocaleString()} ${isTh ? "พลังปุ๋ย" : "power"}`}
+                    </span>
+                  </span>
                 </span>
-                <span className="tabular-nums block text-[11px] text-[#64748B]">
-                  {Math.max(totalBuzzes, totalHelpedCount).toLocaleString()} / 10,000 Buzz
-                </span>
-              </span>
-            </span>
-            <ArrowRight className="h-4 w-4 shrink-0 text-[#64748B]" aria-hidden="true" />
-          </Link>
+                {pendingFert > 0 ? (
+                  <span className="tabular-nums shrink-0 rounded-full bg-[#188038] px-2.5 py-1 text-[10px] font-bold text-white">
+                    {isTh ? `ใส่ปุ๋ย +${pendingFert}` : `+${pendingFert}`}
+                  </span>
+                ) : (
+                  <ArrowRight
+                    className="h-4 w-4 shrink-0 text-[#64748B]"
+                    aria-hidden="true"
+                  />
+                )}
+              </Link>
+            );
+          })()}
 
           {/* First-Time User Quick 3-Step Guide (Auto-Hides After First Buzz) */}
           {totalHelpedCount === 0 ? (

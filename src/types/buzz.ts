@@ -261,6 +261,7 @@ export interface UserPrestigeSummary {
   isThroneSovereign: boolean;
   myUniversityRank: number | null;
   myBossRank: number | null;
+  treeFertilizerPoured?: number;
 }
 
 export interface LandingActiveAvatar {
@@ -448,6 +449,15 @@ export interface RivalAlertInfo {
 
 export type StoryCardKind = "PROFILE" | "LEADERBOARD" | "UNIVERSITY" | "GACHA";
 
+export interface StoryLeaderboardRow {
+  rank: number;
+  name: string;
+  subtitle?: string;
+  score: number;
+  avatarUrl?: string | null;
+  isHighlight?: boolean;
+}
+
 export interface StoryCardPayload {
   kind: StoryCardKind;
   eyebrow: string;
@@ -461,6 +471,9 @@ export interface StoryCardPayload {
   badges?: string[];
   secondaryMetric?: string;
   shareUrl?: string;
+  leaderboardRows?: StoryLeaderboardRow[];
+  communityMembersCount?: number;
+  communityCampusesCount?: number;
 }
 
 

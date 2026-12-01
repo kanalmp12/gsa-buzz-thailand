@@ -1122,5 +1122,171 @@ dialog.gsa-dialog[open]:where(:not([data-closing]))::backdrop {
   & .hover\:text-\[\#1A1A18\]:hover {
     color: var(--ink-primary);
   }
+
+  /* Dark Mode Championship Throne Stage (Obsidian Gold appears ONLY in Dark Mode) */
+  & .gsa-throne-stage {
+    background: linear-gradient(180deg, #0b1220 0%, #0f172a 100%);
+    border-color: #1e293b;
+  }
+
+  & .gsa-throne-pedestal-1 {
+    background: linear-gradient(180deg, #2a1f0a 0%, #1b170f 55%, #0f172a 100%);
+    border-color: rgba(245, 158, 11, 0.7);
+    box-shadow: 0 12px 32px -12px rgba(245, 158, 11, 0.38);
+  }
+
+  & .gsa-throne-pedestal-2 {
+    background: linear-gradient(180deg, rgba(30, 41, 59, 0.92) 0%, #0f172a 100%);
+    border-color: rgba(148, 163, 184, 0.3);
+  }
+
+  & .gsa-throne-pedestal-3 {
+    background: linear-gradient(180deg, #251a13 0%, #0f172a 100%);
+    border-color: rgba(217, 119, 6, 0.4);
+  }
+
+  & .gsa-ace-card-1 {
+    background: linear-gradient(135deg, #0f172a 0%, #151e34 55%, #231c0d 100%);
+    border-color: rgba(245, 158, 11, 0.65);
+  }
+
+  & .gsa-ace-card-2 {
+    background: linear-gradient(180deg, #162033 0%, #111827 100%);
+    border-color: rgba(148, 163, 184, 0.35);
+  }
+
+  & .gsa-ace-card-3 {
+    background: linear-gradient(180deg, #221912 0%, #111827 100%);
+    border-color: rgba(217, 119, 6, 0.4);
+  }
 }
+
+/* =========================================================================
+   Phase A.2: Light-Mode White Editorial Championship Throne & Aces
+   (Clean Ivory/White in Light Mode; Dark Mode transitions to Obsidian Gold above)
+   ========================================================================= */
+.gsa-throne-stage {
+  background: linear-gradient(180deg, #ffffff 0%, #fcfcfd 100%);
+  border-color: #e2e8f0;
+}
+
+.gsa-throne-pedestal-1 {
+  background: linear-gradient(180deg, #fffdf4 0%, #fef7e0 100%);
+  border-color: rgba(245, 158, 11, 0.65);
+  box-shadow: 0 10px 26px -14px rgba(217, 119, 6, 0.32);
+}
+
+.gsa-throne-pedestal-2 {
+  background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%);
+  border-color: #cbd5e1;
+}
+
+.gsa-throne-pedestal-3 {
+  background: linear-gradient(180deg, #ffffff 0%, #fff7ed 100%);
+  border-color: #fdba74;
+}
+
+.gsa-ace-card-1 {
+  background: linear-gradient(160deg, #ffffff 0%, #fffdf2 58%, #fef7e0 100%);
+  border-color: rgba(245, 158, 11, 0.7);
+  box-shadow: 0 12px 28px -16px rgba(217, 119, 6, 0.28);
+}
+
+.gsa-ace-card-2 {
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+  border-color: #cbd5e1;
+}
+
+.gsa-ace-card-3 {
+  background: linear-gradient(180deg, #ffffff 0%, #fff7ed 100%);
+  border-color: #fdba74;
+}
+
+/* Collector Frame Shimmer Sweep & Micro-Sparkles */
+@keyframes gsa-shimmer-sweep {
+  0% {
+    transform: translateX(-140%) skewX(-22deg);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.75;
+  }
+  55%,
+  100% {
+    transform: translateX(220%) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+@keyframes gsa-fertilizer-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.75);
+  }
+  25% {
+    opacity: 1;
+    transform: translateY(-6px) scale(1.08);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-48px) scale(0.9);
+  }
+}
+
+@keyframes gsa-tree-grow-pop {
+  0% {
+    transform: scale(1);
+  }
+  38% {
+    transform: scale(1.06) translateY(-3px);
+  }
+  100% {
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes gsa-rank-highlight {
+  0% {
+    box-shadow: inset 3px 0 0 0 #188038;
+  }
+  100% {
+    box-shadow: inset 0 0 0 0 transparent;
+  }
+}
+
+.gsa-flair-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .gsa-flair-shimmer::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    width: 45%;
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgba(255, 255, 255, 0.55) 50%,
+      transparent 100%
+    );
+    animation: gsa-shimmer-sweep 3.8s ease-in-out infinite;
+    pointer-events: none;
+  }
+
+  .gsa-fertilizer-float {
+    animation: gsa-fertilizer-rise 900ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+
+  .gsa-tree-grow-pop {
+    animation: gsa-tree-grow-pop 420ms ease-out;
+    animation-timing-function: linear(0, 0.5 18%, 1.09 42%, 0.97 68%, 1);
+  }
+
+  .gsa-rank-climb-flash {
+    animation: gsa-rank-highlight 1.8s ease-out both;
+  }
+}
+
 

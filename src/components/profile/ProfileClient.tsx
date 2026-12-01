@@ -45,7 +45,7 @@ import {
 import { UniversityCombobox } from "@/components/shared/UniversityCombobox";
 import { SocialLinksEditor } from "@/components/shared/SocialLinksEditor";
 import { SquadReferralButton } from "@/components/shared/SquadReferralButton";
-import { UserAvatar } from "@/components/shared/UserAvatar";
+import { FrameFlairBadge, UserAvatar } from "@/components/shared/UserAvatar";
 import { useAppShell } from "@/components/shell/AppShellContext";
 import { ThemeModeSegmented } from "@/components/shell/ThemeContext";
 import { AchievementsShowcase } from "./AchievementsShowcase";
@@ -319,6 +319,7 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
                 name={profile.nickname || profile.email}
                 size="xl"
                 frame={equippedFrame}
+                seatNumber={prestige.foundingSeatNumber}
               />
 
               <div className="flex flex-col gap-1">
@@ -326,6 +327,11 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
                   <span className="thai-safe text-lg font-medium text-[#1A1A18]">
                     {profile.nickname || t.nav.newMember}
                   </span>
+                  <FrameFlairBadge
+                    frame={equippedFrame}
+                    seatNumber={prestige.foundingSeatNumber}
+                    locale={locale}
+                  />
                   <span className="tabular-nums rounded-md bg-[#E8F0FE] px-2 py-1 text-xs font-medium text-[#174EA6]">
                     {profile.gsa_id || t.profile.notSet}
                   </span>

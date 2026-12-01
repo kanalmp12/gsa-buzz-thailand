@@ -15,6 +15,7 @@ export interface GsaUserMeta {
   bonusPoints: number;
   equippedFrame?: AvatarFrameId;
   referredBy?: string;
+  treeFertilizerPoured?: number;
   reactions: Record<string, string>;
   peerComments: GsaPeerCommentMeta[];
   updatedAt: string;
@@ -26,6 +27,7 @@ export function extractGsaUserMeta(rawSocialLinks: unknown): GsaUserMeta {
     bonusPoints: 0,
     equippedFrame: "none",
     referredBy: undefined,
+    treeFertilizerPoured: 0,
     reactions: {},
     peerComments: [],
     updatedAt: "",
@@ -67,6 +69,10 @@ export function extractGsaUserMeta(rawSocialLinks: unknown): GsaUserMeta {
         bonusPoints: Math.max(0, Math.floor(Number(rec.bonusPoints ?? 0) || 0)),
         equippedFrame: sanitizeAvatarFrameId(rec.equippedFrame),
         referredBy: rawReferredBy,
+        treeFertilizerPoured: Math.max(
+          0,
+          Math.floor(Number(rec.treeFertilizerPoured ?? 0) || 0),
+        ),
         reactions,
         peerComments,
         updatedAt: typeof rec.updatedAt === "string" ? rec.updatedAt : "",
@@ -115,6 +121,7 @@ export function attachExistingGsaMeta(
     meta.bonusPoints > 0 ||
     (meta.equippedFrame && meta.equippedFrame !== "none") ||
     Boolean(meta.referredBy) ||
+    (meta.treeFertilizerPoured ?? 0) > 0 ||
     Object.keys(meta.reactions).length > 0 ||
     meta.peerComments.length > 0;
   if (!hasMeta) return cleanLinks;

@@ -312,6 +312,254 @@ export async function renderEditorialStoryCard(
   ctx.lineTo(WIDTH - 108, 210);
   ctx.stroke();
 
+  // =========================================================================
+  // VIRAL TOP 10 LEADERBOARD + TOP 3 PODIUM POSTER MODE
+  // =========================================================================
+  if (payload.leaderboardRows && payload.leaderboardRows.length >= 2) {
+    const rows = payload.leaderboardRows.slice(0, 10);
+    const top3 = rows.slice(0, 3);
+    const restRows = rows.slice(3, 10);
+
+    const top3Images = await Promise.all(
+      top3.map((r) =>
+        r.avatarUrl ? loadProxiedImage(r.avatarUrl) : Promise.resolve(null),
+      ),
+    );
+
+    const eyText = payload.eyebrow.toUpperCase();
+    ctx.font = `700 22px ${FONT_STACK}`;
+    const eyW = Math.min(WIDTH - 220, ctx.measureText(eyText).width + 52);
+    ctx.fillStyle = accentPillBg;
+    drawRoundedRect(ctx, (WIDTH - eyW) / 2, 232, eyW, 46, 23);
+    ctx.fill();
+    ctx.fillStyle = accent;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(eyText, WIDTH / 2, 256);
+
+    ctx.fillStyle = ink;
+    ctx.font = `800 42px ${FONT_STACK}`;
+    const titleLines = wrapTextLines(ctx, payload.headline, WIDTH - 180, 2);
+    titleLines.forEach((line, i) => {
+      ctx.fillText(line, WIDTH / 2, 322 + i * 50);
+    });
+
+    ctx.fillStyle = muted;
+    ctx.font = `500 24px ${FONT_STACK}`;
+    ctx.fillText(
+      payload.subline.slice(0, 62),
+      WIDTH / 2,
+      titleLines.length > 1 ? 416 : 372,
+    );
+
+    // 3-Step Podium | #2 | #1 | #3 |
+    const podiumBaseY = 796;
+    const slots = [
+      {
+        idx: 1,
+        x: 112,
+        w: 266,
+        h: 196,
+        medalBg: isDark ? "#334155" : "#E2E8F0",
+        medalInk: isDark ? "#F8FAFC" : "#0F172A",
+        pedBg: isDark ? "rgba(255,255,255,0.06)" : "#F8FAFC",
+        pedBorder: isDark ? "rgba(148,163,184,0.3)" : "#CBD5E1",
+      },
+      {
+        idx: 0,
+        x: 398,
+        w: 284,
+        h: 254,
+        medalBg: "#FBBC04",
+        medalInk: "#451A03",
+        pedBg: isDark ? "rgba(251,188,4,0.16)" : "#FFFDF2",
+        pedBorder: "#F59E0B",
+      },
+      {
+        idx: 2,
+        x: 702,
+        w: 266,
+        h: 162,
+        medalBg: isDark ? "#9A3412" : "#FED7AA",
+        medalInk: isDark ? "#FFEDD5" : "#7C2D12",
+        pedBg: isDark ? "rgba(217,119,6,0.10)" : "#FFF7ED",
+        pedBorder: isDark ? "rgba(217,119,6,0.4)" : "#FDBA74",
+      },
+    ];
+
+    for (const s of slots) {
+      const entry = top3[s.idx];
+      if (!entry) continue;
+      const cx = s.x + s.w / 2;
+      const topY = podiumBaseY - s.h;
+
+      ctx.fillStyle = s.pedBg;
+      drawRoundedRect(ctx, s.x, topY, s.w, s.h, 28);
+      ctx.fill();
+      ctx.strokeStyle = entry.isHighlight ? "#1A73E8" : s.pedBorder;
+      ctx.lineWidth = entry.isHighlight ? 4 : s.idx === 0 ? 3 : 2;
+      ctx.stroke();
+
+      const avR = s.idx === 0 ? 52 : 42;
+      const avY = topY - avR - 14;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, avY, avR + 5, 0, Math.PI * 2);
+      ctx.fillStyle = s.idx === 0 ? "#FBBC04" : s.pedBorder;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(cx, avY, avR, 0, Math.PI * 2);
+      ctx.clip();
+      const img = top3Images[s.idx];
+      if (img) {
+        const aspect = img.width / Math.max(1, img.height);
+        const dw = aspect > 1 ? avR * 2 * aspect : avR * 2;
+        const dh = aspect > 1 ? avR * 2 : (avR * 2) / Math.max(0.1, aspect);
+        ctx.drawImage(img, cx - dw / 2, avY - dh / 2, dw, dh);
+      } else {
+        ctx.fillStyle = s.medalBg;
+        ctx.fillRect(cx - avR, avY - avR, avR * 2, avR * 2);
+        ctx.fillStyle = s.medalInk;
+        ctx.font = `800 ${s.idx === 0 ? 30 : 24}px ${FONT_STACK}`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(getInitials(entry.name), cx, avY + 2);
+      }
+      ctx.restore();
+
+      ctx.fillStyle = s.medalBg;
+      drawRoundedRect(ctx, cx - 34, topY + 18, 68, 34, 17);
+      ctx.fill();
+      ctx.fillStyle = s.medalInk;
+      ctx.font = `800 20px ${FONT_STACK}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(`#${entry.rank}`, cx, topY + 36);
+
+      ctx.fillStyle = ink;
+      ctx.font = `700 ${s.idx === 0 ? 24 : 21}px ${FONT_STACK}`;
+      const nameText =
+        entry.name.length > 15 ? `${entry.name.slice(0, 14)}…` : entry.name;
+      ctx.fillText(nameText, cx, topY + 86);
+
+      if (entry.subtitle) {
+        ctx.fillStyle = muted;
+        ctx.font = `500 17px ${FONT_STACK}`;
+        const subText =
+          entry.subtitle.length > 18
+            ? `${entry.subtitle.slice(0, 17)}…`
+            : entry.subtitle;
+        ctx.fillText(subText, cx, topY + 116);
+      }
+
+      ctx.fillStyle = s.idx === 0 ? accent : ink;
+      ctx.font = `800 ${s.idx === 0 ? 32 : 26}px ${FONT_STACK}`;
+      ctx.fillText(
+        `${entry.score.toLocaleString()} PTS`,
+        cx,
+        podiumBaseY - 26,
+      );
+    }
+
+    const listTopY = 828;
+    const rowH = 98;
+    const listX = 108;
+    const listW = WIDTH - 216;
+
+    restRows.forEach((entry, idx) => {
+      const y = listTopY + idx * (rowH + 10);
+      const isMe = Boolean(entry.isHighlight);
+
+      ctx.fillStyle = isMe
+        ? isDark
+          ? "rgba(26, 115, 232, 0.25)"
+          : "#EFF6FF"
+        : cardBg;
+      drawRoundedRect(ctx, listX, y, listW, rowH, 24);
+      ctx.fill();
+      ctx.strokeStyle = isMe ? "#1A73E8" : cardBorder;
+      ctx.lineWidth = isMe ? 3 : 2;
+      ctx.stroke();
+
+      ctx.fillStyle = isMe ? "#1A73E8" : muted;
+      ctx.font = `800 28px ${FONT_STACK}`;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText(`#${entry.rank}`, listX + 28, y + rowH / 2);
+
+      ctx.fillStyle = ink;
+      ctx.font = `700 26px ${FONT_STACK}`;
+      const cleanName =
+        entry.name.length > 24 ? `${entry.name.slice(0, 23)}…` : entry.name;
+      ctx.fillText(
+        cleanName,
+        listX + 108,
+        entry.subtitle ? y + 36 : y + rowH / 2,
+      );
+
+      if (entry.subtitle) {
+        ctx.fillStyle = muted;
+        ctx.font = `500 19px ${FONT_STACK}`;
+        const cleanSub =
+          entry.subtitle.length > 30
+            ? `${entry.subtitle.slice(0, 29)}…`
+            : entry.subtitle;
+        ctx.fillText(cleanSub, listX + 108, y + 68);
+      }
+
+      if (isMe) {
+        ctx.fillStyle = "#1A73E8";
+        drawRoundedRect(ctx, listX + listW - 268, y + 31, 84, 36, 18);
+        ctx.fill();
+        ctx.fillStyle = "#FFFFFF";
+        ctx.font = `800 17px ${FONT_STACK}`;
+        ctx.textAlign = "center";
+        ctx.fillText("YOU", listX + listW - 226, y + 50);
+      }
+
+      ctx.fillStyle = isMe ? "#1A73E8" : ink;
+      ctx.font = `800 28px ${FONT_STACK}`;
+      ctx.textAlign = "right";
+      ctx.fillText(
+        `${entry.score.toLocaleString()}`,
+        listX + listW - 28,
+        y + rowH / 2,
+      );
+    });
+
+    const footerY = 1660;
+    ctx.fillStyle = accentPillBg;
+    drawRoundedRect(ctx, 108, footerY, WIDTH - 216, 114, 30);
+    ctx.fill();
+
+    const members = payload.communityMembersCount ?? rows.length;
+    const campuses = payload.communityCampusesCount ?? 0;
+    const socialProofLine =
+      campuses > 0
+        ? `GSA THAILAND LIVE · เล่นอยู่จริง ${members} คน จาก ${campuses} สถาบัน`
+        : `GSA THAILAND LIVE · มีเพื่อนร่วมแข่งขัน ${members} คน`;
+
+    ctx.fillStyle = ink;
+    ctx.font = `800 24px ${FONT_STACK}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(socialProofLine, WIDTH / 2, footerY + 40);
+
+    ctx.fillStyle = accent;
+    ctx.font = `700 22px ${FONT_STACK}`;
+    ctx.fillText(
+      payload.shareUrl || "gsa-buzz-thailand.vercel.app",
+      WIDTH / 2,
+      footerY + 80,
+    );
+
+    const dataUrl = canvas.toDataURL("image/png");
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob((b) => resolve(b), "image/png"),
+    );
+    return { dataUrl, blob };
+  }
+
   // 3. Eyebrow Category Pill
   ctx.textAlign = "center";
   const eyebrowText = payload.eyebrow.toUpperCase();
