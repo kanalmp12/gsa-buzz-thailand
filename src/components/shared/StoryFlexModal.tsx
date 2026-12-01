@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Download, Loader2, Share2, X } from "lucide-react";
+import { Check, Copy, Download, Loader2, Share2, Sparkles, X } from "lucide-react";
 import {
   renderEditorialStoryCard,
   type StoryCardTheme,
@@ -17,6 +17,16 @@ interface StoryFlexModalProps {
   onClose: () => void;
 }
 
+const THEME_OPTIONS: Array<{
+  id: StoryCardTheme;
+  label: string;
+  swatch: string;
+}> = [
+  { id: "paper", label: "Ivory Gold", swatch: "bg-[#FBF8F1] border-[#D97706]" },
+  { id: "ink", label: "Midnight", swatch: "bg-[#0A0F1E] border-[#FBBC04]" },
+  { id: "campus", label: "Campus", swatch: "bg-[#1A73E8] border-[#60A5FA]" },
+];
+
 export function StoryFlexModal({
   open,
   payload,
@@ -25,11 +35,13 @@ export function StoryFlexModal({
   onStoryShared,
   onClose,
 }: StoryFlexModalProps) {
-  const [theme, setTheme] = useState<StoryCardTheme>("paper");
+  const isTh = locale === "th";
+  const [theme, setTheme] = useState<StoryCardTheme>("ink");
   const [previewUrl, setPreviewUrl] = useState<string>("");
   const [pngBlob, setPngBlob] = useState<Blob | null>(null);
   const [rendering, setRendering] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [copiedCaption, setCopiedCaption] = useState(false);
 
   useEffect(() => {
     if (!open || !payload) return;
@@ -55,6 +67,19 @@ export function StoryFlexModal({
   if (!open || !payload) return null;
 
   const fileName = `gsa-buzz-story-${payload.kind.toLowerCase()}.png`;
+  const shareCaption = isTh
+    ? `${payload.headline} — ${payload.subline} มาช่วยกันแบกมหาลัยใน GSA Buzz Thailand กัน! #GSABuzzThailand #TeamGoogle #GoogleStudentAmbassador`
+    : `${payload.headline} — ${payload.subline} Join us on GSA Buzz Thailand! #GSABuzzThailand #TeamGoogle`;
+
+  const handleCopyCaption = async () => {
+    try {
+      await navigator.clipboard?.writeText(shareCaption);
+    } catch {
+      // ignore
+    }
+    setCopiedCaption(true);
+    window.setTimeout(() => setCopiedCaption(false), 2200);
+  };
 
   const handleDownload = () => {
     if (!previewUrl) return;
@@ -66,9 +91,9 @@ export function StoryFlexModal({
     document.body.removeChild(link);
     onStoryShared?.();
     setStatusMessage(
-      locale === "th"
-        ? "บันทึกรูป PNG 9:16 แล้ว พร้อมโพสต์ลง IG Story"
-        : "Saved 9:16 PNG — ready to post to IG Story",
+      isTh
+        ? "บันทึกรูป 9:16 HD แล้ว! โพสต์ลง IG Story ได้เลย"
+        : "Saved 9:16 HD PNG — ready to post to IG Story!",
     );
   };
 
@@ -89,16 +114,16 @@ export function StoryFlexModal({
         await navigator.share({
           files: [file],
           title: "GSA Buzz Thailand",
-          text: `${payload.headline} — GSA Buzz Thailand`,
+          text: shareCaption,
         });
         onStoryShared?.();
         setStatusMessage(
-          locale === "th" ? "เปิดหน้าต่างแชร์เรียบร้อย" : "Share sheet opened",
+          isTh ? "เปิดหน้าต่างแชร์เรียบร้อย" : "Share sheet opened",
         );
         return;
       }
     } catch {
-      // User dismissed share sheet or browser lacks file share support -> fall back cleanly
+      // Fall back to direct download
     }
 
     handleDownload();
@@ -106,98 +131,92 @@ export function StoryFlexModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/60 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
-      aria-label={locale === "th" ? "แชร์ลง IG Story" : "Share to IG Story"}
+      aria-label={isTh ? "แชร์ลง IG Story" : "Share to IG Story"}
       onClick={onClose}
     >
       <div
-        className="flex max-h-[92vh] w-full max-w-[440px] flex-col overflow-hidden rounded-2xl border border-black/5 bg-white shadow-[0_24px_64px_rgba(15,23,42,0.18)]"
+        className="flex max-h-[92vh] w-full max-w-[460px] flex-col overflow-hidden rounded-3xl border border-black/8 bg-white shadow-[0_28px_80px_rgba(15,23,42,0.28)]"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Minimal Editorial Header */}
-        <div className="flex items-center justify-between gap-3 border-b border-black/5 px-5 py-4">
-          <div className="flex flex-col gap-0.5">
+        {/* Crisp Editorial Header */}
+        <div className="flex items-center justify-between gap-3 border-b border-[#F1F5F9] px-5 py-4">
+          <div className="flex flex-col gap-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="thai-safe text-base font-bold text-[#111315]">
-                {locale === "th" ? "การ์ดแชร์ลง IG Story" : "Editorial Story Card"}
+              <h2 className="thai-safe text-base font-bold text-[#0F172A]">
+                {isTh ? "การ์ดแชร์ลง IG Story" : "IG Story Poster"}
               </h2>
               <span
-                className={`thai-safe rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                className={`thai-safe inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
                   bonusClaimedToday
                     ? "bg-[#E6F4EA] text-[#137333]"
                     : "bg-[#FEF7E0] text-[#9A4A00]"
                 }`}
               >
-                {bonusClaimedToday
-                  ? locale === "th"
-                    ? "รับ +15 แต้มวันนี้แล้ว"
-                    : "+15 pts claimed today"
-                  : locale === "th"
-                    ? "แชร์รับทันที +15 แต้ม"
-                    : "Share for +15 pts"}
+                <Sparkles className="h-3 w-3" aria-hidden="true" />
+                <span>
+                  {bonusClaimedToday
+                    ? isTh
+                      ? "รับแต้มแชร์วันนี้แล้ว"
+                      : "Daily bonus claimed"
+                    : isTh
+                      ? "แชร์รับ +10 แต้ม & ปลดล็อกกรอบ"
+                      : "Share for +10 pts & Frame"}
+                </span>
               </span>
             </div>
             <p className="thai-safe text-xs text-[#64748B]">
-              {locale === "th"
-                ? "ขนาด 9:16 HD (1080×1920) พร้อมโพสต์ทันที"
-                : "9:16 HD (1080×1920) ready for Instagram Story"}
+              {isTh
+                ? "เลือกสไตล์ที่ชอบแล้วแชร์ลงสตอรี่ได้เลย (1080×1920 HD)"
+                : "Choose a designer style and post directly (1080×1920 HD)"}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-black/5 bg-[#FAF9F6] text-[#475569] transition-colors hover:bg-[#F1F5F9] hover:text-[#111315]"
+            className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] transition-colors hover:bg-[#F1F5F9] hover:text-[#0F172A]"
           >
-            <X className="h-4 w-4 stroke-[1.75]" />
+            <X className="h-4 w-4 stroke-[2]" />
           </button>
         </div>
 
-        {/* Theme Switcher + Crisp 9:16 Preview */}
+        {/* Theme Switcher + Elevated 9:16 Poster Preview */}
         <div className="flex flex-1 flex-col items-center gap-4 overflow-y-auto px-5 py-5">
-          {/* Editorial Theme Toggle */}
-          <div className="inline-flex items-center gap-1 rounded-full border border-black/5 bg-[#FAF9F6] p-1">
-            <button
-              type="button"
-              onClick={() => setTheme("paper")}
-              className={`thai-safe inline-flex min-h-[34px] items-center gap-2 rounded-full px-3.5 text-xs font-semibold transition-colors ${
-                theme === "paper"
-                  ? "bg-white text-[#111315] shadow-[0_1px_3px_rgba(0,0,0,0.08)]"
-                  : "text-[#64748B] hover:text-[#111315]"
-              }`}
-            >
-              <span
-                className="h-3 w-3 rounded-full border border-black/15 bg-[#FAF9F6]"
-                aria-hidden="true"
-              />
-              <span>{locale === "th" ? "Warm Paper" : "Warm Paper"}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setTheme("ink")}
-              className={`thai-safe inline-flex min-h-[34px] items-center gap-2 rounded-full px-3.5 text-xs font-semibold transition-colors ${
-                theme === "ink"
-                  ? "bg-[#111315] text-white shadow-[0_1px_3px_rgba(0,0,0,0.18)]"
-                  : "text-[#64748B] hover:text-[#111315]"
-              }`}
-            >
-              <span
-                className="h-3 w-3 rounded-full border border-white/25 bg-[#111315]"
-                aria-hidden="true"
-              />
-              <span>{locale === "th" ? "Deep Charcoal" : "Deep Charcoal"}</span>
-            </button>
+          {/* 3-Theme Designer Picker */}
+          <div className="inline-flex items-center gap-1 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] p-1">
+            {THEME_OPTIONS.map((opt) => {
+              const active = theme === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setTheme(opt.id)}
+                  className={`thai-safe inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-all ${
+                    active
+                      ? "bg-[#0F172A] text-white shadow-sm"
+                      : "text-[#475569] hover:text-[#0F172A]"
+                  }`}
+                >
+                  <span
+                    className={`h-3 w-3 rounded-full border ${opt.swatch}`}
+                    aria-hidden="true"
+                  />
+                  <span>{opt.label}</span>
+                </button>
+              );
+            })}
           </div>
 
-          {/* 9:16 Live Preview Frame */}
-          <div className="relative aspect-[9/16] w-full max-w-[260px] overflow-hidden rounded-2xl border border-black/8 bg-[#FAF9F6] shadow-[0_12px_36px_rgba(15,23,42,0.10)]">
+          {/* Sleek Phone-Aspect 9:16 Poster Stage */}
+          <div className="relative aspect-[9/16] w-full max-w-[270px] overflow-hidden rounded-[28px] border-[4px] border-[#0F172A]/10 bg-[#0A0F1E] shadow-[0_20px_50px_-12px_rgba(15,23,42,0.28)]">
             {rendering || !previewUrl ? (
-              <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-[#64748B]">
-                <Loader2 className="h-5 w-5 animate-spin stroke-[1.75]" />
+              <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-white/70">
+                <Loader2 className="h-6 w-6 animate-spin stroke-[1.75]" />
                 <span className="thai-safe text-xs">
-                  {locale === "th" ? "กำลังสร้างการ์ด..." : "Rendering card..."}
+                  {isTh ? "กำลังสร้างโปสเตอร์ HD..." : "Rendering HD poster..."}
                 </span>
               </div>
             ) : (
@@ -210,34 +229,54 @@ export function StoryFlexModal({
             )}
           </div>
 
+          {/* 1-Click Copy Caption Helper */}
+          <button
+            type="button"
+            onClick={() => void handleCopyCaption()}
+            className="thai-safe inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 text-xs font-medium text-[#475569] transition-colors hover:bg-[#F1F5F9] hover:text-[#0F172A]"
+          >
+            {copiedCaption ? (
+              <Check className="h-3.5 w-3.5 text-[#188038] stroke-[2.2]" aria-hidden="true" />
+            ) : (
+              <Copy className="h-3.5 w-3.5 stroke-[1.75]" aria-hidden="true" />
+            )}
+            <span>
+              {copiedCaption
+                ? isTh
+                  ? "คัดลอกแคปชัน & แฮชแท็กแล้ว!"
+                  : "Caption & hashtags copied!"
+                : isTh
+                  ? "คัดลอกแคปชัน + #GSABuzzThailand"
+                  : "Copy caption + #GSABuzzThailand"}
+            </span>
+          </button>
+
           {statusMessage ? (
-            <p className="thai-safe text-center text-xs font-medium text-[#188038]">
+            <p className="thai-safe text-center text-xs font-semibold text-[#188038]">
               {statusMessage}
             </p>
           ) : null}
         </div>
 
         {/* Clean Action Footer */}
-        <div className="flex flex-col gap-2 border-t border-black/5 bg-[#FAF9F6] px-5 py-4 sm:flex-row">
+        <div className="flex flex-col gap-2 border-t border-[#F1F5F9] bg-[#F8FAFC] px-5 py-4 sm:flex-row">
           <button
             type="button"
             disabled={rendering || !previewUrl}
-            onClick={handleNativeShare}
-            className="thai-safe inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-full bg-[#111315] px-5 text-xs font-semibold text-white transition-colors hover:bg-[#1E293B] disabled:opacity-50"
+            onClick={() => void handleNativeShare()}
+            className="thai-safe inline-flex min-h-[46px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-full bg-[#0F172A] px-5 text-xs font-semibold text-white transition-colors hover:bg-[#1E293B] disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <Share2 className="h-4 w-4 stroke-[1.75]" aria-hidden="true" />
-            <span>
-              {locale === "th" ? "แชร์ลง IG Story" : "Share to IG Story"}
-            </span>
+            <Share2 className="h-4 w-4 stroke-[2]" aria-hidden="true" />
+            <span>{isTh ? "แชร์ลง IG Story" : "Share to IG Story"}</span>
           </button>
           <button
             type="button"
             disabled={rendering || !previewUrl}
             onClick={handleDownload}
-            className="thai-safe inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full border border-black/10 bg-white px-4 text-xs font-semibold text-[#111315] transition-colors hover:bg-[#F8FAFC] disabled:opacity-50"
+            className="thai-safe inline-flex min-h-[46px] cursor-pointer items-center justify-center gap-2 rounded-full border border-[#CBD5E1] bg-white px-4 text-xs font-semibold text-[#0F172A] transition-colors hover:bg-[#F1F5F9] disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <Download className="h-4 w-4 stroke-[1.75]" aria-hidden="true" />
-            <span>{locale === "th" ? "บันทึก PNG" : "Save PNG"}</span>
+            <Download className="h-4 w-4 stroke-[2]" aria-hidden="true" />
+            <span>{isTh ? "บันทึก PNG" : "Save PNG"}</span>
           </button>
         </div>
       </div>

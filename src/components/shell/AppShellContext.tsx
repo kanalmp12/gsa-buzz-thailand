@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext } from "react";
+import type { AvatarFrameId } from "@/lib/avatar-frames";
 import type { DailyHabitState } from "@/lib/local-backup";
 import type {
   ClipItem,
@@ -26,6 +27,8 @@ export interface ShowToastOptions {
 export interface AppShellContextValue {
   profile: UserProfile;
   setProfile: (next: UserProfile) => void;
+  equippedFrame: AvatarFrameId;
+  equipFrame: (frameId: AvatarFrameId) => void;
   myClips: ClipItem[];
   setMyClips: React.Dispatch<React.SetStateAction<ClipItem[]>>;
   weeklySupportCount: number;

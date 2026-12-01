@@ -487,7 +487,7 @@ export function getLocalPendingBonusPoints(uid: string): number {
     (backup.gachaBonusPoints || 0) +
     (backup.shadowBoostBonusPoints || 0) +
     (backup.claimedGiftBonusPoints || 0);
-  return Math.max(0, gross - getSyncedBonusBaseline(uid));
+  return Math.min(40, Math.max(0, gross - getSyncedBonusBaseline(uid)));
 }
 
 const SYNCED_PTS_KEY = "gsa_buzz_synced_pts_v1";
@@ -2201,7 +2201,9 @@ export function awardBeeReactionPoints(uid: string, myUniversity?: string | null
 }
 
 const STORY_SHARE_BONUS_KEY = "gsa_buzz_story_share_v1";
-export const STORY_SHARE_DAILY_POINTS = 15;
+const STORY_SHARED_EVER_KEY = "gsa_buzz_story_shared_ever_v1";
+const EQUIPPED_FRAME_KEY = "gsa_buzz_equipped_frame_v1";
+export const STORY_SHARE_DAILY_POINTS = 10;
 
 export function hasClaimedStoryShareToday(uid: string): boolean {
   if (typeof window === "undefined" || !uid) return false;
@@ -2215,18 +2217,60 @@ export function hasClaimedStoryShareToday(uid: string): boolean {
   }
 }
 
-/** Awards +15 University Points once per Bangkok day when sharing/saving an IG Story card. */
+export function hasEverSharedStory(uid: string): boolean {
+  if (typeof window === "undefined" || !uid) return false;
+  try {
+    return (
+      window.localStorage.getItem(`${STORY_SHARED_EVER_KEY}:${uid}`) === "1" ||
+      hasClaimedStoryShareToday(uid)
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function getLocalEquippedFrame(uid: string): string {
+  if (typeof window === "undefined" || !uid) return "none";
+  try {
+    return window.localStorage.getItem(`${EQUIPPED_FRAME_KEY}:${uid}`) || "none";
+  } catch {
+    return "none";
+  }
+}
+
+export function setLocalEquippedFrame(uid: string, frameId: string): void {
+  if (typeof window === "undefined" || !uid) return;
+  try {
+    window.localStorage.setItem(`${EQUIPPED_FRAME_KEY}:${uid}`, frameId);
+  } catch {
+    // ignore
+  }
+}
+
+/** Awards +10 University Points once per Bangkok day when sharing/saving an IG Story card & unlocks Story Halo frame. */
 export function recordStoryShareBonus(
   uid: string,
   myUniversity?: string | null,
-): { awarded: boolean; points: number } {
-  if (typeof window === "undefined" || !uid) return { awarded: false, points: 0 };
+): { awarded: boolean; points: number; unlockedStoryFrame: boolean } {
+  if (typeof window === "undefined" || !uid) {
+    return { awarded: false, points: 0, unlockedStoryFrame: false };
+  }
   const today = getBangkokDateString();
-  if (hasClaimedStoryShareToday(uid)) return { awarded: false, points: 0 };
+  const alreadySharedEver = hasEverSharedStory(uid);
+  try {
+    window.localStorage.setItem(`${STORY_SHARED_EVER_KEY}:${uid}`, "1");
+  } catch {
+    // ignore
+  }
+  const unlockedStoryFrame = !alreadySharedEver;
+
+  if (hasClaimedStoryShareToday(uid)) {
+    return { awarded: false, points: 0, unlockedStoryFrame };
+  }
   try {
     window.localStorage.setItem(`${STORY_SHARE_BONUS_KEY}:${uid}`, today);
   } catch {
-    return { awarded: false, points: 0 };
+    return { awarded: false, points: 0, unlockedStoryFrame };
   }
   const store = readStore();
   const current = normalizeEntry(store[uid]);
@@ -2244,6 +2288,10 @@ export function recordStoryShareBonus(
     updated_at: new Date().toISOString(),
   };
   writeStore(store);
-  return { awarded: true, points: STORY_SHARE_DAILY_POINTS };
+  return {
+    awarded: true,
+    points: STORY_SHARE_DAILY_POINTS,
+    unlockedStoryFrame,
+  };
 }
 

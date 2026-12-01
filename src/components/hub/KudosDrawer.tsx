@@ -189,7 +189,7 @@ export function KudosDrawer({
     const basePts = isRetro
       ? BUZZ_MORE_RETRO_POINTS
       : BUZZ_MORE_STANDARD_POINTS;
-    const expectedPts = isBounty ? basePts * 2 : basePts;
+    const expectedPts = isBounty ? basePts + 5 : basePts;
 
       // Local-only Shadow Boost clips don't have a Postgres UUID — confirm immediately
     if (clip.clip_id.startsWith("shadow-") || clip.clip_id.startsWith("local-")) {

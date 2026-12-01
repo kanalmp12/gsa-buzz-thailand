@@ -106,7 +106,7 @@ function request(id: string) {
 export function ClipSocial({ clipId }: { clipId: string; isOwnClip?: boolean }) {
   const { locale } = useLocale();
   const isTh = locale === "th";
-  const { profile, setWallet, showToast } = useAppShell();
+  const { profile, equippedFrame, setWallet, showToast } = useAppShell();
   const [, force] = useState(0);
   const [showAll, setShowAll] = useState(false);
   const [draft, setDraft] = useState("");
@@ -246,26 +246,35 @@ export function ClipSocial({ clipId }: { clipId: string; isOwnClip?: boolean }) 
                 ? `คอมเมนต์จากเพื่อน (${comments.length})`
                 : `Peer comments (${comments.length})`}
             </p>
-            {visible.map((c) => (
-              <div key={c.support_id} className="flex items-start gap-2.5">
-                <UserAvatar
-                  src={c.supporter_avatar_url}
-                  name={c.supporter_name}
-                  size="sm"
-                />
-                <div className="min-w-0 flex-1 rounded-xl bg-[#F8FAFC] px-3 py-2">
-                  <p className="truncate text-xs font-semibold text-[#0F172A]">
-                    {c.supporter_name}
-                    <span className="ml-1.5 font-normal text-[#94A3B8]">
-                      {formatRelativeBangkok(c.created_at, locale)}
-                    </span>
-                  </p>
-                  <p className="thai-safe mt-0.5 break-words text-[13px] leading-snug text-[#475569]">
-                    {c.kudos_message}
-                  </p>
+            {visible.map((c) => {
+              const commentFrame =
+                c.supporter_uid === profile.uid
+                  ? equippedFrame
+                  : ((c as SupportKudosItem & { supporter_frame?: string }).supporter_frame as
+                      | import("@/lib/avatar-frames").AvatarFrameId
+                      | undefined) ?? "none";
+              return (
+                <div key={c.support_id} className="flex items-start gap-2.5">
+                  <UserAvatar
+                    src={c.supporter_avatar_url}
+                    name={c.supporter_name}
+                    size="sm"
+                    frame={commentFrame}
+                  />
+                  <div className="min-w-0 flex-1 rounded-xl bg-[#F8FAFC] px-3 py-2">
+                    <p className="truncate text-xs font-semibold text-[#0F172A]">
+                      {c.supporter_name}
+                      <span className="ml-1.5 font-normal text-[#94A3B8]">
+                        {formatRelativeBangkok(c.created_at, locale)}
+                      </span>
+                    </p>
+                    <p className="thai-safe mt-0.5 break-words text-[13px] leading-snug text-[#475569]">
+                      {c.kudos_message}
+                    </p>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
             {comments.length > 3 ? (
               <button
                 type="button"

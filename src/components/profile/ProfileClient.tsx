@@ -32,7 +32,7 @@ import {
   type WeekCountdown,
 } from "@/lib/buzz";
 import { sanitizeSocialLinks } from "@/lib/social";
-import { readLocalBackup, saveLocalSocialHandle } from "@/lib/local-backup";
+import { hasEverSharedStory, readLocalBackup, saveLocalSocialHandle } from "@/lib/local-backup";
 import { formatUniversityDisplay } from "@/lib/universities";
 import type { SocialLinkItem } from "@/types/buzz";
 import { useLocale } from "@/components/i18n/LocaleContext";
@@ -48,6 +48,7 @@ import { SquadReferralButton } from "@/components/shared/SquadReferralButton";
 import { UserAvatar } from "@/components/shared/UserAvatar";
 import { useAppShell } from "@/components/shell/AppShellContext";
 import { AchievementsShowcase } from "./AchievementsShowcase";
+import { AvatarFramePicker } from "./AvatarFramePicker";
 import { ProfileVideoGallery } from "./ProfileVideoGallery";
 
 export interface ProfileClientProps {
@@ -58,6 +59,8 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
   const {
     profile,
     setProfile,
+    equippedFrame,
+    equipFrame,
     wallet,
     myClips,
     habitState,
@@ -285,8 +288,8 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
             <Share2 className="h-3.5 w-3.5 stroke-[1.75]" aria-hidden="true" />
             <span>
               {locale === "th"
-                ? "แชร์ลง IG Story (+15 แต้ม)"
-                : "Share IG Story (+15 pts)"}
+                ? "แชร์ลง IG Story (+10 แต้ม)"
+                : "Share IG Story (+10 pts)"}
             </span>
           </button>
 
@@ -313,6 +316,7 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
                 src={profile.avatar_url}
                 name={profile.nickname || profile.email}
                 size="xl"
+                frame={equippedFrame}
               />
 
               <div className="flex flex-col gap-1">
@@ -412,6 +416,24 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
       <ProfileVideoGallery />
 
       {/* Ambassador Achievements Showcase (16 Badges across 11 Weeks) */}
+      <AvatarFramePicker
+        avatarUrl={profile.avatar_url}
+        displayName={profile.nickname || profile.email}
+        equippedFrame={equippedFrame}
+        unlockStats={{
+          totalSupports: Math.max(
+            wallet.weekly_buzz_earned,
+            wallet.daily_buzz_count,
+            profile.total_supports_all_time ?? 0,
+          ),
+          streakCount: habitState.streakCount,
+          referralCount: readLocalBackup(profile.uid).referralCount,
+          storyShared: hasEverSharedStory(profile.uid),
+          unlockedBadgeCount: readLocalBackup(profile.uid).claimedAchievementIds.length,
+        }}
+        onSelectFrame={equipFrame}
+      />
+
       <AchievementsShowcase />
 
       {/* Weekly Missions Summary */}

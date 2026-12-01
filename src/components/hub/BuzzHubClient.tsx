@@ -318,7 +318,7 @@ export function BuzzHubClient({
     skippedIdsRef.current.delete(confirmedClip.clip_id);
 
     const isBounty = isBountyClip(confirmedClip);
-    const baseAwardedPts = result.buzz_more_awarded || (isBounty ? 20 : 10);
+    const baseAwardedPts = result.buzz_more_awarded || (isBounty ? 15 : 10);
     const gachaBoost = consumeGachaBoostOnBuzz(profile.uid);
     const awardedPts = gachaBoost.boosted ? baseAwardedPts * 2 : baseAwardedPts;
 
@@ -796,7 +796,7 @@ export function BuzzHubClient({
             {activeFocusClip && isBountyClip(activeFocusClip) ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF7E0] px-2.5 py-0.5 text-xs font-semibold text-[#9A4A00]">
                 <Target className="h-3 w-3 stroke-[2.2]" aria-hidden="true" />
-                <span>2x Bounty</span>
+                <span>+5 Bounty</span>
               </span>
             ) : null}
           </div>
@@ -1063,7 +1063,7 @@ export function BuzzHubClient({
                       </div>
                       {bounty ? (
                         <span className="tabular-nums shrink-0 rounded-full bg-[#FEF7E0] px-2 py-0.5 text-[10px] font-semibold text-[#9A4A00]">
-                          2x
+                          +5
                         </span>
                       ) : (
                         <Lock className="h-3.5 w-3.5 shrink-0 text-[#94A3B8]" aria-hidden="true" />

@@ -33,15 +33,17 @@ export async function GET(request: Request) {
     const idSet = new Set(ids);
     const db = createAdminClient() ?? supabase;
 
-    // Fetch all public users once (gives us avatars + zero-migration reactions & peer comments)
+    // Fetch all public users once (gives us avatars + frames + zero-migration reactions & peer comments)
     let pubRows: Array<Record<string, unknown>> = [];
     const avatars: Record<string, string | null> = {};
+    const frames: Record<string, string> = {};
     try {
       const pub = await fetchAllPublicUsers(supabase);
       pubRows = pub.rows;
       for (const u of pub.rows) {
-        avatars[String(u.uid)] =
-          typeof u.avatar_url === "string" ? u.avatar_url : null;
+        const uid = String(u.uid);
+        avatars[uid] = typeof u.avatar_url === "string" ? u.avatar_url : null;
+        frames[uid] = extractGsaUserMeta(u.social_links).equippedFrame ?? "none";
       }
     } catch {
       // optional
@@ -133,6 +135,7 @@ export async function GET(request: Request) {
         list.push({
           ...r,
           supporter_avatar_url: avatars[uid] ?? null,
+          supporter_frame: frames[uid] ?? "none",
         });
       }
     } catch {
@@ -161,6 +164,7 @@ export async function GET(request: Request) {
           supporter_university:
             typeof u.university === "string" ? u.university : null,
           supporter_avatar_url: avatars[uid] ?? null,
+          supporter_frame: frames[uid] ?? "none",
           creator_uid: "",
           week_id: "",
           kudos_message: msg,

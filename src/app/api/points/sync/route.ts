@@ -22,13 +22,15 @@ export async function POST(request: Request) {
     const body = (await request.json().catch(() => ({}))) as {
       delta?: number;
       totalBonusPoints?: number;
+      equippedFrame?: string;
     };
     const delta = Math.max(0, Math.min(5000, Math.floor(Number(body.delta) || 0)));
     const totalBonusPoints = Math.max(
       0,
       Math.min(50000, Math.floor(Number(body.totalBonusPoints) || 0)),
     );
-    if (delta <= 0 && totalBonusPoints <= 0) {
+    const hasFrameUpdate = typeof body.equippedFrame === "string" && body.equippedFrame.length > 0;
+    if (delta <= 0 && totalBonusPoints <= 0 && !hasFrameUpdate) {
       return NextResponse.json({ ok: false });
     }
 
@@ -68,8 +70,7 @@ export async function POST(request: Request) {
       }
     }
 
-    // 2. Zero-migration universal sync path: persist in writable `public.users.social_links`
-    // (works for 100% of authenticated users with zero service-role key and zero new tables)
+    // 2. Zero-migration universal sync path: persist bonusPoints & equippedFrame in writable `public.users.social_links`
     let syncedBonusPoints = totalBonusPoints;
     try {
       const { data: userRow } = await supabase
@@ -85,13 +86,17 @@ export async function POST(request: Request) {
         currentMeta.bonusPoints,
       );
       syncedBonusPoints = nextBonus;
+      const nextFrame = hasFrameUpdate
+        ? (body.equippedFrame as typeof currentMeta.equippedFrame)
+        : currentMeta.equippedFrame;
 
-      if (nextBonus > currentMeta.bonusPoints || !persisted) {
+      if (nextBonus > currentMeta.bonusPoints || hasFrameUpdate || !persisted) {
         const nextSocialLinks = mergeGsaUserMetaIntoSocialLinks(
           userRow?.social_links,
           {
             ...currentMeta,
             bonusPoints: nextBonus,
+            equippedFrame: nextFrame,
           },
         );
         const { error: updateErr } = await supabase

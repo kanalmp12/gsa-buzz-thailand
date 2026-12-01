@@ -1,4 +1,5 @@
 import type { SocialLinkItem } from "@/types/buzz";
+import { sanitizeAvatarFrameId, type AvatarFrameId } from "@/lib/avatar-frames";
 
 export const GSA_META_PLATFORM = "_gsa_meta";
 
@@ -12,6 +13,7 @@ export interface GsaPeerCommentMeta {
 export interface GsaUserMeta {
   platform: typeof GSA_META_PLATFORM;
   bonusPoints: number;
+  equippedFrame?: AvatarFrameId;
   reactions: Record<string, string>;
   peerComments: GsaPeerCommentMeta[];
   updatedAt: string;
@@ -21,6 +23,7 @@ export function extractGsaUserMeta(rawSocialLinks: unknown): GsaUserMeta {
   const empty: GsaUserMeta = {
     platform: GSA_META_PLATFORM,
     bonusPoints: 0,
+    equippedFrame: "none",
     reactions: {},
     peerComments: [],
     updatedAt: "",
@@ -56,6 +59,7 @@ export function extractGsaUserMeta(rawSocialLinks: unknown): GsaUserMeta {
       return {
         platform: GSA_META_PLATFORM,
         bonusPoints: Math.max(0, Math.floor(Number(rec.bonusPoints ?? 0) || 0)),
+        equippedFrame: sanitizeAvatarFrameId(rec.equippedFrame),
         reactions,
         peerComments,
         updatedAt: typeof rec.updatedAt === "string" ? rec.updatedAt : "",
@@ -102,6 +106,7 @@ export function attachExistingGsaMeta(
   const meta = extractGsaUserMeta(existingRawLinks);
   const hasMeta =
     meta.bonusPoints > 0 ||
+    (meta.equippedFrame && meta.equippedFrame !== "none") ||
     Object.keys(meta.reactions).length > 0 ||
     meta.peerComments.length > 0;
   if (!hasMeta) return cleanLinks;

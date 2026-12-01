@@ -270,7 +270,8 @@ export async function computeUnifiedScoringSnapshot(
     const priorCountOnClip = clipSupportOrderCount.get(clipId) ?? 0;
     clipSupportOrderCount.set(clipId, priorCountOnClip + 1);
     const isBountyRescue = priorCountOnClip <= BOUNTY_MAX_BUZZ_COUNT;
-    const earnedPts = isBountyRescue ? basePts * 2 : basePts;
+    // Fair balanced economy: +5 rescue bonus instead of runaway 2x doubling
+    const earnedPts = isBountyRescue ? basePts + 5 : basePts;
 
     const honeyAwarded = Number(row.honey_awarded ?? 0);
 
@@ -295,16 +296,30 @@ export async function computeUnifiedScoringSnapshot(
     }
   }
 
-  // Cross-device bonus points (check-in, quests, gacha, reactions, ...) persisted in DB
+  // Cross-device bonus points (check-in, quests, gacha, story share, reactions, referrals)
+  // Balanced anti-runaway cap: side bonuses are capped at min(100, max(40, 60% of core points))
+  // so genuine Buzzing, Clips & Honey drive rankings fairly and challengers can catch #1!
+  const tableBonusByUid = new Map<string, number>();
   try {
     const db = createAdminClient() ?? supabase;
     const { data } = await db.from("user_bonus_points").select("uid, points");
     for (const row of (data ?? []) as Array<{ uid: string; points: number }>) {
-      const u = usersMap.get(String(row.uid));
-      if (u) u.totalPoints += Math.max(0, Number(row.points) || 0);
+      tableBonusByUid.set(String(row.uid), Math.max(0, Number(row.points) || 0));
     }
   } catch {
-    // table not migrated yet — fall back silently
+    // table not migrated yet — fall back to _gsa_meta seamlessly
+  }
+
+  for (const u of usersMap.values()) {
+    const corePoints = u.totalPoints;
+    const tablePts = tableBonusByUid.get(u.uid) ?? 0;
+    const metaPts = extractGsaUserMeta(u.social_links).bonusPoints;
+    const rawBonus = Math.max(tablePts, metaPts);
+    const fairCap = Math.min(100, Math.max(40, Math.round(corePoints * 0.6)));
+    const balancedBonus = Math.min(rawBonus, fairCap);
+    if (balancedBonus > 0) {
+      u.totalPoints += balancedBonus;
+    }
   }
 
   // Build per-user lookup maps

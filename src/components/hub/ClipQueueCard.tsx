@@ -270,7 +270,7 @@ export function ClipQueueCard({
   const baseBuzzPoints = isRetroBonus
     ? BUZZ_MORE_RETRO_POINTS
     : BUZZ_MORE_STANDARD_POINTS;
-  const buzzMorePoints = isBounty ? baseBuzzPoints * 2 : baseBuzzPoints;
+  const buzzMorePoints = isBounty ? baseBuzzPoints + 5 : baseBuzzPoints;
 
   // Unlimited daily grind — ignore legacy dailyCapReached
   const effectiveCapReached = false && dailyCapReached;
@@ -411,7 +411,7 @@ export function ClipQueueCard({
           {isBounty ? (
             <span className="tabular-nums inline-flex items-center gap-1 rounded-full bg-[#FEF7E0] px-2.5 py-1 text-[11px] font-semibold text-[#9A4A00] ring-1 ring-[#FBBC04]/60">
               <Target className="h-3 w-3 shrink-0 stroke-[2.2]" aria-hidden="true" />
-              <span>2x Bounty · +{buzzMorePoints} pts</span>
+              <span>Bounty · +{buzzMorePoints} pts</span>
             </span>
           ) : (
             <span

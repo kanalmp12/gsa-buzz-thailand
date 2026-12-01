@@ -370,7 +370,7 @@ export function CommunityBuzzTree({
           >
             <Share2 className="h-3.5 w-3.5 text-[#188038]" aria-hidden="true" />
             <span>
-              {isTh ? "แชร์ต้นไม้ลง IG Story (+15 แต้ม)" : "Share Tree to IG Story (+15 pts)"}
+              {isTh ? "แชร์ต้นไม้ลง IG Story (+10 แต้ม)" : "Share Tree to IG Story (+10 pts)"}
             </span>
           </button>
         ) : null}
@@ -468,8 +468,8 @@ export function CommunityBuzzTree({
                 <Share2 className="h-4 w-4" aria-hidden="true" />
                 <span>
                   {isTh
-                    ? "แชร์ Buzz Tree ลง IG Story (+15 แต้ม)"
-                    : "Share Buzz Tree (+15 pts)"}
+                    ? "แชร์ Buzz Tree ลง IG Story (+10 แต้ม)"
+                    : "Share Buzz Tree (+10 pts)"}
                 </span>
               </button>
             ) : null}

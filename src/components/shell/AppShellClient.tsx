@@ -24,6 +24,7 @@ import {
   Zap,
 } from "lucide-react";
 import { HoneyIcon } from "@/components/icons/PlatformIcons";
+import { sanitizeAvatarFrameId, type AvatarFrameId } from "@/lib/avatar-frames";
 import { computeTicketSummary } from "@/lib/buzz";
 import {
   claimAllPendingGifts,
@@ -31,6 +32,8 @@ import {
   claimShadowClipsForUser,
   getActivePendingGifts,
   getDailyHabitState,
+  getLocalEquippedFrame,
+  setLocalEquippedFrame,
   getPendingShadowClaimSlug,
   getReadKudosIds,
   getShadowBoostClips,
@@ -109,6 +112,7 @@ function AppShellInner({
   const { locale, t } = useLocale();
 
   const [profile, setProfile] = useState<UserProfile>(initialProfile);
+  const [equippedFrame, setEquippedFrame] = useState<AvatarFrameId>("none");
   const [myClips, setMyClips] = useState<ClipItem[]>(initialMyClips);
   const [weeklySupportCount, setWeeklySupportCount] = useState<number>(
     initialWeeklySupportCount,
@@ -200,6 +204,7 @@ function AppShellInner({
     setHabitState(
       getDailyHabitState(initialProfile.uid, merged.wallet.daily_buzz_count),
     );
+    setEquippedFrame(sanitizeAvatarFrameId(getLocalEquippedFrame(initialProfile.uid)));
     setPendingGifts(getActivePendingGifts(initialProfile.uid));
     setShadowClips(getShadowBoostClips());
     void syncLocalBonusPointsToServer(initialProfile.uid);
@@ -364,6 +369,23 @@ function AppShellInner({
     setPreferredMission(undefined);
   }, []);
 
+  const equipFrame = useCallback(
+    (frameId: AvatarFrameId) => {
+      setEquippedFrame(frameId);
+      setLocalEquippedFrame(profile.uid, frameId);
+      fetch("/api/points/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ equippedFrame: frameId }),
+      }).catch(() => {});
+      showToast(
+        locale === "th" ? "เปลี่ยนกรอบโปรไฟล์เรียบร้อย!" : "Profile frame equipped!",
+        "success",
+      );
+    },
+    [locale, profile.uid, showToast],
+  );
+
   const refreshAppData = useCallback(() => {
     router.refresh();
   }, [router]);
@@ -372,6 +394,8 @@ function AppShellInner({
     () => ({
       profile,
       setProfile,
+      equippedFrame,
+      equipFrame,
       myClips,
       setMyClips,
       weeklySupportCount,
@@ -397,6 +421,8 @@ function AppShellInner({
     }),
     [
       profile,
+      equippedFrame,
+      equipFrame,
       myClips,
       weeklySupportCount,
       wallet,
@@ -744,6 +770,7 @@ function AppShellInner({
                   src={profile.avatar_url}
                   name={profile.nickname || profile.email}
                   size="sm"
+                  frame={equippedFrame}
                 />
               </Link>
               <LocaleSwitcher compact />
@@ -872,6 +899,7 @@ function AppShellInner({
                     src={profile.avatar_url}
                     name={profile.nickname || profile.email}
                     size="sm"
+                    frame={equippedFrame}
                   />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1">
@@ -973,6 +1001,7 @@ function AppShellInner({
                   src={profile.avatar_url}
                   name={profile.nickname || profile.email}
                   size="sm"
+                  frame={equippedFrame}
                 />
               </Link>
             </div>
@@ -1066,8 +1095,12 @@ function AppShellInner({
               }));
               showToast(
                 locale === "th"
-                  ? `แชร์สตอรี่สำเร็จ · รับทันที +${res.points} แต้มมหาลัย!`
-                  : `Story shared · +${res.points} University Pts awarded!`,
+                  ? res.unlockedStoryFrame
+                    ? `แชร์สตอรี่สำเร็จ · รับ +${res.points} แต้ม & ปลดล็อกกรอบเคลื่อนไหว Story Halo!`
+                    : `แชร์สตอรี่สำเร็จ · รับทันที +${res.points} แต้มมหาลัย!`
+                  : res.unlockedStoryFrame
+                    ? `Story shared · +${res.points} pts & unlocked Story Halo frame!`
+                    : `Story shared · +${res.points} University Pts awarded!`,
                 "success",
               );
               void syncLocalBonusPointsToServer(profile.uid);
