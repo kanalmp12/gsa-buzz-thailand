@@ -28,6 +28,7 @@ import { BrandLockup } from "@/components/shared/BrandLockup";
 import { UserAvatar } from "@/components/shared/UserAvatar";
 import { useAppShell } from "@/components/shell/AppShellContext";
 import { ThemeToggleCompact } from "@/components/shell/ThemeContext";
+import { InstallPwaButton } from "@/components/shell/InstallPwaButton";
 
 export interface MobileMenuSheetProps {
   open: boolean;
@@ -417,6 +418,8 @@ export function MobileMenuSheet({
             );
           })}
         </M3eSegmentedSection>
+
+        <InstallPwaButton />
       </div>
     </M3eBottomSheet>
   );

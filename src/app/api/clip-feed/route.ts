@@ -211,11 +211,15 @@ export async function POST(request: Request) {
     }
 
     const db = createAdminClient() ?? supabase;
-    const { data: clip } = await db
+    const { data: clip, error: clipError } = await db
       .from("clips")
       .select("clip_id, creator_uid, week_id")
       .eq("clip_id", clipId)
       .maybeSingle();
+    if (clipError) {
+      console.error("[clip-feed] clip lookup failed", { code: clipError.code, message: clipError.message });
+      return NextResponse.json({ ok: false, error: "Clip lookup unavailable" }, { status: 503 });
+    }
     if (!clip) return NextResponse.json({ ok: false, error: "Clip not found" }, { status: 404 });
 
     if (body.type === "comment") {
@@ -279,14 +283,16 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, error: "Invalid reaction" }, { status: 400 });
     }
 
-    const admin = createAdminClient();
-    if (!admin) return NextResponse.json({ ok: false }, { status: 503 });
-    const { data: points, error } = await admin.rpc("save_reward_reaction", {
-      p_uid: user.id, p_clip_id: clipId, p_reaction: reaction,
+    const { data: points, error } = await supabase.rpc("save_reward_reaction_for_user", {
+      p_clip_id: clipId, p_reaction: reaction,
     });
-    if (error) return NextResponse.json({ ok: false }, { status: 503 });
+    if (error) {
+      console.error("[clip-feed] reaction save failed", { code: error.code, message: error.message });
+      return NextResponse.json({ ok: false, error: "Reaction save unavailable" }, { status: 503 });
+    }
     return NextResponse.json({ ok: true, pointsAwarded: Number(points) || 0 });
-  } catch {
+  } catch (error) {
+    console.error("[clip-feed] POST failed", error instanceof Error ? error.message : "Unknown error");
     return NextResponse.json({ ok: false });
   }
 }

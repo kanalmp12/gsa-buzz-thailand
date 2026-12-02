@@ -15,18 +15,19 @@ async function run(action: string, requestId: string | null, referral: string | 
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "UNAUTHORIZED" }, { status: 401 });
   const admin = createAdminClient();
-  if (!admin) return NextResponse.json({ error: "REWARDS_UNAVAILABLE" }, { status: 503 });
+  const isAchievementRefresh = action === "achievements";
+  if (!admin && isAchievementRefresh) return NextResponse.json({ error: "REWARDS_UNAVAILABLE" }, { status: 503 });
   let achievementMetrics;
   if (action === "achievements") {
     const [member, walletResult, clips, feedback, referrals, account, supports, dethrones] = await Promise.all([
-      admin.from("users").select("*").eq("uid", user.id).single(),
+      admin!.from("users").select("*").eq("uid", user.id).single(),
       supabase.rpc("get_my_wallet").maybeSingle(),
-      admin.from("clips").select("*").eq("creator_uid", user.id),
-      admin.from("system_feedback").select("feedback_id", { count: "exact", head: true }).eq("user_uid", user.id),
-      admin.from("users").select("gsa_id, social_links").not("gsa_id", "is", null),
-      admin.from("reward_accounts").select("gacha_badges").eq("uid", user.id).maybeSingle(),
-      admin.from("supports").select("week_id, is_retro_support").eq("supporter_uid", user.id).eq("is_flagged_fake", false),
-      admin.from("reward_events").select("id", { count: "exact", head: true }).eq("uid", user.id).like("id", "dethrone:%"),
+      admin!.from("clips").select("*").eq("creator_uid", user.id),
+      admin!.from("system_feedback").select("feedback_id", { count: "exact", head: true }).eq("user_uid", user.id),
+      admin!.from("users").select("gsa_id, social_links").not("gsa_id", "is", null),
+      admin!.from("reward_accounts").select("gacha_badges").eq("uid", user.id).maybeSingle(),
+      admin!.from("supports").select("week_id, is_retro_support").eq("supporter_uid", user.id).eq("is_flagged_fake", false),
+      admin!.from("reward_events").select("id", { count: "exact", head: true }).eq("uid", user.id).like("id", "dethrone:%"),
     ]);
     if (!member.data?.gsa_id || !walletResult.data || [member, walletResult, clips, feedback, referrals, account, supports, dethrones].some((result) => result.error)) {
       return NextResponse.json({ error: "REWARDS_UNAVAILABLE" }, { status: 503 });
@@ -59,24 +60,32 @@ async function run(action: string, requestId: string | null, referral: string | 
       },
     }));
     if (gifts.length > 0) {
-      const { error } = await admin.from("reward_gifts").upsert(gifts, { onConflict: "uid,id", ignoreDuplicates: true });
+      const { error } = await admin!.from("reward_gifts").upsert(gifts, { onConflict: "uid,id", ignoreDuplicates: true });
       if (error) return NextResponse.json({ error: "REWARDS_UNAVAILABLE" }, { status: 503 });
     }
     action = "status";
   }
-  const { data, error } = await admin.rpc("account_reward_action", {
-    p_uid: user.id,
-    p_action: action,
-    p_request_id: requestId,
-    p_referral: referral,
-  });
+  const { data, error } = isAchievementRefresh
+    ? await admin!.rpc("account_reward_action", {
+      p_uid: user.id,
+      p_action: action,
+      p_request_id: requestId,
+      p_referral: referral,
+    })
+    : await supabase.rpc("account_reward_action_for_user", {
+      p_action: action,
+      p_request_id: requestId,
+      p_referral: referral,
+    });
   if (error || !data) return NextResponse.json({ error: "REWARDS_UNAVAILABLE" }, { status: 503 });
   if (data.error) return NextResponse.json({ error: data.error }, { status: 409 });
-  const { data: recent } = await admin.from("reward_events").select("id, uid, created_at, result")
-    .like("id", "gacha:%").in("result->>prizeId", ["boost_2x", "vip_pin_5", "legendary_badge"])
-    .order("created_at", { ascending: false }).limit(8);
+  const { data: recent } = admin
+    ? await admin.from("reward_events").select("id, uid, created_at, result")
+      .like("id", "gacha:%").in("result->>prizeId", ["boost_2x", "vip_pin_5", "legendary_badge"])
+      .order("created_at", { ascending: false }).limit(8)
+    : { data: [] };
   const uids = [...new Set((recent ?? []).map((row) => row.uid as string))];
-  const { data: members } = uids.length > 0
+  const { data: members } = admin && uids.length > 0
     ? await admin.from("users").select("uid, nickname, university").in("uid", uids)
     : { data: [] };
   const recentTicker = (recent ?? []).flatMap((row) => {

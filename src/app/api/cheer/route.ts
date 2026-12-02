@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const noStore = { "Cache-Control": "private, no-store" };
@@ -26,13 +25,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, error: "No valid recipients to cheer" }, { status: 400, headers: noStore });
     }
 
-    const admin = createAdminClient();
-    if (!admin) {
-      return NextResponse.json({ ok: false, error: "Cheer service unavailable" }, { status: 503, headers: noStore });
-    }
-
-    const { data, error } = await admin.rpc("send_reward_cheers", {
-      p_uid: user.id,
+    const { data, error } = await supabase.rpc("send_reward_cheers_for_user", {
       p_targets: targetUids,
     });
     if (error || !data) {

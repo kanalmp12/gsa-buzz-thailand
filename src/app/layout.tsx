@@ -28,6 +28,7 @@ export const metadata: Metadata = {
   title: "GSA Buzz — #TeamGoogle Thailand",
   description:
     "Closed peer-support video queue and Kudos exchange for Batch 2 Google Student Ambassadors in Thailand.",
+  manifest: "/manifest.webmanifest",
 };
 
 export const viewport: Viewport = {
