@@ -1246,4 +1246,64 @@ dialog.hub-mobile-sheet::backdrop {
   }
 }
 
+/* --------------------------------------------------------------------------
+   Landing Active GSA2 Profile Wave Rail (- - - - ^ -)
+   -------------------------------------------------------------------------- */
+@keyframes gsa-wave-glide {
+  0% {
+    left: 104%;
+    transform: translate(-50%, 0px) scale(0.95);
+    opacity: 0;
+  }
+  5% {
+    opacity: 1;
+  }
+  23.2% {
+    left: 78%;
+    transform: translate(-50%, 0px) scale(1);
+    opacity: 1;
+  }
+  31.7% {
+    left: 68.5%;
+    transform: translate(-50%, -34px) scale(1.14);
+    opacity: 1;
+  }
+  40.2% {
+    left: 59%;
+    transform: translate(-50%, 0px) scale(1);
+    opacity: 1;
+  }
+  94% {
+    opacity: 1;
+  }
+  100% {
+    left: -8%;
+    transform: translate(-50%, 0px) scale(0.95);
+    opacity: 0;
+  }
+}
+
+.gsa-wave-runner {
+  position: absolute;
+  top: 40px;
+  left: 104%;
+  will-change: left, transform;
+  animation: gsa-wave-glide var(--gsa-wave-duration, 24s) linear infinite;
+  animation-delay: var(--gsa-wave-delay, 0s);
+}
+
+.gsa-wave-rail:hover .gsa-wave-runner {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gsa-wave-track {
+    display: none !important;
+  }
+  .gsa-wave-static {
+    display: flex !important;
+  }
+}
+
+
 

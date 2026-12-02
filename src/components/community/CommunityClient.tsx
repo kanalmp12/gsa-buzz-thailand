@@ -52,7 +52,6 @@ import {
   HoneyIcon,
   SocialLinkIconRow,
 } from "@/components/icons/PlatformIcons";
-import { ThailandTerritoryMap } from "@/components/map/ThailandTerritoryMap";
 import { AchievementSvgIcon } from "@/components/profile/AchievementsShowcase";
 import { RivalAlertStrip } from "@/components/shared/RivalAlertStrip";
 import { SquadReferralButton } from "@/components/shared/SquadReferralButton";
@@ -644,21 +643,6 @@ export function CommunityClient({
           <p className={styles.scoreCaption}>{isTh ? "Buzz More ของคุณสัปดาห์นี้" : "Your Buzz More this week"}</p>
         </div>
       </header>
-
-      {leaderboards.territoryMap ? (
-        <div id="territory-map" className="scroll-mt-6">
-          <ThailandTerritoryMap
-            snapshot={leaderboards.territoryMap}
-            locale={locale}
-            myUniversity={profile.university}
-            myEarnedPower={Math.max(
-              wallet.weekly_buzz_more,
-              wallet.season_buzz_more,
-            )}
-            initialMyPoured={profile.territory_power_poured ?? 0}
-          />
-        </div>
-      ) : null}
 
       {/* 3-Tier Leaderboard + Ambassador Directory Tabs */}
       <M3eTabs className={styles.tabs} variant="secondary" stretch>

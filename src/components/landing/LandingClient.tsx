@@ -18,6 +18,7 @@ import type { WeekCountdown } from "@/lib/buzz";
 import type { LandingStats } from "@/types/buzz";
 import { useLocale, LocaleSwitcher } from "@/components/i18n/LocaleContext";
 import { CommunityBuzzTree } from "@/components/shared/CommunityBuzzTree";
+import { ActiveGsaWaveRail } from "@/components/landing/ActiveGsaWaveRail";
 import { BrandLockup } from "@/components/shared/BrandLockup";
 import styles from "./LandingClient.module.css";
 
@@ -446,7 +447,6 @@ export function LandingClient({
   const activity = [
     { value: stats.total_buzzes, label: isTh ? "Buzz ที่ส่งสัปดาห์นี้" : "Buzzes sent this week" },
     { value: stats.total_clips, label: isTh ? "คลิปในสัปดาห์นี้" : "Clips this week" },
-    { value: stats.ambassador_count, label: isTh ? "สมาชิกแอมบาสเดอร์" : "Ambassadors" },
   ];
 
   return (
@@ -524,6 +524,8 @@ export function LandingClient({
             ))}
           </ol>
         </section>
+
+        <ActiveGsaWaveRail avatars={stats.active_avatars ?? []} locale={locale} />
         <CommunityBuzzTree totalBuzzes={stats.total_buzzes} variant="compact" />
       </main>
 

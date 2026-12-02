@@ -80,7 +80,7 @@ export default async function LandingPage({
         Number(a.total_supports_all_time ?? 0)
       );
     })
-    .slice(0, 8)
+    .slice(0, 24)
     .map((r) => ({
       uid: String(r.uid),
       nickname: String(r.nickname ?? "Ambassador"),

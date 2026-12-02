@@ -612,17 +612,23 @@ export function ThailandTerritoryMap({
   ]);
 
   // Dual-tone directional ink-bleed gradients for contested & overrun provinces (clean, zero dots)
+  // Dual-tone directional ink-bleed gradients for ANY province where 2+ campuses meet (contested, overrun, or colliding waves)
   const contestedGradients = useMemo(() => {
     return liveSnapshot.provinces
       .filter(
         (p) =>
-          (p.status === "contested" || p.status === "overrun") &&
+          (p.status === "contested" ||
+            p.status === "overrun" ||
+            p.status === "influence") &&
           p.owner &&
-          p.runnerUp,
+          p.runnerUp &&
+          p.challengerShare >= 12,
       )
       .map((p) => {
         const targetPos = getProvinceCenterById(p.id);
-        const fromPos = getProvinceCenterById(p.invaderFromId);
+        const fromPos = getProvinceCenterById(
+          p.invaderFromId ?? p.runnerUp?.fromTerritoryId ?? p.owner?.fromTerritoryId,
+        );
         let x1 = 0;
         let y1 = 0;
         let x2 = 1;
@@ -670,6 +676,90 @@ export function ThailandTerritoryMap({
     return m;
   }, [contestedGradients]);
 
+  // Tap-to-reveal connection lines: ONLY shown for the currently selected province or global outpost
+  const selectedConnectionArcs = useMemo(() => {
+    if (!selectedNode) return [];
+
+    // 1. Selected Global Outpost -> curved flight arc to Thailand (Bangkok)
+    if (selectedNode.kind === "outpost") {
+      const outpost = GLOBAL_OUTPOSTS.find((o) => o.id === selectedNode.id);
+      if (!outpost) return [];
+      const midX = (outpost.anchorX + bkkCenter.x) / 2;
+      const midY = Math.min(outpost.anchorY, bkkCenter.y) - 36;
+      return [
+        {
+          key: `outpost-${outpost.id}`,
+          d: `M ${outpost.anchorX} ${outpost.anchorY} Q ${midX.toFixed(1)} ${midY.toFixed(1)} ${bkkCenter.x.toFixed(1)} ${bkkCenter.y.toFixed(1)}`,
+          color: selectedNode.owner?.colorHex ?? "#8C5A00",
+          from: { x: outpost.anchorX, y: outpost.anchorY },
+          to: bkkCenter,
+        },
+      ];
+    }
+
+    // 2. Selected Province receiving wave/invasion -> show line from source stronghold to selected province
+    const incomingSourceId =
+      selectedNode.invaderFromId ?? selectedNode.influencedFromId;
+    if (incomingSourceId && incomingSourceId !== selectedNode.id) {
+      const from = getProvinceCenterById(incomingSourceId);
+      const to = getProvinceCenterById(selectedNode.id);
+      if (from && to) {
+        const mx = (from.x + to.x) / 2;
+        const my = (from.y + to.y) / 2 - 20;
+        const color =
+          selectedNode.status === "contested" && selectedNode.runnerUp
+            ? selectedNode.runnerUp.colorHex
+            : selectedNode.owner?.colorHex ?? "#FBBC04";
+        return [
+          {
+            key: `in-${incomingSourceId}-${selectedNode.id}`,
+            d: `M ${from.x.toFixed(1)} ${from.y.toFixed(1)} Q ${mx.toFixed(1)} ${my.toFixed(1)} ${to.x.toFixed(1)} ${to.y.toFixed(1)}`,
+            color,
+            from,
+            to,
+          },
+        ];
+      }
+    }
+
+    // 3. Selected Stronghold province -> show clean outgoing reach lines to its closest conquered/contested provinces
+    if (selectedNode.owner && selectedNode.status === "home") {
+      const origin = getProvinceCenterById(selectedNode.id);
+      if (!origin) return [];
+      const myAbbr = selectedNode.owner.abbrEn;
+      const myColor = selectedNode.owner.colorHex;
+      return liveSnapshot.provinces
+        .filter(
+          (p) =>
+            p.id !== selectedNode.id &&
+            p.owner?.abbrEn === myAbbr &&
+            (p.invaderFromId === selectedNode.id ||
+              p.influencedFromId === selectedNode.id),
+        )
+        .sort(
+          (a, b) =>
+            (b.owner?.effectivePressure ?? 0) - (a.owner?.effectivePressure ?? 0),
+        )
+        .slice(0, 6)
+        .map((target) => {
+          const to = getProvinceCenterById(target.id);
+          if (!to) return null;
+          const mx = (origin.x + to.x) / 2;
+          const my = (origin.y + to.y) / 2 - 14;
+          return {
+            key: `out-${selectedNode.id}-${target.id}`,
+            d: `M ${origin.x.toFixed(1)} ${origin.y.toFixed(1)} Q ${mx.toFixed(1)} ${my.toFixed(1)} ${to.x.toFixed(1)} ${to.y.toFixed(1)}`,
+            color: myColor,
+            from: origin,
+            to,
+          };
+        })
+        .filter((x): x is NonNullable<typeof x> => x !== null);
+    }
+
+    return [];
+  }, [bkkCenter, liveSnapshot.provinces, selectedNode]);
+
   const visibleContributors = useMemo(() => {
     if (!selectedNode) return [];
     return showAllContributors
@@ -690,7 +780,7 @@ export function ThailandTerritoryMap({
       }
       className="flex min-w-0 flex-col gap-3 rounded-[26px] border border-outline-variant/55 bg-surface-container-lowest p-3.5 text-on-surface sm:p-5"
     >
-      {/* Minimal 1-line Header ONLY when embedded in /community so Map is immediately front-and-center */}
+      {/* Minimal 1-line Header ONLY when embedded */}
       {!compactHeader ? (
         <div className="flex flex-wrap items-center justify-between gap-2 px-1">
           <h2 className="thai-safe inline-flex items-center gap-2 text-base font-bold tracking-tight text-on-surface sm:text-lg">
@@ -724,7 +814,7 @@ export function ThailandTerritoryMap({
             }
           >
             <defs>
-              {/* Dual-tone directional ink-bleed gradients for contested / overrun provinces */}
+              {/* Dual-tone directional ink-bleed gradients whenever 2+ campuses meet */}
               {contestedGradients.map((g) => (
                 <linearGradient
                   key={g.gradId}
@@ -744,7 +834,7 @@ export function ThailandTerritoryMap({
               ))}
             </defs>
 
-            {/* 77 Thai Province Organic Soft-Pebble Tiles (Zero dashed borders, zero dots, ~7% softer palette) */}
+            {/* 77 Thai Province Organic Soft-Pebble Tiles */}
             <g>
               {THAILAND_77_PROVINCES.map((prov) => {
                 const node = nodeById.get(prov.id);
@@ -777,15 +867,18 @@ export function ThailandTerritoryMap({
                   strokeWidth = 1.65;
                   isDarkTile = true;
                 } else if (node?.status === "influence" && node.owner) {
-                  fill = node.blendedColorHex || node.owner.colorHex;
+                  fill = bleedGradId
+                    ? `url(#${bleedGradId})`
+                    : node.blendedColorHex || node.owner.colorHex;
                   const wavePressure = node.owner.effectivePressure ?? 20;
+                  // Richer soft-pastel conquest paint so eaten provinces visibly belong to the dominant campus
                   fillOpacity = Math.min(
-                    0.56,
-                    Math.max(0.22, 0.18 + wavePressure / 290),
+                    0.76,
+                    Math.max(0.46, 0.42 + wavePressure / 240),
                   );
                   stroke = "var(--md-sys-color-surface-container-low)";
                   strokeWidth = 1.65;
-                  isDarkTile = fillOpacity >= 0.48;
+                  isDarkTile = true;
                 }
 
                 if (isSelected) {
@@ -796,13 +889,10 @@ export function ThailandTerritoryMap({
                   strokeWidth = 2.1;
                 }
 
-                const showOwnerAbbr =
-                  node?.owner &&
-                  (node.status === "home" ||
-                    node.status === "contested" ||
-                    node.status === "overrun");
+                // Any province reached/dominated by a campus shows that conquering campus's abbreviation!
+                const showOwnerAbbr = Boolean(node?.owner);
                 const tileText = showOwnerAbbr
-                  ? node.owner!.abbrEn.slice(0, 5)
+                  ? node!.owner!.abbrEn.slice(0, 5)
                   : prov.shortTh;
 
                 return (
@@ -835,7 +925,7 @@ export function ThailandTerritoryMap({
                       x={x}
                       y={y + 3.4}
                       textAnchor="middle"
-                      fontSize={showOwnerAbbr ? "7.6" : "8.2"}
+                      fontSize={showOwnerAbbr ? "7.4" : "8.2"}
                       fontWeight={showOwnerAbbr ? "700" : "600"}
                       fill={
                         isDarkTile
@@ -852,6 +942,25 @@ export function ThailandTerritoryMap({
                 );
               })}
             </g>
+
+            {/* Tap-to-Reveal Connection Arcs (ONLY shown when a tile/outpost is clicked) */}
+            {selectedConnectionArcs.length > 0 ? (
+              <g pointerEvents="none">
+                {selectedConnectionArcs.map((arc) => (
+                  <g key={arc.key}>
+                    <path
+                      d={arc.d}
+                      fill="none"
+                      stroke={arc.color}
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      opacity="0.82"
+                      className="gsa-map-flow-arc"
+                    />
+                  </g>
+                ))}
+              </g>
+            ) : null}
 
             {/* Pour Power Wave Effect: Expanding Shockwave OR Elastic Bounce-Back */}
             {waveFx ? (
