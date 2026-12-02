@@ -353,6 +353,7 @@ export async function completeOnboardingAction(input: {
   const baseMeta = extractGsaUserMeta(existingOnboardRow?.social_links);
   const verifiedLinks = mergeGsaUserMetaIntoSocialLinks(cleanLinks, {
     ...baseMeta,
+    memberRole: "gsa",
     identityVerifiedAt: new Date().toISOString(),
     identityMethod: affinity.identityMethod,
     academicEmailDomain: affinity.academicEmailDomain,
@@ -390,6 +391,7 @@ export async function completeOnboardingAction(input: {
   clearVerificationFailures(user.id);
 
   revalidatePath("/");
+  revalidatePath("/map");
   revalidatePath("/hub");
   revalidatePath("/community");
   revalidatePath("/dex");
@@ -402,6 +404,93 @@ export async function completeOnboardingAction(input: {
     ok: true,
     data: {
       ...profile,
+      member_role: "gsa",
+      social_links: sanitizeSocialLinks(profile.social_links, profile.social_handle),
+    },
+  };
+}
+
+/**
+ * Express onboarding for non-GSA Campus Supporters ("กองเชียร์กู้ศักดิ์ศรีมหาลัย"):
+ * - Requires Google sign-in, nickname, and a REAL verified university from the 408-school catalog.
+ * - Leaves `gsa_id` NULL (never touches any of the 553 GSA Batch 2 slots).
+ * - Supporters CANNOT submit clips, but CAN watch & Buzz GSA clips (+5 pts) to push their university/province!
+ */
+export async function completeSupporterOnboardingAction(input: {
+  nickname: string;
+  university: string;
+}): Promise<ActionResult<UserProfile>> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { ok: false, error: "กรุณาเข้าสู่ระบบด้วยบัญชี Google ก่อนใช้งาน" };
+  }
+
+  const nickname = (input.nickname ?? "").trim();
+  if (nickname.length < 1 || nickname.length > 40) {
+    return { ok: false, error: "กรุณากรอกชื่อเล่นความยาว 1–40 ตัวอักษร" };
+  }
+
+  const uniCheck = validateVerifiedUniversity(input.university, "th");
+  if (!uniCheck.ok) {
+    return { ok: false, error: uniCheck.error };
+  }
+
+  const { data: existingRow } = await supabase
+    .from("users")
+    .select("gsa_id, social_links")
+    .eq("uid", user.id)
+    .maybeSingle();
+
+  const existingGsa = normalizeGsaId(String(existingRow?.gsa_id ?? ""));
+  const isAlreadyGsa = GSA_ID_REGEX.test(existingGsa);
+
+  const avatarUrl = extractGoogleAvatarUrl(user);
+  const baseMeta = extractGsaUserMeta(existingRow?.social_links);
+  const cleanExistingLinks = sanitizeSocialLinks(existingRow?.social_links, null);
+  const mergedLinks = mergeGsaUserMetaIntoSocialLinks(cleanExistingLinks, {
+    ...baseMeta,
+    memberRole: isAlreadyGsa ? "gsa" : "supporter",
+  });
+
+  const payload: Record<string, unknown> = {
+    uid: user.id,
+    email: user.email ?? "",
+    nickname,
+    university: uniCheck.canonicalName,
+    social_links: mergedLinks,
+    avatar_url: avatarUrl,
+    updated_at: new Date().toISOString(),
+  };
+  if (isAlreadyGsa) {
+    payload.gsa_id = existingGsa;
+  }
+
+  const { data, error } = await supabase
+    .from("users")
+    .upsert(payload, { onConflict: "uid" })
+    .select("*")
+    .single();
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+
+  revalidatePath("/");
+  revalidatePath("/map");
+  revalidatePath("/hub");
+  revalidatePath("/community");
+  revalidatePath("/profile");
+
+  const profile = data as UserProfile;
+  return {
+    ok: true,
+    data: {
+      ...profile,
+      member_role: isAlreadyGsa ? "gsa" : "supporter",
       social_links: sanitizeSocialLinks(profile.social_links, profile.social_handle),
     },
   };
@@ -656,6 +745,22 @@ export async function submitMissionClipAction(input: {
 
   if (!user) {
     return { ok: false, error: "Authentication required" };
+  }
+
+  // SECURITY: Strictly allow clip submission ONLY for verified GSA Batch 2 Ambassadors.
+  // Non-GSA Campus Supporters can watch & Buzz clips for their university/province, but cannot post clips.
+  const { data: submitterRow } = await supabase
+    .from("users")
+    .select("gsa_id")
+    .eq("uid", user.id)
+    .maybeSingle();
+  const submitterGsa = normalizeGsaId(String(submitterRow?.gsa_id ?? ""));
+  if (!GSA_ID_REGEX.test(submitterGsa)) {
+    return {
+      ok: false,
+      error:
+        "บัญชีผู้สนับสนุนสามารถช่วยปั๊มใจเก็บแต้มให้จังหวัดและมหาลัยได้ แต่ไม่สามารถส่งลิงก์คลิปได้ (หากคุณเป็น GSA Batch 2 กรุณายืนยันรหัสในหน้าโปรไฟล์)",
+    };
   }
 
   void syncCurrentUserGoogleAvatar(supabase, user);

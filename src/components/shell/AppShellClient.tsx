@@ -23,6 +23,7 @@ import {
   Gift,
   Hexagon,
   Inbox,
+  MapPin,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
@@ -37,6 +38,7 @@ import {
 import { HoneyIcon } from "@/components/icons/PlatformIcons";
 import { sanitizeAvatarFrameId, type AvatarFrameId } from "@/lib/avatar-frames";
 import { computeTicketSummary } from "@/lib/buzz";
+import { resolveMemberRole } from "@/lib/gsa-meta";
 import {
   claimAllPendingGifts,
   claimPendingReferralOnLogin,
@@ -474,10 +476,35 @@ function AppShellInner({
     [weekId, weeklySupportCount, myClips, wallet.current_campaign_week],
   );
 
-  const openSubmitSheet = useCallback((mission?: 1 | 2 | 3) => {
-    setPreferredMission(mission);
-    setSubmitSheetOpen(true);
-  }, []);
+  const memberRole = useMemo(
+    () =>
+      profile.member_role ??
+      resolveMemberRole({
+        gsaId: profile.gsa_id,
+        university: profile.university,
+        nickname: profile.nickname,
+      }),
+    [profile.member_role, profile.gsa_id, profile.university, profile.nickname],
+  );
+  const isSupporter = memberRole === "supporter";
+
+  const openSubmitSheet = useCallback(
+    (mission?: 1 | 2 | 3) => {
+      if (isSupporter) {
+        showToast(
+          locale === "th"
+            ? "โหมดกองเชียร์มหาลัยไม่สามารถลงคลิปได้ — ดูและส่ง Buzz เพื่อดันคะแนนจังหวัด (+5 แต้ม/คลิป) หรืออัปเกรดเป็น GSA Batch 2 ได้ในหน้าโปรไฟล์"
+            : "Campus Supporters boost territory power without submitting clips (+5 pts/clip). Upgrade to Verified GSA in Profile anytime.",
+          "info",
+          { duration: 5000 },
+        );
+        return;
+      }
+      setPreferredMission(mission);
+      setSubmitSheetOpen(true);
+    },
+    [isSupporter, locale, showToast],
+  );
 
   const closeSubmitSheet = useCallback(() => {
     setSubmitSheetOpen(false);
@@ -538,6 +565,8 @@ function AppShellInner({
     () => ({
       profile,
       setProfile,
+      memberRole,
+      isSupporter,
       prestige,
       equippedFrame,
       equipFrame,
@@ -569,6 +598,8 @@ function AppShellInner({
     }),
     [
       profile,
+      memberRole,
+      isSupporter,
       prestige,
       equippedFrame,
       equipFrame,
@@ -610,7 +641,7 @@ function AppShellInner({
         ? "Expand sidebar (Ctrl+B)"
         : "Collapse sidebar for full-screen view (Ctrl+B)";
 
-  const navLinks = [
+  const primaryNavLinks = [
     {
       href: "/hub",
       label: t.nav.hub,
@@ -619,7 +650,7 @@ function AppShellInner({
     },
     {
       href: "/community",
-      label: t.nav.community,
+      label: locale === "th" ? "แผนที่ & ลีค" : "Map & League",
       icon: <Trophy className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />,
       badge: 0,
     },
@@ -627,12 +658,6 @@ function AppShellInner({
       href: "/dex",
       label: locale === "th" ? "สมุดตามหารุ่น" : "Mystery Dex",
       icon: <Radar className="h-[18px] w-[18px] text-[#1A73E8] stroke-[1.75]" aria-hidden="true" />,
-      badge: 0,
-    },
-    {
-      href: "/tree",
-      label: locale === "th" ? "ต้นไม้ Buzz Tree" : "Buzz Tree",
-      icon: <TreePine className="h-[18px] w-[18px] text-[#188038] stroke-[1.75]" aria-hidden="true" />,
       badge: 0,
     },
     {
@@ -647,19 +672,30 @@ function AppShellInner({
       icon: <User className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />,
       badge: 0,
     },
+  ];
+
+  const secondaryNavLinks = [
+    {
+      href: "/tree",
+      label: locale === "th" ? "ต้นไม้ Buzz Tree" : "Buzz Tree",
+      icon: <TreePine className="h-4 w-4 text-[#188038] stroke-[1.75]" aria-hidden="true" />,
+      badge: 0,
+    },
     {
       href: "/guide",
-      label: locale === "th" ? "คัมภีร์ & นโยบาย" : "Playbook & Policies",
-      icon: <BookOpen className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />,
+      label: locale === "th" ? "คู่มือ & กติกา" : "Playbook",
+      icon: <BookOpen className="h-4 w-4 stroke-[1.75]" aria-hidden="true" />,
       badge: 0,
     },
     {
       href: "/feedback",
-      label: locale === "th" ? "แจ้งบัค (+โบนัส)" : "Bug Bounty",
-      icon: <Bug className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />,
+      label: locale === "th" ? "แจ้งบัค" : "Bug Bounty",
+      icon: <Bug className="h-4 w-4 stroke-[1.75]" aria-hidden="true" />,
       badge: 0,
     },
   ];
+
+  const navLinks = [...primaryNavLinks, ...secondaryNavLinks];
 
   return (
     <AppShellContext.Provider value={contextValue}>
@@ -691,7 +727,11 @@ function AppShellInner({
                     {t.brand.name}
                   </span>
                   <span className="truncate text-[11px] font-medium text-[#64748B]">
-                    {t.brand.batch}
+                    {isSupporter
+                      ? locale === "th"
+                        ? "โหมดกองเชียร์มหาลัย"
+                        : "Campus Supporter"
+                      : t.brand.batch}
                   </span>
                 </div>
               ) : null}
@@ -713,29 +753,45 @@ function AppShellInner({
             </button>
           </div>
 
-          {/* Primary Submit CTA */}
+          {/* Role-Aware Primary CTA: Submit Clip (GSA) vs Live Rally Map (Supporter) */}
           <div className={sidebarCollapsed ? "px-3 pb-3" : "px-4 pb-4"}>
-            <button
-              type="button"
-              onClick={() => openSubmitSheet()}
-              aria-label={t.nav.submitCta}
-              title={t.nav.submitCta}
-              className={`taste-btn thai-safe flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#FBBC04] font-bold text-[#451A03] hover:bg-[#F5B400] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8] ${
-                sidebarCollapsed ? "px-0" : "min-h-[48px] px-4 text-sm"
-              }`}
-            >
-              <Plus className="h-4 w-4 stroke-[2.2]" aria-hidden="true" />
-              {!sidebarCollapsed ? <span>{t.nav.submitCta}</span> : null}
-            </button>
+            {isSupporter ? (
+              <Link
+                href="/community"
+                aria-label={locale === "th" ? "เปิดแผนที่กู้จังหวัด" : "Open Territory Map"}
+                title={locale === "th" ? "เปิดแผนที่กู้จังหวัด" : "Open Territory Map"}
+                className={`taste-btn thai-safe flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#1A73E8] font-bold text-white hover:bg-[#1557B0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8] ${
+                  sidebarCollapsed ? "px-0" : "min-h-[48px] px-4 text-sm"
+                }`}
+              >
+                <MapPin className="h-4 w-4 stroke-[2.2]" aria-hidden="true" />
+                {!sidebarCollapsed ? (
+                  <span>{locale === "th" ? "ดูแผนที่กู้จังหวัด" : "Rally Map"}</span>
+                ) : null}
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={() => openSubmitSheet()}
+                aria-label={t.nav.submitCta}
+                title={t.nav.submitCta}
+                className={`taste-btn thai-safe flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#FBBC04] font-bold text-[#451A03] hover:bg-[#F5B400] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8] ${
+                  sidebarCollapsed ? "px-0" : "min-h-[48px] px-4 text-sm"
+                }`}
+              >
+                <Plus className="h-4 w-4 stroke-[2.2]" aria-hidden="true" />
+                {!sidebarCollapsed ? <span>{t.nav.submitCta}</span> : null}
+              </button>
+            )}
           </div>
 
-          {/* Navigation Items (Expanded M3E Rail vs Compact Icon Rail — scrollable on iPad/short viewports) */}
+          {/* Navigation Items (5 Core Primary Items + Compact Secondary Group) */}
           {sidebarCollapsed ? (
             <nav
               aria-label="Primary navigation"
               className="flex min-h-0 flex-1 flex-col items-center gap-1.5 overflow-y-auto overscroll-contain px-2 pb-2 pt-1"
             >
-              {navLinks.map((item) => {
+              {primaryNavLinks.map((item) => {
                 const active = isRouteActive(item.href);
                 return (
                   <Link
@@ -762,132 +818,143 @@ function AppShellInner({
                   </Link>
                 );
               })}
+              <div className="my-1.5 h-px w-6 bg-[#E2E8F0]" aria-hidden="true" />
+              {secondaryNavLinks.map((item) => {
+                const active = isRouteActive(item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    title={item.label}
+                    aria-label={item.label}
+                    aria-current={active ? "page" : undefined}
+                    className={`taste-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8] ${
+                      active
+                        ? "bg-[#E8F0FE] text-[#1A73E8]"
+                        : "text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
+                    }`}
+                  >
+                    {item.icon}
+                  </Link>
+                );
+              })}
             </nav>
           ) : (
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+            <div className="flex min-h-0 flex-1 flex-col justify-between overflow-y-auto overscroll-contain">
               <M3eNavRail
                 mode="expanded"
                 aria-label="Primary navigation"
                 className="px-2"
-              style={
-                {
-                  "--m3e-nav-rail-container-color": "var(--surface-card)",
-                  "--m3e-nav-rail-expanded-width": "100%",
-                  "--m3e-nav-rail-top-space": "4px",
-                  "--m3e-nav-item-active-container-color": "var(--accent-blue-soft)",
-                  "--m3e-nav-item-active-icon-color": "var(--accent-blue)",
-                  "--m3e-nav-item-active-label-text-color": "var(--accent-blue-ink)",
-                  "--m3e-nav-item-inactive-icon-color": "var(--ink-secondary)",
-                  "--m3e-nav-item-inactive-label-text-color": "var(--ink-secondary)",
-                } as React.CSSProperties
-              }
-            >
-              <M3eNavItem
-                href="/hub"
-                selected={isRouteActive("/hub")}
-                onClick={(e) => {
-                  e.preventDefault();
-                  router.push("/hub");
-                }}
+                style={
+                  {
+                    "--m3e-nav-rail-container-color": "var(--surface-card)",
+                    "--m3e-nav-rail-expanded-width": "100%",
+                    "--m3e-nav-rail-top-space": "4px",
+                    "--m3e-nav-item-active-container-color": "var(--accent-blue-soft)",
+                    "--m3e-nav-item-active-icon-color": "var(--accent-blue)",
+                    "--m3e-nav-item-active-label-text-color": "var(--accent-blue-ink)",
+                    "--m3e-nav-item-inactive-icon-color": "var(--ink-secondary)",
+                    "--m3e-nav-item-inactive-label-text-color": "var(--ink-secondary)",
+                  } as React.CSSProperties
+                }
               >
-                <Zap slot="icon" className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />
-                {t.nav.hub}
-              </M3eNavItem>
+                <M3eNavItem
+                  href="/hub"
+                  selected={isRouteActive("/hub")}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    router.push("/hub");
+                  }}
+                >
+                  <Zap slot="icon" className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />
+                  {t.nav.hub}
+                </M3eNavItem>
 
-              <M3eNavItem
-                href="/community"
-                selected={isRouteActive("/community")}
-                onClick={(e) => {
-                  e.preventDefault();
-                  router.push("/community");
-                }}
-              >
-                <Trophy slot="icon" className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />
-                {t.nav.community}
-              </M3eNavItem>
+                <M3eNavItem
+                  href="/community"
+                  selected={isRouteActive("/community")}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    router.push("/community");
+                  }}
+                >
+                  <Trophy slot="icon" className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />
+                  {locale === "th" ? "แผนที่ & ลีค" : "Map & League"}
+                </M3eNavItem>
 
-              <M3eNavItem
-                href="/dex"
-                selected={isRouteActive("/dex")}
-                onClick={(e) => {
-                  e.preventDefault();
-                  router.push("/dex");
-                }}
-              >
-                <Radar slot="icon" className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />
-                {locale === "th" ? "สมุดตามหารุ่น" : "Mystery Dex"}
-              </M3eNavItem>
+                <M3eNavItem
+                  href="/dex"
+                  selected={isRouteActive("/dex")}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    router.push("/dex");
+                  }}
+                >
+                  <Radar slot="icon" className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />
+                  {locale === "th" ? "สมุดตามหารุ่น" : "Mystery Dex"}
+                </M3eNavItem>
 
-              <M3eNavItem
-                href="/tree"
-                selected={isRouteActive("/tree")}
-                onClick={(e) => {
-                  e.preventDefault();
-                  router.push("/tree");
-                }}
-              >
-                <TreePine slot="icon" className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />
-                {locale === "th" ? "ต้นไม้ Buzz Tree" : "Buzz Tree"}
-              </M3eNavItem>
+                <M3eNavItem
+                  href="/inbox"
+                  selected={isRouteActive("/inbox")}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    router.push("/inbox");
+                  }}
+                >
+                  <span slot="icon" className="relative inline-flex items-center justify-center">
+                    <Inbox className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />
+                    {unreadKudosCount > 0 ? (
+                      <span
+                        aria-label={`${unreadKudosCount} kudos`}
+                        className="tabular-nums absolute -right-2 -top-2 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#EA4335] px-1 text-[11px] font-semibold leading-none text-white"
+                      >
+                        {badgeText}
+                      </span>
+                    ) : null}
+                  </span>
+                  {t.nav.inbox}
+                </M3eNavItem>
 
-              <M3eNavItem
-                href="/inbox"
-                selected={isRouteActive("/inbox")}
-                onClick={(e) => {
-                  e.preventDefault();
-                  router.push("/inbox");
-                }}
-              >
-                <span slot="icon" className="relative inline-flex items-center justify-center">
-                  <Inbox className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />
-                  {unreadKudosCount > 0 ? (
-                    <span
-                      aria-label={`${unreadKudosCount} kudos`}
-                      className="tabular-nums absolute -right-2 -top-2 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#EA4335] px-1 text-[11px] font-semibold leading-none text-white"
-                    >
-                      {badgeText}
-                    </span>
-                  ) : null}
-                </span>
-                {t.nav.inbox}
-              </M3eNavItem>
-
-              <M3eNavItem
-                href="/profile"
-                selected={isRouteActive("/profile")}
-                onClick={(e) => {
-                  e.preventDefault();
-                  router.push("/profile");
-                }}
-              >
-                <User slot="icon" className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />
-                {t.nav.profile}
-              </M3eNavItem>
-
-              <M3eNavItem
-                href="/guide"
-                selected={isRouteActive("/guide")}
-                onClick={(e) => {
-                  e.preventDefault();
-                  router.push("/guide");
-                }}
-              >
-                <BookOpen slot="icon" className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />
-                {locale === "th" ? "คัมภีร์ & นโยบาย" : "Playbook & Policies"}
-              </M3eNavItem>
-
-              <M3eNavItem
-                href="/feedback"
-                selected={isRouteActive("/feedback")}
-                onClick={(e) => {
-                  e.preventDefault();
-                  router.push("/feedback");
-                }}
-              >
-                <Bug slot="icon" className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />
-                {locale === "th" ? "แจ้งบัค (+โบนัส)" : "Bug Bounty"}
-              </M3eNavItem>
+                <M3eNavItem
+                  href="/profile"
+                  selected={isRouteActive("/profile")}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    router.push("/profile");
+                  }}
+                >
+                  <User slot="icon" className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />
+                  {t.nav.profile}
+                </M3eNavItem>
               </M3eNavRail>
+
+              {/* Compact Secondary Navigation ("เพิ่มเติม") — keeps primary rail ultra-clean */}
+              <div className="mt-2 border-t border-[#E2E8F0]/80 px-3 pb-3 pt-2.5">
+                <p className="thai-safe mb-1.5 px-2 text-[11px] font-medium text-[#94A3B8]">
+                  {locale === "th" ? "เพิ่มเติม" : "More"}
+                </p>
+                <div className="flex flex-col gap-0.5">
+                  {secondaryNavLinks.map((item) => {
+                    const active = isRouteActive(item.href);
+                    return (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        aria-current={active ? "page" : undefined}
+                        className={`thai-safe flex min-h-[34px] items-center gap-2.5 rounded-lg px-2 text-xs font-medium transition-colors ${
+                          active
+                            ? "bg-[#E8F0FE] text-[#174EA6]"
+                            : "text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
+                        }`}
+                      >
+                        {item.icon}
+                        <span className="truncate">{item.label}</span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           )}
 
@@ -1311,21 +1378,31 @@ function AppShellInner({
 
           <MobileNavLink
             href="/community"
-            label={t.nav.community}
+            label={locale === "th" ? "แผนที่ & ลีค" : "Map"}
             active={isRouteActive("/community")}
             icon={<Trophy className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />}
           />
 
-          {/* Centered Brand #FBBC04 + Submit CTA */}
+          {/* Centered Role-Aware CTA: #FBBC04 Submit (GSA) vs #1A73E8 Territory Map (Supporter) */}
           <div className="flex items-center justify-center">
-            <button
-              type="button"
-              onClick={() => openSubmitSheet()}
-              aria-label={t.nav.submitCta}
-              className="taste-btn flex min-h-[48px] min-w-[56px] items-center justify-center rounded-xl bg-[#FBBC04] px-3 text-[#451A03] hover:bg-[#F5B400] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8]"
-            >
-              <Plus className="h-[18px] w-[18px] stroke-[2]" aria-hidden="true" />
-            </button>
+            {isSupporter ? (
+              <Link
+                href="/map"
+                aria-label={locale === "th" ? "เปิดแผนที่กู้จังหวัด" : "Open Live Map"}
+                className="taste-btn flex min-h-[48px] min-w-[56px] items-center justify-center rounded-xl bg-[#1A73E8] px-3 text-white hover:bg-[#1557B0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8]"
+              >
+                <MapPin className="h-[18px] w-[18px] stroke-[2]" aria-hidden="true" />
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={() => openSubmitSheet()}
+                aria-label={t.nav.submitCta}
+                className="taste-btn flex min-h-[48px] min-w-[56px] cursor-pointer items-center justify-center rounded-xl bg-[#FBBC04] px-3 text-[#451A03] hover:bg-[#F5B400] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8]"
+              >
+                <Plus className="h-[18px] w-[18px] stroke-[2]" aria-hidden="true" />
+              </button>
+            )}
           </div>
 
           <MobileNavLink
@@ -1346,11 +1423,13 @@ function AppShellInner({
 
         <OnboardingModal />
         <UniversityRepairModal />
-        <SubmitMissionSheet
-          open={submitSheetOpen}
-          onClose={closeSubmitSheet}
-          initialMission={preferredMission}
-        />
+        {!isSupporter ? (
+          <SubmitMissionSheet
+            open={submitSheetOpen}
+            onClose={closeSubmitSheet}
+            initialMission={preferredMission}
+          />
+        ) : null}
         <HoneyGachaModal
           open={gachaOpen}
           onClose={() => {

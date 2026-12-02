@@ -2,10 +2,12 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import {
   CURRENT_CAMPAIGN_WEEK,
+  GSA_ID_REGEX,
   MAX_HELP_PROMPT_LENGTH,
   detectPlatform,
   getBangkokWeekId,
   isValidVideoUrl,
+  normalizeGsaId,
 } from "@/lib/buzz";
 
 function isSchemaFallbackError(err: { code?: string; message?: string } | null): boolean {
@@ -32,6 +34,24 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { ok: false, error: "Authentication required" },
         { status: 401 },
+      );
+    }
+
+    // SECURITY: Strictly block non-GSA Campus Supporters from posting clips
+    const { data: submitterRow } = await supabase
+      .from("users")
+      .select("gsa_id")
+      .eq("uid", user.id)
+      .maybeSingle();
+    const submitterGsa = normalizeGsaId(String(submitterRow?.gsa_id ?? ""));
+    if (!GSA_ID_REGEX.test(submitterGsa)) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            "บัญชีผู้สนับสนุนไม่สามารถส่งลิงก์คลิปได้ (ช่วยปั๊มใจเก็บแต้มให้จังหวัด/มหาลัยได้ทันที)",
+        },
+        { status: 403 },
       );
     }
 

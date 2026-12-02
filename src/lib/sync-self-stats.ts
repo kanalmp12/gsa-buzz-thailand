@@ -29,7 +29,7 @@ export async function syncOwnSupportStatsToPublicMeta(
     const [userRes, mySupportsRes] = await Promise.all([
       writer
         .from("users")
-        .select("uid, social_links, total_supports_all_time, weekly_honey_earned")
+        .select("uid, gsa_id, social_links, total_supports_all_time, weekly_honey_earned")
         .eq("uid", userId)
         .maybeSingle(),
       writer
@@ -43,10 +43,15 @@ export async function syncOwnSupportStatsToPublicMeta(
 
     if (userRes.error || !userRes.data) return;
     const userRow = userRes.data as {
+      gsa_id?: string | null;
       social_links?: unknown;
       total_supports_all_time?: number | null;
       weekly_honey_earned?: number | null;
     };
+    const isVerifiedGsa = /^GSATHB\d{4}$/.test(
+      String(userRow.gsa_id ?? "").trim().toUpperCase(),
+    );
+    const perBuzzDefaultPts = isVerifiedGsa ? BUZZ_MORE_STANDARD_POINTS : 5;
 
     const rawSupports = (
       mySupportsRes.error ? [] : (mySupportsRes.data ?? [])
@@ -75,8 +80,9 @@ export async function syncOwnSupportStatsToPublicMeta(
         s.week_id.startsWith("BACKLOG-W") &&
         Number.parseInt(s.week_id.replace("BACKLOG-W", ""), 10) <
           CURRENT_CAMPAIGN_WEEK;
-      const rowPts =
-        baseFromRow > 0
+      const rowPts = !isVerifiedGsa
+        ? 5
+        : baseFromRow > 0
           ? baseFromRow + Math.max(0, bonusFromRow)
           : isRetroWeek
             ? 15
@@ -108,7 +114,7 @@ export async function syncOwnSupportStatsToPublicMeta(
     const nextSyncedPoints = Math.max(
       currentMeta.syncedSupportPoints ?? 0,
       computedSupportPts,
-      nextSyncedCount * BUZZ_MORE_STANDARD_POINTS,
+      nextSyncedCount * perBuzzDefaultPts,
     );
     const nextSyncedHoney = Math.max(
       currentMeta.syncedHoneyEarned ?? 0,

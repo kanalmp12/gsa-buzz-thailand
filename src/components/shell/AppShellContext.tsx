@@ -5,6 +5,7 @@ import type { AvatarFrameId } from "@/lib/avatar-frames";
 import type { DailyHabitState } from "@/lib/local-backup";
 import type {
   ClipItem,
+  MemberRole,
   PendingGiftItem,
   ShadowBoostClip,
   StoryCardPayload,
@@ -28,6 +29,8 @@ export interface ShowToastOptions {
 export interface AppShellContextValue {
   profile: UserProfile;
   setProfile: (next: UserProfile) => void;
+  memberRole: MemberRole;
+  isSupporter: boolean;
   prestige: UserPrestigeSummary;
   equippedFrame: AvatarFrameId;
   equipFrame: (frameId: AvatarFrameId) => void;

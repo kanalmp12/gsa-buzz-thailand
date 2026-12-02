@@ -21,7 +21,8 @@ export function UniversityRepairModal() {
   const isTh = locale === "th";
 
   const needsRepair =
-    Boolean(profile.gsa_id) && !isVerifiedUniversity(profile.university);
+    (Boolean(profile.gsa_id) || profile.member_role === "supporter") &&
+    !isVerifiedUniversity(profile.university);
 
   useModalPresence("university-repair-modal", needsRepair);
 

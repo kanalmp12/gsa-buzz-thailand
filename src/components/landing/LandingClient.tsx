@@ -474,6 +474,9 @@ export function LandingClient({
               aria-label={isTh ? "เมนูหน้าแรก" : "Landing navigation"}
               className="hidden items-center gap-6 text-sm font-medium text-[#64748B] md:flex"
             >
+              <Link href="/map" className="font-semibold text-[#1A73E8] transition-colors hover:text-[#1557B0]">
+                {isTh ? "แผนที่สด 77 จังหวัด" : "Live 77-Province Map"}
+              </Link>
               <a href="#how" className="transition-colors hover:text-[#0F172A]">
                 {isTh ? "ระบบทำงานยังไง" : "How it works"}
               </a>
@@ -596,28 +599,40 @@ export function LandingClient({
                   />
                   <p className="thai-safe text-[15px] leading-relaxed text-[#475569]">
                     <strong className="font-semibold text-[#0F172A]">
-                      {isTh ? "ชิงโพเดียมมหาลัย Buzz More" : "University Buzz More podium"}
+                      {isTh ? "ศึกชิงพื้นที่ 77 จังหวัด + 6 ฐานต่างประเทศ" : "77-Province + 6 Global Outpost Map"}
                     </strong>
                     {isTh
-                      ? " · ทุกแต้มไหลรวมเข้ามหาลัย พร้อมรับ +3 Honey"
-                      : " · every point feeds your campus total plus +3 Honey"}
+                      ? " · ทั้ง GSA และกองเชียร์ภายนอกร่วมปั๊มใจกู้ศักดิ์ศรีมหาลัยได้ทันที"
+                      : " · GSAs & Campus Supporters rally together to conquer their province"}
                   </p>
                 </li>
               </ul>
 
-              {/* Single Primary CTA */}
+              {/* Primary CTA + Live Public Territory Map Preview */}
               <div className="flex flex-col items-start gap-3 pt-1">
-                <button
-                  type="button"
-                  disabled={isSigningIn}
-                  onClick={handleOAuthFallback}
-                  className="taste-btn inline-flex min-h-[54px] w-full items-center justify-center gap-2.5 rounded-full bg-[#0F172A] px-8 text-base font-semibold text-white shadow-[0_12px_28px_-12px_rgba(15,23,42,0.45)] hover:bg-[#1E293B] disabled:opacity-60 sm:w-auto"
-                >
-                  <span className="thai-safe">
-                    {isTh ? "เริ่มป้อน Buzz เลย" : "Start feeding Buzz"}
-                  </span>
-                  <ArrowRight className="taste-arrow h-4 w-4 stroke-[2.2]" aria-hidden="true" />
-                </button>
+                <div className="flex w-full flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    disabled={isSigningIn}
+                    onClick={handleOAuthFallback}
+                    className="taste-btn inline-flex min-h-[54px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-full bg-[#0F172A] px-8 text-base font-semibold text-white shadow-[0_12px_28px_-12px_rgba(15,23,42,0.45)] hover:bg-[#1E293B] disabled:opacity-60 sm:w-auto"
+                  >
+                    <span className="thai-safe">
+                      {isTh ? "เริ่มป้อน Buzz เลย" : "Start feeding Buzz"}
+                    </span>
+                    <ArrowRight className="taste-arrow h-4 w-4 stroke-[2.2]" aria-hidden="true" />
+                  </button>
+
+                  <Link
+                    href="/map"
+                    className="taste-btn inline-flex min-h-[54px] w-full items-center justify-center gap-2 rounded-full border border-[#CBD5E1] bg-white px-6 text-sm font-semibold text-[#0F172A] hover:border-[#1A73E8] hover:bg-[#F8FBFF] hover:text-[#174EA6] sm:w-auto"
+                  >
+                    <span className="thai-safe">
+                      {isTh ? "ดูแผนที่สด 77 จังหวัด" : "Explore Live 77-Province Map"}
+                    </span>
+                    <ArrowRight className="taste-arrow h-4 w-4 stroke-[2]" aria-hidden="true" />
+                  </Link>
+                </div>
                 <p className="thai-safe flex items-center gap-1.5 text-xs text-[#64748B]">
                   <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#188038]" aria-hidden="true" />
                   <span>

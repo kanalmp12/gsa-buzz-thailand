@@ -1879,3 +1879,80 @@ dialog.gsa-native-dialog[open]:where(:not([data-closing])) {
 
 
 
+
+/* =========================================================================
+   Modern Web Guidance: Accessible Single-Row Scrollable Tablist & Territory Map
+   - Never wrap tabs onto multiple rows
+   - Indicate selected tab via border-block-end on ::after (Forced Colors safe)
+   - Scroll-driven edge fade masks via registered @property --fade-start/--fade-end
+   ========================================================================= */
+@property --fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes gsa-reveal-fade-start {
+  to {
+    --fade-start: var(--fade-size);
+  }
+}
+
+@keyframes gsa-hide-fade-end {
+  from {
+    --fade-end: var(--fade-size);
+  }
+}
+
+.gsa-map-tablist {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-snap-type: inline proximity;
+  scroll-padding-inline: 2rem;
+  --fade-size: 2rem;
+  --fade-dir: right;
+  --fade-start-pos: 0;
+  --fade-end-pos: 100%;
+}
+
+.gsa-map-tablist::-webkit-scrollbar {
+  display: none;
+}
+
+@supports (animation-timeline: scroll(self inline)) {
+  .gsa-map-tablist {
+    mask:
+      linear-gradient(black, black) no-clip subtract,
+      linear-gradient(to var(--fade-dir), black, transparent) var(--fade-start-pos) 0 / var(--fade-start) 100% no-repeat no-clip,
+      linear-gradient(to var(--fade-dir), transparent, black) var(--fade-end-pos) 0 / var(--fade-end) 100% no-repeat no-clip;
+    animation: gsa-reveal-fade-start linear both, gsa-hide-fade-end linear both;
+    animation-timeline: scroll(self inline);
+    animation-range: 0 var(--fade-size), calc(100% - var(--fade-size)) 100%;
+  }
+}
+
+.gsa-map-tab {
+  position: relative;
+  flex: none;
+  scroll-snap-align: start;
+  border-radius: 10px 10px 0 0;
+  transition:
+    color 150ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    background-color 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.gsa-map-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 10px 0;
+  border-block-end: 3px solid currentColor;
+  border-radius: 2px;
+}

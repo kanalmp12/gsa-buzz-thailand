@@ -33,6 +33,15 @@ function isLegacyDailyCapError(err: { message?: string } | null): boolean {
   );
 }
 
+function isLegacyGsaOnlyRpcError(err: { message?: string } | null): boolean {
+  if (!err?.message) return false;
+  const lower = err.message.toLowerCase();
+  return (
+    lower.includes("complete your gsa onboarding") ||
+    lower.includes("gsa onboarding profile")
+  );
+}
+
 export async function POST(request: Request) {
   try {
     const supabase = await createClient();
@@ -105,8 +114,12 @@ export async function POST(request: Request) {
       });
     }
 
-    // Unlimited daily grind: bypass legacy 6/day RPC cap OR missing schema via direct supports INSERT
-    if (isSchemaFallbackError(rpcRes.error) || isLegacyDailyCapError(rpcRes.error)) {
+    // Unlimited daily grind + Campus Supporter (Non-GSA) zero-migration fallback via direct supports INSERT
+    if (
+      isSchemaFallbackError(rpcRes.error) ||
+      isLegacyDailyCapError(rpcRes.error) ||
+      isLegacyGsaOnlyRpcError(rpcRes.error)
+    ) {
       const writer = createAdminClient() ?? supabase;
       const [userRes, clipRes, dupRes] = await Promise.all([
         writer.from("users").select("*").eq("uid", user.id).maybeSingle(),
@@ -128,6 +141,26 @@ export async function POST(request: Request) {
 
       const profileRow = (userRes.data ?? {}) as Record<string, unknown>;
       const clipRow = (clipRes.data ?? null) as Record<string, unknown> | null;
+      const rawGsa = String(profileRow.gsa_id ?? "").trim().toUpperCase();
+      const isVerifiedGsa = /^GSATHB\d{4}$/.test(rawGsa);
+      const hasUniAndNick =
+        typeof profileRow.university === "string" &&
+        profileRow.university.trim().length >= 2 &&
+        typeof profileRow.nickname === "string" &&
+        profileRow.nickname.trim().length >= 1;
+
+      if (!isVerifiedGsa && !hasUniAndNick) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: "กรุณาเลือกมหาวิทยาลัยและตั้งชื่อเล่นก่อนกดช่วยคลิป",
+          },
+          { status: 400 },
+        );
+      }
+
+      const buzzPointsAwarded = isVerifiedGsa ? 10 : 5;
+      const supporterGsaLabel = isVerifiedGsa ? rawGsa : "SUPPORTER";
 
       if (clipRow && String(clipRow.creator_uid) !== user.id) {
         const weekId = getBangkokWeekId();
@@ -135,9 +168,9 @@ export async function POST(request: Request) {
           clip_id: clipId,
           supporter_uid: user.id,
           supporter_name: String(
-            profileRow.nickname ?? user.email?.split("@")[0] ?? "Ambassador",
+            profileRow.nickname ?? user.email?.split("@")[0] ?? "Supporter",
           ),
-          supporter_gsa_id: String(profileRow.gsa_id ?? "GSATHB0000"),
+          supporter_gsa_id: supporterGsaLabel,
           supporter_university:
             typeof profileRow.university === "string"
               ? profileRow.university
@@ -146,6 +179,8 @@ export async function POST(request: Request) {
           week_id: weekId,
           kudos_message: message,
           watch_duration_sec: watchDurationSec,
+          buzz_more_base: buzzPointsAwarded,
+          buzz_more_bonus: 0,
           source,
         });
 
@@ -154,9 +189,9 @@ export async function POST(request: Request) {
             clip_id: clipId,
             supporter_uid: user.id,
             supporter_name: String(
-              profileRow.nickname ?? user.email?.split("@")[0] ?? "Ambassador",
+              profileRow.nickname ?? user.email?.split("@")[0] ?? "Supporter",
             ),
-            supporter_gsa_id: String(profileRow.gsa_id ?? "GSATHB0000"),
+            supporter_gsa_id: supporterGsaLabel,
             creator_uid: String(clipRow.creator_uid),
             week_id: weekId,
             kudos_message: message,
@@ -201,8 +236,10 @@ export async function POST(request: Request) {
             validRows.length,
             Number(profileRow.total_supports_all_time ?? 0) + 1,
           );
-          const nextWeeklyPts = Number(profileRow.weekly_buzz_more ?? 0) + 10;
-          const nextSeasonPts = Number(profileRow.season_buzz_more ?? 0) + 10;
+          const nextWeeklyPts =
+            Number(profileRow.weekly_buzz_more ?? 0) + buzzPointsAwarded;
+          const nextSeasonPts =
+            Number(profileRow.season_buzz_more ?? 0) + buzzPointsAwarded;
 
           try {
             await writer
@@ -230,10 +267,12 @@ export async function POST(request: Request) {
               clip_id: clipId,
               buzz_count: nextCount,
               weekly_support_count: nextWeekly,
-              unlocked_tickets: Math.min(3, 1 + Math.floor(nextWeekly / 3)),
+              unlocked_tickets: isVerifiedGsa
+                ? Math.min(3, 1 + Math.floor(nextWeekly / 3))
+                : 0,
               daily_buzz_count: nextDaily,
               daily_buzz_limit: DAILY_BUZZ_CAP,
-              buzz_more_awarded: 10,
+              buzz_more_awarded: buzzPointsAwarded,
               is_retro_bonus: false,
               weekly_buzz_more: nextWeeklyPts,
               season_buzz_more: nextSeasonPts,

@@ -1,0 +1,881 @@
+"use client";
+
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import {
+  ArrowUpRight,
+  Check,
+  Copy,
+  Download,
+  Globe2,
+  MapPin,
+  Shield,
+  Users,
+  Zap,
+} from "lucide-react";
+import { toast } from "@yusufceng1z/ding-react";
+import {
+  GLOBAL_OUTPOSTS,
+  PROVINCE_BY_ID,
+  THAILAND_77_PROVINCES,
+  THAILAND_REGION_LABELS,
+  type ThailandRegion,
+} from "@/data/thailand-provinces";
+import { renderTerritoryPosterBlob } from "@/lib/territory-poster";
+import { getTerritoryIdForUniversityString } from "@/lib/territory-map";
+import type {
+  TerritoryMapSnapshot,
+  TerritoryNodeSnapshot,
+} from "@/types/buzz";
+
+export interface ThailandTerritoryMapProps {
+  snapshot: TerritoryMapSnapshot;
+  locale: "th" | "en";
+  myUniversity?: string | null;
+  initialSelectedId?: string | null;
+  isPublicVisitor?: boolean;
+  onPublicRallyJoin?: (uniAbbrOrName?: string) => void;
+  compactHeader?: boolean;
+}
+
+const HEX_R = 19.2;
+const HEX_W = Math.sqrt(3) * HEX_R;
+const ORIGIN_X = 122;
+const ORIGIN_Y = 58;
+
+function getHexCenter(col: number, row: number): { x: number; y: number } {
+  const x = ORIGIN_X + col * HEX_W + (row % 2 === 1 ? HEX_W / 2 : 0);
+  const y = ORIGIN_Y + row * (HEX_R * 1.5);
+  return { x, y };
+}
+
+function getHexPoints(cx: number, cy: number, radius = HEX_R - 1.3): string {
+  const pts: string[] = [];
+  for (let i = 0; i < 6; i += 1) {
+    const angle = (Math.PI / 180) * (60 * i - 30);
+    const x = cx + radius * Math.cos(angle);
+    const y = cy + radius * Math.sin(angle);
+    pts.push(`${x.toFixed(1)},${y.toFixed(1)}`);
+  }
+  return pts.join(" ");
+}
+
+function legacyCopyText(text: string): boolean {
+  const prevFocus = document.activeElement as HTMLElement | null;
+  const ta = Object.assign(document.createElement("textarea"), { value: text });
+  ta.setAttribute("readonly", "");
+  ta.style.cssText = "position:fixed;inset-block-start:0;opacity:0";
+  document.body.append(ta);
+  ta.select();
+  try {
+    return document.execCommand("copy");
+  } finally {
+    ta.remove();
+    prevFocus?.focus({ preventScroll: true });
+  }
+}
+
+type RegionFilter = "all" | ThailandRegion;
+
+const REGION_TABS: readonly RegionFilter[] = [
+  "all",
+  "north",
+  "northeast",
+  "central",
+  "east",
+  "west",
+  "south",
+  "overseas",
+];
+
+export function ThailandTerritoryMap({
+  snapshot,
+  locale,
+  myUniversity,
+  initialSelectedId,
+  isPublicVisitor = false,
+  onPublicRallyJoin,
+  compactHeader = false,
+}: ThailandTerritoryMapProps) {
+  const isTh = locale === "th";
+  const copySourceId = useId();
+  const tabListRef = useRef<HTMLDivElement | null>(null);
+
+  const myTerritoryId = useMemo(
+    () => getTerritoryIdForUniversityString(myUniversity),
+    [myUniversity],
+  );
+
+  const nodeById = useMemo(() => {
+    const map = new Map<string, TerritoryNodeSnapshot>();
+    for (const p of snapshot.provinces) map.set(p.id, p);
+    for (const o of snapshot.outposts) map.set(o.id, o);
+    return map;
+  }, [snapshot]);
+
+  const defaultSelectedId = useMemo(() => {
+    if (initialSelectedId && nodeById.has(initialSelectedId)) {
+      return initialSelectedId;
+    }
+    if (myTerritoryId && nodeById.has(myTerritoryId)) {
+      return myTerritoryId;
+    }
+    const strongest = [...snapshot.provinces, ...snapshot.outposts]
+      .filter((n) => n.status === "home")
+      .sort((a, b) => b.totalPower - a.totalPower)[0];
+    return strongest?.id ?? "TH-10";
+  }, [initialSelectedId, myTerritoryId, nodeById, snapshot]);
+
+  const [selectedId, setSelectedId] = useState<string>(defaultSelectedId);
+  const [regionFilter, setRegionFilter] = useState<RegionFilter>("all");
+  const [isExporting, setIsExporting] = useState(false);
+  const [copiedFlag, setCopiedFlag] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (initialSelectedId && nodeById.has(initialSelectedId)) {
+      setSelectedId(initialSelectedId);
+    }
+  }, [initialSelectedId, nodeById]);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
+  const selectedNode =
+    nodeById.get(selectedId) ??
+    nodeById.get(defaultSelectedId) ??
+    snapshot.provinces[0];
+
+  const bkkCenter = useMemo(() => {
+    const bkk = PROVINCE_BY_ID.get("TH-10");
+    return bkk ? getHexCenter(bkk.col, bkk.row) : { x: 312, y: 260 };
+  }, []);
+
+  const rallyShareUrl = useMemo(() => {
+    const origin =
+      typeof window !== "undefined" && window.location.origin
+        ? window.location.origin
+        : "https://gsa-buzz-thailand.vercel.app";
+    const params = new URLSearchParams();
+    if (selectedNode) params.set("province", selectedNode.id);
+    if (selectedNode?.owner?.abbrEn) params.set("uni", selectedNode.owner.abbrEn);
+    return `${origin}/map?${params.toString()}`;
+  }, [selectedNode]);
+
+  const rallyShareMessage = useMemo(() => {
+    if (!selectedNode) return rallyShareUrl;
+    const placeName = isTh ? selectedNode.nameTh : selectedNode.nameEn;
+    if (!isTh) {
+      if (selectedNode.owner) {
+        return `${selectedNode.owner.abbrEn} currently holds ${placeName} (${selectedNode.owner.totalPower} pts) on the GSA Buzz Thailand 77-Province Live Map! Students & friends can join as Campus Supporters (no GSA ID needed) and Buzz clips to defend or flip this territory:\n${rallyShareUrl}`;
+      }
+      return `${placeName} is still UNCLAIMED on the GSA Buzz Thailand 77-Province Live Map! Join as a Campus Supporter and Buzz 1 clip to plant your university flag:\n${rallyShareUrl}`;
+    }
+    if (selectedNode.owner && selectedNode.runnerUp) {
+      return `ศึกชิงพื้นที่จังหวัด${placeName} กำลังเดือด! ตอนนี้ ${selectedNode.owner.abbrTh} (${selectedNode.owner.abbrEn}) นำอยู่ ${selectedNode.owner.totalPower.toLocaleString()} แต้ม แต่ ${selectedNode.runnerUp.abbrTh} ตามอยู่แค่ ${selectedNode.gapToFlip.toLocaleString()} แต้ม! เพื่อนในคณะ/คนนอก (ไม่ต้องเป็น GSA) กดเข้าลิงก์นี้มาช่วยปั๊มใจเก็บแต้มกู้ศักดิ์ศรีมหาลัยได้เลย:\n${rallyShareUrl}`;
+    }
+    if (selectedNode.owner) {
+      return `ตอนนี้ ${selectedNode.owner.university} ยึดพื้นที่${selectedNode.kind === "outpost" ? "โซน" : "จังหวัด"}${placeName} อยู่ (${selectedNode.owner.totalPower.toLocaleString()} แต้ม) บนแผนที่สด GSA Buzz 77 จังหวัด! ชาวมหาลัยเดียวกัน (ไม่ต้องเป็น GSA ก็เล่นได้) กดเข้าลิงก์มาช่วยปั๊มใจปกป้องพื้นที่กัน:\n${rallyShareUrl}`;
+    }
+    return `${selectedNode.kind === "outpost" ? "ฐานทัพ" : "จังหวัด"}${placeName} ยังว่างอยู่บนแผนที่สด GSA Buzz 77 จังหวัด! ใครเรียนอยู่ที่นี่กดเข้าลิงก์มาช่วยปั๊มใจแค่ 1 คลิป ปักธงครองพื้นที่ให้มหาลัยตัวเองคนแรกได้เลย (ไม่ต้องเป็น GSA ก็ช่วยได้):\n${rallyShareUrl}`;
+  }, [isTh, rallyShareUrl, selectedNode]);
+
+  const handleCopyRallyLink = useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText(rallyShareMessage);
+    } catch {
+      legacyCopyText(rallyShareMessage);
+    }
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    setCopiedFlag(true);
+    toast.success(
+      isTh
+        ? "คัดลอกข้อความเรียกกองเชียร์ + ลิงก์แผนที่แล้ว!"
+        : "Copied rally invite & live map link!",
+    );
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopiedFlag(false);
+      copyTimerRef.current = null;
+    }, 2200);
+  }, [isTh, rallyShareMessage]);
+
+  const handleDownloadPoster = useCallback(async () => {
+    if (!selectedNode || isExporting) return;
+    setIsExporting(true);
+    try {
+      const blob = await renderTerritoryPosterBlob({
+        territoryNameTh: selectedNode.nameTh,
+        territoryNameEn: selectedNode.nameEn,
+        isOutpost: selectedNode.kind === "outpost",
+        ownerUniName: selectedNode.owner?.university ?? null,
+        ownerAbbr: selectedNode.owner?.abbrEn ?? null,
+        ownerColorHex: selectedNode.owner?.colorHex ?? "#1A73E8",
+        ownerPower: selectedNode.owner?.totalPower ?? 0,
+        runnerUpAbbr: selectedNode.runnerUp?.abbrEn ?? null,
+        gapToFlip: selectedNode.gapToFlip,
+        gsaCount: selectedNode.gsaCount,
+        supporterCount: selectedNode.supporterCount,
+        claimedProvincesCount: snapshot.claimedProvincesCount,
+        locale,
+      });
+      if (!blob) {
+        toast.error(isTh ? "สร้างรูปโปสเตอร์ไม่สำเร็จ" : "Unable to render poster");
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `gsa-territory-${selectedNode.id.toLowerCase()}.png`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+      toast.success(
+        isTh
+          ? `บันทึกรูปศึก${selectedNode.nameTh}แล้ว โพสต์ลง IG Story / กลุ่มคณะได้เลย!`
+          : `Saved rally poster for ${selectedNode.nameEn}`,
+      );
+    } finally {
+      setIsExporting(false);
+    }
+  }, [isExporting, isTh, locale, selectedNode, snapshot.claimedProvincesCount]);
+
+  function handleSelectRegionTab(
+    nextRegion: RegionFilter,
+    buttonEl: HTMLButtonElement,
+  ) {
+    setRegionFilter(nextRegion);
+    buttonEl.scrollIntoView({
+      block: "nearest",
+      inline: "nearest",
+    });
+    if (nextRegion === "overseas") {
+      const activeOut =
+        snapshot.outposts.find((o) => o.status === "home") ?? snapshot.outposts[0];
+      if (activeOut) setSelectedId(activeOut.id);
+    } else if (nextRegion !== "all") {
+      const firstInRegion =
+        snapshot.provinces.find(
+          (p) => p.region === nextRegion && p.status === "home",
+        ) ?? snapshot.provinces.find((p) => p.region === nextRegion);
+      if (firstInRegion) setSelectedId(firstInRegion.id);
+    }
+  }
+
+  return (
+    <section
+      aria-label={
+        isTh
+          ? "แผนที่ยึดครอง 77 จังหวัดและ 6 ฐานทัพต่างแดน"
+          : "77-Province Thailand & 6 Global Outpost Live Territory Map"
+      }
+      className="flex flex-col gap-4 rounded-3xl border border-[#1E293B] bg-[#0D121D] p-4 text-[#F8FAFC] shadow-[0_18px_48px_-24px_rgba(15,23,42,0.75)] sm:p-6"
+    >
+      {/* Header Row */}
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#FBBC04]/40 bg-[#FBBC04]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#FBBC04]">
+              <MapPin className="h-3 w-3 stroke-[2.2]" aria-hidden="true" />
+              <span className="thai-safe">
+                {isTh
+                  ? "LIVE 77 จังหวัด + 6 ฐานทัพต่างแดน"
+                  : "LIVE 77 PROVINCES + 6 GLOBAL OUTPOSTS"}
+              </span>
+            </span>
+            <span className="font-mono tabular-nums text-xs text-[#94A3B8]">
+              {isTh
+                ? `ปักธงแล้ว ${snapshot.claimedProvincesCount}/77 จว. · ต่างแดน ${snapshot.activeOutpostsCount}/6`
+                : `${snapshot.claimedProvincesCount}/77 provinces · ${snapshot.activeOutpostsCount}/6 outposts`}
+            </span>
+          </div>
+          {!compactHeader ? (
+            <h2 className="thai-safe mt-2 text-xl font-semibold tracking-tight text-white sm:text-2xl">
+              {isTh
+                ? "แผนที่ศักดิ์ศรีมหาลัยไทย & เครือข่ายต่างแดน"
+                : "Thailand Campus Territory & Global Outpost Map"}
+            </h2>
+          ) : null}
+          <p className="thai-safe mt-1 text-xs leading-relaxed text-[#94A3B8]">
+            {isTh
+              ? "ทุกการปั๊มใจช่วยคลิปเปลี่ยนสีจังหวัดของสถาบันคุณ · คนนอก/เพื่อนในคณะเข้ามาเป็นกองเชียร์ช่วยกู้จังหวัดได้ (GSA +10 / กองเชียร์ +5)"
+              : "Every watched Buzz lights up your institution's province or global outpost. Campus Supporters (+5 pts) rally alongside Verified GSAs (+10 pts)."}
+          </p>
+        </div>
+
+        {/* Clean Single-Row Scrollable Region Tabs (WCAG 1.4.1 shape underline via aria-selected) */}
+        <div
+          ref={tabListRef}
+          role="tablist"
+          aria-label={isTh ? "กรองภูมิภาคบนแผนที่" : "Filter map regions"}
+          className="gsa-map-tablist flex max-w-full items-center gap-1 overflow-x-auto border-b border-white/10 pb-0.5"
+        >
+          {REGION_TABS.map((reg) => {
+            const active = regionFilter === reg;
+            const label =
+              reg === "all"
+                ? isTh
+                  ? "ทั้งหมด"
+                  : "All"
+                : isTh
+                  ? THAILAND_REGION_LABELS[reg].th
+                  : THAILAND_REGION_LABELS[reg].en;
+            return (
+              <button
+                key={reg}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={(e) => handleSelectRegionTab(reg, e.currentTarget)}
+                className={`gsa-map-tab thai-safe relative flex-none cursor-pointer whitespace-nowrap px-2.5 py-2 text-xs font-medium transition-colors ${
+                  active ? "text-[#FBBC04]" : "text-[#94A3B8] hover:text-white"
+                }`}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Main Split: Left 7-col Interactive SVG Map | Right 5-col Province/Outpost Inspector */}
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+        {/* Left: Crisp Interactive 77-Province Thailand Hex Map + 6 Orbiting Global Outposts */}
+        <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-[#090D16] p-2 sm:p-3 lg:col-span-7">
+          <svg
+            viewBox="0 0 600 585"
+            className="mx-auto block h-auto w-full max-h-[540px] select-none"
+            role="img"
+            aria-label={
+              isTh
+                ? "แผนที่ประเทศไทย 77 จังหวัดและ 6 ฐานทัพต่างแดน"
+                : "Interactive map of 77 Thai provinces and 6 global outposts"
+            }
+          >
+            {/* Subtle architectural coordinate hairlines */}
+            <g stroke="rgba(148,163,184,0.06)" strokeWidth="1">
+              <line x1="0" y1="145" x2="600" y2="145" />
+              <line x1="0" y1="290" x2="600" y2="290" />
+              <line x1="0" y1="435" x2="600" y2="435" />
+              <line x1="150" y1="0" x2="150" y2="585" />
+              <line x1="300" y1="0" x2="300" y2="585" />
+              <line x1="450" y1="0" x2="450" y2="585" />
+            </g>
+
+            {/* International Flight Arcs connecting 6 Global Outposts to Thailand */}
+            <g fill="none">
+              {GLOBAL_OUTPOSTS.map((outpost) => {
+                const node = nodeById.get(outpost.id);
+                const isActive = node?.status === "home";
+                const isSelected = selectedId === outpost.id;
+                const midX = (outpost.anchorX + bkkCenter.x) / 2;
+                const midY =
+                  Math.min(outpost.anchorY, bkkCenter.y) - 34;
+                return (
+                  <path
+                    key={`arc-${outpost.id}`}
+                    d={`M ${outpost.anchorX} ${outpost.anchorY} Q ${midX} ${midY} ${bkkCenter.x} ${bkkCenter.y}`}
+                    stroke={
+                      isSelected
+                        ? "#FBBC04"
+                        : isActive && node?.owner
+                          ? node.owner.colorHex
+                          : "rgba(148,163,184,0.2)"
+                    }
+                    strokeWidth={isSelected ? 2 : isActive ? 1.5 : 1}
+                    strokeDasharray="4 4"
+                    opacity={
+                      regionFilter === "all" || regionFilter === "overseas"
+                        ? isSelected || isActive
+                          ? 0.9
+                          : 0.45
+                        : 0.14
+                    }
+                  />
+                );
+              })}
+            </g>
+
+            {/* 77 Thai Province Hex Tiles */}
+            <g>
+              {THAILAND_77_PROVINCES.map((prov) => {
+                const node = nodeById.get(prov.id);
+                const { x, y } = getHexCenter(prov.col, prov.row);
+                const isSelected = selectedId === prov.id;
+                const isMyHome = myTerritoryId === prov.id;
+                const dimmed =
+                  regionFilter !== "all" && regionFilter !== prov.region;
+
+                let fill = "rgba(148, 163, 184, 0.11)";
+                let fillOpacity = 1;
+                let stroke = "rgba(148, 163, 184, 0.28)";
+                let strokeDasharray: string | undefined;
+
+                if (node?.status === "home" && node.owner) {
+                  fill = node.owner.colorHex;
+                  fillOpacity = 0.92;
+                  stroke = "rgba(255, 255, 255, 0.55)";
+                } else if (node?.status === "influence" && node.owner) {
+                  fill = node.owner.colorHex;
+                  fillOpacity = 0.28;
+                  stroke = node.owner.colorHex;
+                  strokeDasharray = "3 2";
+                }
+
+                if (isSelected) {
+                  stroke = "#FBBC04";
+                }
+
+                const tileText =
+                  node?.status === "home" && node.owner
+                    ? node.owner.abbrEn.slice(0, 5)
+                    : prov.shortTh;
+
+                return (
+                  <g
+                    key={prov.id}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`${prov.nameTh} (${prov.nameEn}) — ${
+                      node?.owner ? node.owner.university : "Unclaimed"
+                    }`}
+                    onClick={() => setSelectedId(prov.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setSelectedId(prov.id);
+                      }
+                    }}
+                    className="cursor-pointer outline-none"
+                    opacity={dimmed ? 0.2 : 1}
+                  >
+                    <polygon
+                      points={getHexPoints(x, y)}
+                      fill={fill}
+                      fillOpacity={fillOpacity}
+                      stroke={stroke}
+                      strokeWidth={isSelected ? 2.6 : isMyHome ? 2 : 1.1}
+                      strokeDasharray={isSelected ? undefined : strokeDasharray}
+                    />
+                    {isMyHome ? (
+                      <circle
+                        cx={x}
+                        cy={y - 10.5}
+                        r="2.4"
+                        fill="#FFFFFF"
+                        pointerEvents="none"
+                      />
+                    ) : null}
+                    <text
+                      x={x}
+                      y={y + 3.5}
+                      textAnchor="middle"
+                      fontSize={node?.status === "home" ? "7.8" : "8.5"}
+                      fontWeight={node?.status === "home" ? "700" : "500"}
+                      fill={
+                        node?.status === "home"
+                          ? "#FFFFFF"
+                          : isSelected
+                            ? "#FBBC04"
+                            : "rgba(226, 232, 240, 0.72)"
+                      }
+                      pointerEvents="none"
+                    >
+                      {tileText}
+                    </text>
+                  </g>
+                );
+              })}
+            </g>
+
+            {/* 6 Global Outpost Satellite Badges */}
+            <g>
+              {GLOBAL_OUTPOSTS.map((outpost) => {
+                const node = nodeById.get(outpost.id);
+                const isSelected = selectedId === outpost.id;
+                const isMyHome = myTerritoryId === outpost.id;
+                const isClaimed = node?.status === "home" && Boolean(node.owner);
+                const dimmed =
+                  regionFilter !== "all" && regionFilter !== "overseas";
+                const boxW = 92;
+                const boxH = 38;
+                const bx = outpost.anchorX - boxW / 2;
+                const by = outpost.anchorY - boxH / 2;
+                const accent = node?.owner?.colorHex ?? "#38BDF8";
+
+                return (
+                  <g
+                    key={outpost.id}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`${outpost.nameTh} (${outpost.nameEn})`}
+                    onClick={() => setSelectedId(outpost.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setSelectedId(outpost.id);
+                      }
+                    }}
+                    className="cursor-pointer outline-none"
+                    opacity={dimmed ? 0.25 : 1}
+                  >
+                    <rect
+                      x={bx}
+                      y={by}
+                      width={boxW}
+                      height={boxH}
+                      rx="10"
+                      fill={isClaimed ? accent : "rgba(15, 23, 42, 0.92)"}
+                      fillOpacity={isClaimed ? 0.92 : 1}
+                      stroke={
+                        isSelected
+                          ? "#FBBC04"
+                          : isMyHome
+                            ? "#FFFFFF"
+                            : isClaimed
+                              ? "rgba(255,255,255,0.5)"
+                              : "rgba(148,163,184,0.35)"
+                      }
+                      strokeWidth={isSelected ? 2.4 : 1.2}
+                    />
+                    <text
+                      x={outpost.anchorX}
+                      y={outpost.anchorY - 3}
+                      textAnchor="middle"
+                      fontSize="8.5"
+                      fontWeight="700"
+                      fill="#FFFFFF"
+                      pointerEvents="none"
+                    >
+                      {outpost.shortLabel}
+                    </text>
+                    <text
+                      x={outpost.anchorX}
+                      y={outpost.anchorY + 10}
+                      textAnchor="middle"
+                      fontSize="7.5"
+                      fontWeight="600"
+                      fill={isClaimed ? "#FEF9C3" : "#94A3B8"}
+                      pointerEvents="none"
+                    >
+                      {isClaimed && node?.owner
+                        ? `${node.owner.abbrEn.slice(0, 9)} · ${node.totalPower}`
+                        : isTh
+                          ? "รอปักธง"
+                          : "Open"}
+                    </text>
+                  </g>
+                );
+              })}
+            </g>
+          </svg>
+
+          {/* Compact Legend Bar */}
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 px-2 pt-2 text-[11px] text-[#94A3B8]">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="inline-block h-2.5 w-2.5 rounded-xs bg-[#1A73E8]" />
+                <span className="thai-safe">
+                  {isTh ? "เจ้าเมืองครองจังหวัด" : "Home control"}
+                </span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="inline-block h-2.5 w-2.5 rounded-xs border border-dashed border-[#60A5FA] bg-[#1A73E8]/30" />
+                <span className="thai-safe">
+                  {isTh ? "อิทธิพลชายแดน" : "Border influence"}
+                </span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="inline-block h-2.5 w-2.5 rounded-xs border border-white/25 bg-white/10" />
+                <span className="thai-safe">
+                  {isTh ? "พื้นที่ว่าง" : "Unclaimed"}
+                </span>
+              </span>
+            </div>
+            <span className="thai-safe text-[11px] text-[#CBD5E1]">
+              {isTh ? "แตะจังหวัดเพื่อดูศึกชิงพื้นที่" : "Tap any tile to inspect"}
+            </span>
+          </div>
+        </div>
+
+        {/* Right: Live Province / Outpost Inspector Panel */}
+        {selectedNode ? (
+          <div className="flex flex-col justify-between gap-4 rounded-2xl border border-white/12 bg-[#131A29] p-5 lg:col-span-5">
+            <div className="flex flex-col gap-4">
+              {/* Place Title + Status Badge */}
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 text-xs text-[#94A3B8]">
+                    {selectedNode.kind === "outpost" ? (
+                      <Globe2 className="h-3.5 w-3.5 text-[#38BDF8]" aria-hidden="true" />
+                    ) : (
+                      <MapPin className="h-3.5 w-3.5 text-[#FBBC04]" aria-hidden="true" />
+                    )}
+                    <span className="thai-safe">
+                      {isTh
+                        ? THAILAND_REGION_LABELS[
+                            selectedNode.region as ThailandRegion
+                          ]?.th ?? selectedNode.region
+                        : THAILAND_REGION_LABELS[
+                            selectedNode.region as ThailandRegion
+                          ]?.en ?? selectedNode.region}
+                    </span>
+                  </div>
+                  <h3 className="thai-safe mt-1 text-xl font-bold text-white">
+                    {isTh ? selectedNode.nameTh : selectedNode.nameEn}
+                  </h3>
+                </div>
+
+                <span
+                  className={`thai-safe shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
+                    selectedNode.status === "home"
+                      ? "bg-[#188038]/25 text-[#4ADE80]"
+                      : selectedNode.status === "influence"
+                        ? "bg-[#FBBC04]/20 text-[#FDE68A]"
+                        : "bg-white/10 text-[#CBD5E1]"
+                  }`}
+                >
+                  {selectedNode.status === "home"
+                    ? isTh
+                      ? "มีเจ้าเมืองแล้ว"
+                      : "Claimed"
+                    : selectedNode.status === "influence"
+                      ? isTh
+                        ? "อิทธิพลข้างเคียง"
+                        : "Border influence"
+                      : isTh
+                        ? "พื้นที่ว่าง"
+                        : "Unclaimed"}
+                </span>
+              </div>
+
+              {/* Ruling Campus Box */}
+              {selectedNode.owner ? (
+                <div
+                  className="rounded-2xl border bg-[#0B101B] p-4"
+                  style={{ borderColor: `${selectedNode.owner.colorHex}80` }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="thai-safe text-[11px] font-medium text-[#94A3B8]">
+                      {selectedNode.status === "influence"
+                        ? isTh
+                          ? "กำลังถูกแผ่อิทธิพลจากจังหวัดข้างเคียง"
+                          : "Influenced by neighboring stronghold"
+                        : isTh
+                          ? "เจ้าเมืองปัจจุบัน"
+                          : "Current ruling campus"}
+                    </span>
+                    <span
+                      className="font-mono rounded-md px-2 py-0.5 text-xs font-bold text-white"
+                      style={{ backgroundColor: selectedNode.owner.colorHex }}
+                    >
+                      {selectedNode.owner.abbrEn}
+                    </span>
+                  </div>
+
+                  <p className="thai-safe mt-1.5 text-base font-semibold text-white">
+                    {selectedNode.owner.university}
+                  </p>
+
+                  <div className="mt-3 grid grid-cols-3 gap-2 border-t border-white/10 pt-3">
+                    <div>
+                      <p className="font-mono tabular-nums text-lg font-bold text-[#FBBC04]">
+                        {selectedNode.owner.totalPower.toLocaleString()}
+                      </p>
+                      <p className="thai-safe text-[11px] text-[#94A3B8]">
+                        {isTh ? "พลังพื้นที่" : "Power"}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="font-mono tabular-nums text-lg font-bold text-white">
+                        {selectedNode.owner.gsaCount}
+                      </p>
+                      <p className="thai-safe text-[11px] text-[#94A3B8]">
+                        {isTh ? "GSA ตัวจริง" : "GSAs"}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="font-mono tabular-nums text-lg font-bold text-[#60A5FA]">
+                        {selectedNode.owner.supporterCount}
+                      </p>
+                      <p className="thai-safe text-[11px] text-[#94A3B8]">
+                        {isTh ? "กองเชียร์" : "Supporters"}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="rounded-2xl border border-dashed border-white/20 bg-[#0B101B] p-4">
+                  <p className="thai-safe text-sm font-semibold text-white">
+                    {isTh
+                      ? `${selectedNode.nameTh} ยังไม่มีสถาบันใดปักธง!`
+                      : `${selectedNode.nameEn} is wide open!`}
+                  </p>
+                  <p className="thai-safe mt-1 text-xs leading-relaxed text-[#94A3B8]">
+                    {isTh
+                      ? "ใครเรียนอยู่ในจังหวัดนี้ (ทั้ง GSA และคนนอกสายกองเชียร์) ปั๊มใจช่วยคลิปแค่ 1 คลิป ปักธงเป็นเจ้าเมืองคนแรกได้ทันที!"
+                      : "Any GSA or Campus Supporter from this province can Buzz 1 clip to become its first ruling campus."}
+                  </p>
+                </div>
+              )}
+
+              {/* Contenders in this Province/Outpost */}
+              {selectedNode.contenders.length > 1 ? (
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between text-xs text-[#94A3B8]">
+                    <span className="thai-safe font-semibold text-white">
+                      {isTh ? "อันดับชิงพื้นที่ในเขตนี้" : "Top contenders here"}
+                    </span>
+                    <span className="thai-safe tabular-nums text-[#FBBC04]">
+                      {isTh
+                        ? `ห่าง ${selectedNode.gapToFlip.toLocaleString()} แต้มเพื่อแซง`
+                        : `${selectedNode.gapToFlip.toLocaleString()} pts to flip`}
+                    </span>
+                  </div>
+                  <ul className="flex flex-col gap-1.5" role="list">
+                    {selectedNode.contenders.slice(0, 4).map((c, idx) => (
+                      <li
+                        key={c.abbrEn}
+                        className="flex items-center justify-between gap-2 rounded-xl border border-white/8 bg-white/5 px-3 py-2 text-xs"
+                      >
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className="font-mono text-[#94A3B8]">
+                            #{idx + 1}
+                          </span>
+                          <span
+                            className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+                            style={{ backgroundColor: c.colorHex }}
+                          />
+                          <span className="thai-safe truncate font-medium text-white">
+                            {c.abbrTh} ({c.abbrEn})
+                          </span>
+                        </div>
+                        <span className="font-mono tabular-nums shrink-0 font-semibold text-[#CBD5E1]">
+                          {c.totalPower.toLocaleString()} pts
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : selectedNode.status === "influence" ? (
+                <div className="flex items-center gap-2 rounded-xl border border-[#FBBC04]/30 bg-[#FBBC04]/10 px-3.5 py-2.5 text-xs text-[#FDE68A]">
+                  <Shield className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="thai-safe">
+                    {isTh
+                      ? "ชาวพื้นที่นี้แค่เข้ามากดช่วยคลิป 1 ครั้ง (+5 แต้ม) ก็ทวงคืนจังหวัดจากอิทธิพลข้างเคียงได้ทันที!"
+                      : "Just 1 watched Buzz (+5 pts) from a local campus reclaims this province immediately!"}
+                  </span>
+                </div>
+              ) : null}
+            </div>
+
+            {/* Hidden rally text for copy */}
+            <pre id={copySourceId} className="sr-only" aria-hidden="true">
+              {rallyShareMessage}
+            </pre>
+
+            {/* Action Buttons */}
+            <div className="flex flex-col gap-2 pt-2">
+              {isPublicVisitor && onPublicRallyJoin ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onPublicRallyJoin(selectedNode.owner?.abbrEn ?? undefined)
+                  }
+                  className="taste-btn thai-safe inline-flex min-h-[46px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#FBBC04] px-4 text-sm font-bold text-[#1F1604] transition-colors hover:bg-[#F5B400]"
+                >
+                  <Zap className="h-4 w-4 stroke-[2.2]" aria-hidden="true" />
+                  <span>
+                    {selectedNode.owner
+                      ? isTh
+                        ? `ช่วยปั๊มใจกู้ศักดิ์ศรี ${selectedNode.owner.abbrTh} (ไม่ต้องเป็น GSA)`
+                        : `Rally for ${selectedNode.owner.abbrEn} (No GSA ID needed)`
+                      : isTh
+                        ? `ปักธงครอง${selectedNode.nameTh} (ไม่ต้องเป็น GSA)`
+                        : `Claim ${selectedNode.nameEn} as Campus Supporter`}
+                  </span>
+                </button>
+              ) : (
+                <Link
+                  href="/hub"
+                  className="taste-btn thai-safe inline-flex min-h-[46px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#FBBC04] px-4 text-sm font-bold text-[#1F1604] transition-colors hover:bg-[#F5B400]"
+                >
+                  <Zap className="h-4 w-4 stroke-[2.2]" aria-hidden="true" />
+                  <span>
+                    {isTh
+                      ? "ไปปั๊มใจช่วยคลิปเพื่อดันจังหวัดนี้ →"
+                      : "Buzz clips to boost this territory →"}
+                  </span>
+                </Link>
+              )}
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleCopyRallyLink()}
+                  className="thai-safe inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/8 px-3 text-xs font-semibold text-white transition-colors hover:bg-white/14"
+                >
+                  {copiedFlag ? (
+                    <Check className="h-3.5 w-3.5 text-[#4ADE80]" aria-hidden="true" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  <span>
+                    {copiedFlag
+                      ? isTh
+                        ? "คัดลอกแล้ว!"
+                        : "Copied!"
+                      : isTh
+                        ? "แชร์เรียกกองเชียร์"
+                        : "Copy rally link"}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isExporting}
+                  onClick={() => void handleDownloadPoster()}
+                  className="thai-safe inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/8 px-3 text-xs font-semibold text-white transition-colors hover:bg-white/14 disabled:opacity-50"
+                >
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>
+                    {isExporting
+                      ? isTh
+                        ? "กำลังสร้าง..."
+                        : "Rendering..."
+                      : isTh
+                        ? "เซฟรูปลง Story"
+                        : "Save PNG"}
+                  </span>
+                </button>
+              </div>
+
+              {!isPublicVisitor ? (
+                <Link
+                  href={`/map?province=${encodeURIComponent(selectedNode.id)}${
+                    selectedNode.owner
+                      ? `&uni=${encodeURIComponent(selectedNode.owner.abbrEn)}`
+                      : ""
+                  }`}
+                  target="_blank"
+                  className="thai-safe inline-flex items-center justify-center gap-1 pt-1 text-[11px] font-medium text-[#94A3B8] hover:text-white"
+                >
+                  <Users className="h-3 w-3" aria-hidden="true" />
+                  <span>
+                    {isTh
+                      ? "เปิดดูหน้าแผนที่สาธารณะที่คนนอกเห็น"
+                      : "Preview public rally map link"}
+                  </span>
+                  <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
+                </Link>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+      </div>
+    </section>
+  );
+}

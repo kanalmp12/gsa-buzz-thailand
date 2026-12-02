@@ -21,6 +21,7 @@ import {
   Gift,
   Heart,
   Lock,
+  MapPin,
   Medal,
   Pencil,
   Search,
@@ -35,6 +36,7 @@ import {
 } from "lucide-react";
 import { fetchDirectoryClipsAction } from "@/app/actions";
 import { OwnerLeaderboardModal } from "@/components/community/OwnerLeaderboardModal";
+import { ThailandTerritoryMap } from "@/components/map/ThailandTerritoryMap";
 import { ClipQueueCard } from "@/components/hub/ClipQueueCard";
 import {
   KudosDrawer,
@@ -959,8 +961,8 @@ export function CommunityClient({
   };
 
   return (
-    <div className="flex flex-col gap-5 pb-8">
-      {/* Page Header */}
+    <div className="flex flex-col gap-6 pb-8">
+      {/* Clean Page Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <M3eHeading
@@ -970,10 +972,12 @@ export function CommunityClient({
             level={1}
             className="thai-safe text-[#0F172A]"
           >
-            {t.community.title}
+            {isTh ? "แผนที่กู้จังหวัด & ลีคมหาวิทยาลัย" : "Territory Map & Campus League"}
           </M3eHeading>
           <p className="thai-safe text-sm text-[#475569]">
-            {t.community.subtitle}
+            {isTh
+              ? `Week ${campaignWeek} สด · ยึดพื้นที่ 77 จังหวัดไทยและ 6 ฐานทัพต่างประเทศ พร้อมอันดับลีคเรียลไทม์`
+              : `Week ${campaignWeek} Live · 77 Thai Provinces + 6 Global Outposts & Real-time Campus League`}
           </p>
         </div>
 
@@ -982,11 +986,11 @@ export function CommunityClient({
             <button
               type="button"
               onClick={() => openOwnerManager("universities")}
-              className="thai-safe inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#1A73E8] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#1557B0]"
+              className="thai-safe inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-xl bg-[#1A73E8] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#1557B0]"
             >
               <TableProperties className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
               <span>
-                {isTh ? "อัปเดตตารางคะแนน (Owner)" : "Update Scoreboard"}
+                {isTh ? "จัดการคะแนน (Owner)" : "Scoreboard Admin"}
               </span>
             </button>
           ) : null}
@@ -994,26 +998,32 @@ export function CommunityClient({
             <span className="thai-safe inline-flex items-center gap-1 rounded-xl border border-[#34A853]/30 bg-[#E6F4EA] px-2.5 py-2 text-xs font-medium text-[#188038]">
               <Clock className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
               <span>
-                {isTh ? "อัปเดตล่าสุด " : "Updated "}
+                {isTh ? "อัปเดต " : "Updated "}
                 {formatRelativeBangkok(liveLeaderboards.lastUpdatedAt, locale)}
               </span>
             </span>
           ) : null}
           <Link
-            href="/dex"
-            className="taste-btn thai-safe inline-flex items-center gap-1.5 rounded-xl border border-[#1A73E8]/35 bg-[#E8F0FE] px-3 py-2 text-xs font-bold text-[#174EA6] transition-colors hover:bg-[#D2E3FC]"
+            href="/map"
+            className="taste-btn thai-safe inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-white px-3 text-xs font-semibold text-[#0F172A] transition-colors hover:bg-[#F8FAFC]"
           >
-            <Sparkles className="h-3.5 w-3.5 stroke-[2.2]" aria-hidden="true" />
-            <span>{isTh ? "สมุดตามหารุ่น (+30)" : "Mystery Dex (+30)"}</span>
+            <MapPin className="h-3.5 w-3.5 text-[#1A73E8] stroke-[2]" aria-hidden="true" />
+            <span>{isTh ? "หน้าแผนที่สาธารณะ (/map)" : "Public Map (/map)"}</span>
           </Link>
-          <span className="tabular-nums rounded-xl border border-[#FBBC04]/45 bg-[#FEF7E0] px-3 py-2 text-xs font-semibold text-[#B45309]">
-            Week {campaignWeek} Live · {wallet.weekly_buzz_more} Buzz More
-          </span>
-          <span className="tabular-nums rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] px-3 py-2 text-xs font-medium text-[#0F172A]">
-            {directory.length} {t.community.ambassadorsCountSuffix}
-          </span>
         </div>
       </div>
+
+      {/* HERO: Interactive Live 77-Province Thailand Hex-Tile + 6 Global Outpost Territory Map */}
+      {liveLeaderboards.territoryMap ? (
+        <section id="territory-map" aria-label={isTh ? "แผนที่ศึกกู้จังหวัด 77 จังหวัด" : "Live 77-Province Territory Map"}>
+          <ThailandTerritoryMap
+            snapshot={liveLeaderboards.territoryMap}
+            myUniversity={profile.university}
+            locale={locale}
+            isPublicVisitor={false}
+          />
+        </section>
+      ) : null}
 
       {/* 3-Tier Leaderboard + Ambassador Directory Tabs */}
       <M3eTabs variant="primary" stretch onChange={handleTabsChange}>
@@ -1685,35 +1695,44 @@ export function CommunityClient({
                                       </div>
                                     </td>
                                     <td className="tabular-nums px-4 py-3 text-right text-[#475569]">
-                                      <div className="inline-flex items-center justify-end gap-2">
-                                        {uni.top_contributor_avatars &&
-                                        uni.top_contributor_avatars.length > 0 ? (
-                                          <span className="hidden items-center -space-x-1.5 sm:inline-flex">
-                                            {uni.top_contributor_avatars
-                                              .slice(0, 3)
-                                              .map((c) => (
-                                                <UserAvatar
-                                                  key={c.uid}
-                                                  src={resolveAvatarUrl(
-                                                    c.uid,
-                                                    c.avatar_url,
-                                                  )}
-                                                  name={c.nickname}
-                                                  size="xs"
-                                                  frame={resolveFrame(
-                                                    c.uid,
-                                                    c.avatar_frame,
-                                                  )}
-                                                  seatNumber={resolveSeatNumber(
-                                                    c.uid,
-                                                    c.founding_seat_number,
-                                                  )}
-                                                  className="ring-2 ring-white"
-                                                />
-                                              ))}
+                                      <div className="inline-flex flex-col items-end gap-0.5">
+                                        <div className="inline-flex items-center justify-end gap-2">
+                                          {uni.top_contributor_avatars &&
+                                          uni.top_contributor_avatars.length > 0 ? (
+                                            <span className="hidden items-center -space-x-1.5 sm:inline-flex">
+                                              {uni.top_contributor_avatars
+                                                .slice(0, 3)
+                                                .map((c) => (
+                                                  <UserAvatar
+                                                    key={c.uid}
+                                                    src={resolveAvatarUrl(
+                                                      c.uid,
+                                                      c.avatar_url,
+                                                    )}
+                                                    name={c.nickname}
+                                                    size="xs"
+                                                    frame={resolveFrame(
+                                                      c.uid,
+                                                      c.avatar_frame,
+                                                    )}
+                                                    seatNumber={resolveSeatNumber(
+                                                      c.uid,
+                                                      c.founding_seat_number,
+                                                    )}
+                                                    className="ring-2 ring-white"
+                                                  />
+                                                ))}
+                                            </span>
+                                          ) : null}
+                                          <span>{uni.contributor_count}</span>
+                                        </div>
+                                        {(uni.supporter_count ?? 0) > 0 ? (
+                                          <span className="thai-safe text-[10px] font-medium text-[#174EA6]">
+                                            {isTh
+                                              ? `GSA ${uni.gsa_count ?? 0} · กองเชียร์ ${uni.supporter_count}`
+                                              : `GSA ${uni.gsa_count ?? 0} · Fans ${uni.supporter_count}`}
                                           </span>
                                         ) : null}
-                                        <span>{uni.contributor_count}</span>
                                       </div>
                                     </td>
                                     <td className="tabular-nums px-4 py-3 text-right font-medium text-[#B45309]">
@@ -3343,7 +3362,10 @@ export function CommunityClient({
         initialTab={ownerModalTab}
         initialEditHof={ownerEditHof}
         onLeaderboardsUpdated={(next) => {
-          setLiveLeaderboards(next);
+          setLiveLeaderboards((prev) => ({
+            ...next,
+            territoryMap: next.territoryMap ?? prev.territoryMap,
+          }));
           setHallOfFame(next.weeklyHallOfFame);
         }}
         onHallOfFameUpdated={setHallOfFame}

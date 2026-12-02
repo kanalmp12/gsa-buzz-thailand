@@ -8,16 +8,19 @@ import {
   CheckCircle2,
   ChevronLeft,
   ExternalLink,
+  MapPin,
   Search,
   Send,
   ShieldAlert,
   ShieldCheck,
   Trash2,
+  Users,
   X,
   Zap,
 } from "lucide-react";
 import {
   completeOnboardingAction,
+  completeSupporterOnboardingAction,
   reportGsaDisputeAction,
   requestMissingUniversityAction,
   verifyGsaIdentityAction,
@@ -25,7 +28,9 @@ import {
 import { GSA_ID_REGEX, normalizeGsaId } from "@/lib/buzz";
 import {
   clearPendingHuntCode,
+  clearPendingRallyUni,
   getPendingHuntCode,
+  getPendingRallyUni,
 } from "@/lib/local-backup";
 import {
   SOCIAL_PLATFORMS,
@@ -49,15 +54,16 @@ import { useModalPresence } from "@/components/shell/SnackbarContext";
 import { PlatformIcon } from "@/components/icons/PlatformIcons";
 
 type OnboardingStep = 0 | 1 | 2 | 3;
+type OnboardingMode = "choose" | "gsa" | "supporter";
 
 const OFFICIAL_ROSTER_PUBLIC_URL =
   "https://www.googlestudentambassador.info/th/listGSA";
 
 export function OnboardingModal() {
-  const { profile, setProfile, refreshAppData } = useAppShell();
+  const { profile, memberRole, setProfile, refreshAppData } = useAppShell();
   const { locale, t } = useLocale();
   const isTh = locale === "th";
-  const open = !profile.gsa_id;
+  const open = memberRole === "pending";
 
   useModalPresence("onboarding-modal", open);
 
@@ -74,8 +80,10 @@ export function OnboardingModal() {
   const nicknameInputRef = useRef<HTMLInputElement | null>(null);
   const universityInputRef = useRef<HTMLInputElement | null>(null);
 
+  const [mode, setMode] = useState<OnboardingMode>("choose");
   const [step, setStep] = useState<OnboardingStep>(0);
   const [direction, setDirection] = useState<"forward" | "back">("forward");
+  const [rallyBannerUni, setRallyBannerUni] = useState<string | null>(null);
 
   // Step 0: Server-Verified 2-Factor GSA Identity (Code + Real Official Thai Full Name)
   const [gsaId, setGsaId] = useState("");
@@ -149,14 +157,30 @@ export function OnboardingModal() {
   useEffect(() => {
     if (!open) return;
     const hunt = getPendingHuntCode();
-    if (hunt) setPendingHuntCodeState(hunt);
-  }, [open]);
+    if (hunt) {
+      setPendingHuntCodeState(hunt);
+      setMode("gsa");
+      setStep(0);
+      return;
+    }
+    const pendingRally = getPendingRallyUni();
+    if (pendingRally) {
+      const matched = findUniversityEntry(pendingRally);
+      if (matched) {
+        const canonical = getCanonicalUniversityLabel(matched, locale);
+        setUniversity(canonical);
+        setRallyBannerUni(formatUniversityCompact(canonical, locale));
+        setMode("supporter");
+        setStep(1);
+      }
+    }
+  }, [open, locale]);
 
   useEffect(() => {
-    if (step > 0 && pendingHuntCode) {
+    if (mode === "gsa" && step > 0 && pendingHuntCode) {
       clearPendingHuntCode();
     }
-  }, [step, pendingHuntCode]);
+  }, [mode, step, pendingHuntCode]);
 
   useEffect(() => {
     if (!open) return;
@@ -168,14 +192,14 @@ export function OnboardingModal() {
   }, [open]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || mode === "choose") return;
     const timer = window.setTimeout(() => {
-      if (step === 0) gsaInputRef.current?.focus();
+      if (mode === "gsa" && step === 0) gsaInputRef.current?.focus();
       else if (step === 1) nicknameInputRef.current?.focus();
       else if (step === 2) universityInputRef.current?.focus();
     }, 120);
     return () => window.clearTimeout(timer);
-  }, [open, step]);
+  }, [open, mode, step]);
 
   const normalizedGsa = normalizeGsaId(gsaId);
   const startsWithPrefix = normalizedGsa.startsWith("GSATHB");
@@ -215,23 +239,51 @@ export function OnboardingModal() {
   );
   const isUniversityValid = Boolean(selectedUniversityEntry);
 
+  const isSupporterMode = mode === "supporter";
+  const totalSteps = isSupporterMode ? 2 : 4;
+  const displayStepNumber = isSupporterMode ? Math.max(1, step) : step + 1;
+
   const canAdvance =
-    step === 0
-      ? matchesFullPattern && isFullNameEntered && !isVerifying
-      : step === 1
-        ? isNicknameValid
-        : step === 2
-          ? isUniversityValid
-          : true;
+    mode === "choose"
+      ? false
+      : mode === "gsa" && step === 0
+        ? matchesFullPattern && isFullNameEntered && !isVerifying
+        : step === 1
+          ? isNicknameValid
+          : step === 2
+            ? isUniversityValid
+            : true;
 
   function goToStep(next: OnboardingStep, dir: "forward" | "back") {
     setDirection(dir);
     setStep(next);
   }
 
+  function handleSelectRole(nextMode: "gsa" | "supporter") {
+    setDirection("forward");
+    setMode(nextMode);
+    setStep(nextMode === "supporter" ? 1 : 0);
+  }
+
   function handleBack() {
-    if (isPending || isVerifying || step === 0) return;
-    goToStep((step - 1) as OnboardingStep, "back");
+    if (isPending || isVerifying) return;
+    if (mode === "supporter") {
+      if (step <= 1) {
+        setDirection("back");
+        setMode("choose");
+        return;
+      }
+      goToStep(1, "back");
+      return;
+    }
+    if (mode === "gsa") {
+      if (step === 0) {
+        setDirection("back");
+        setMode("choose");
+        return;
+      }
+      goToStep((step - 1) as OnboardingStep, "back");
+    }
   }
 
   async function handleVerifyAndAdvanceStep0() {
@@ -259,7 +311,6 @@ export function OnboardingModal() {
       return;
     }
 
-    // Already verified with the exact same pair
     if (isStep0Verified) {
       goToStep(1, "forward");
       return;
@@ -366,10 +417,57 @@ export function OnboardingModal() {
     }
   }
 
+  function handleSaveSupporter() {
+    if (isPending) return;
+    if (!isNicknameValid) {
+      goToStep(1, "back");
+      toast.warning(t.onboarding.errNickname, { duration: 4000 });
+      return;
+    }
+    if (!selectedUniversityEntry) {
+      goToStep(2, "back");
+      toast.warning(
+        isTh
+          ? "กรุณาคลิกเลือกมหาวิทยาลัยหรือสถาบันจริงจากรายการที่รับรองเท่านั้น"
+          : "Please select a real verified institution from the list",
+        { duration: 4500 },
+      );
+      return;
+    }
+
+    startTransition(async () => {
+      const savePromise = completeSupporterOnboardingAction({
+        nickname: cleanNickname,
+        university: getCanonicalUniversityLabel(selectedUniversityEntry, "th"),
+      }).then((result) => {
+        if (!result.ok || !result.data) {
+          throw new Error(result.error ?? t.onboarding.errorTitle);
+        }
+        return result.data;
+      });
+
+      try {
+        const savedProfile = await toast.promise(savePromise, {
+          loading: isTh ? "กำลังเปิดสิทธิ์กองเชียร์มหาลัย..." : "Joining as Campus Supporter...",
+          success: isTh
+            ? "พร้อมลุย! ดูและส่ง Buzz (+5 แต้ม/คลิป) กู้จังหวัดให้มหาลัยคุณได้เลย"
+            : "Welcome! Watch & Buzz clips (+5 pts) to power your campus territory!",
+          error: (err) =>
+            err instanceof Error ? err.message : t.onboarding.errorTitle,
+        });
+        clearPendingRallyUni();
+        setProfile(savedProfile);
+        refreshAppData();
+      } catch {
+        // Error surfaced by toast.promise
+      }
+    });
+  }
+
   function handleContinue() {
     if (isPending || isVerifying) return;
 
-    if (step === 0) {
+    if (mode === "gsa" && step === 0) {
       void handleVerifyAndAdvanceStep0();
       return;
     }
@@ -393,6 +491,10 @@ export function OnboardingModal() {
           { duration: 4500 },
         );
         universityInputRef.current?.focus();
+        return;
+      }
+      if (mode === "supporter") {
+        handleSaveSupporter();
         return;
       }
       goToStep(3, "forward");
@@ -502,6 +604,7 @@ export function OnboardingModal() {
           error: (err) =>
             err instanceof Error ? err.message : t.onboarding.errorTitle,
         });
+        clearPendingRallyUni();
         setProfile(savedProfile);
         refreshAppData();
       } catch (err) {
@@ -526,14 +629,26 @@ export function OnboardingModal() {
         : "Enter your GSA ID paired with your official Thai full name to protect authentic Batch 2 seats.",
     },
     1: {
-      title: t.onboarding.stepNicknameTitle,
-      subtitle: t.onboarding.stepNicknameSubtitle,
+      title: isSupporterMode
+        ? isTh
+          ? "ตั้งชื่อเล่นกองเชียร์ของคุณ"
+          : "Pick your Supporter nickname"
+        : t.onboarding.stepNicknameTitle,
+      subtitle: isSupporterMode
+        ? isTh
+          ? "ชื่อนี้จะแสดงเวลาคุณส่งกำลังใจ (Buzz) ให้เพื่อนๆ GSA และช่วยดันคะแนนจังหวัด"
+          : "Shown when you Buzz clips and send encouragement to GSA creators."
+        : t.onboarding.stepNicknameSubtitle,
     },
     2: {
-      title: t.onboarding.stepUniTitle,
+      title: isSupporterMode
+        ? isTh
+          ? "เลือกมหาลัยที่คุณต้องการกู้ศักดิ์ศรี"
+          : "Pick the university you want to rally for"
+        : t.onboarding.stepUniTitle,
       subtitle: isTh
-        ? "เลือกสถาบันการศึกษาจริงของคุณจากรายการที่รับรอง (ครอบคลุมมหาลัยไทย อาชีวะ/เทคนิค และมหาลัยต่างประเทศ)"
-        : "Select your real institution from the verified directory (Thai universities, technical colleges & overseas).",
+        ? "เลือกสถาบันการศึกษาจริงจากรายการที่รับรอง (มหาลัยไทย อาชีวะ/เทคนิค และต่างประเทศ) ทุกครั้งที่คุณกด Buzz แต้มจะพุ่งเข้าจังหวัดของสถาบันนี้ทันที"
+        : "Pick a verified institution (Thai, vocational, or overseas). Every Buzz you send boosts this campus & its province immediately.",
     },
     3: {
       title: t.onboarding.stepSocialTitle,
@@ -550,37 +665,57 @@ export function OnboardingModal() {
 
   const stepperItems: Array<{
     index: OnboardingStep;
+    displayNum: number;
     label: string;
     preview: string | null;
-  }> = [
-    {
-      index: 0,
-      label: t.onboarding.stepLabelGsa,
-      preview: verifiedPair
-        ? `${verifiedPair.gsaId} · ยืนยันตัวตนแล้ว`
-        : normalizedGsa || null,
-    },
-    {
-      index: 1,
-      label: t.onboarding.stepLabelNickname,
-      preview: cleanNickname || null,
-    },
-    {
-      index: 2,
-      label: t.onboarding.stepLabelUniversity,
-      preview: compactUni || null,
-    },
-    {
-      index: 3,
-      label: t.onboarding.stepLabelSocials,
-      preview:
-        socialLinks.length > 0
-          ? isTh
-            ? `${socialLinks.length} ช่องทาง`
-            : `${socialLinks.length} linked`
-          : null,
-    },
-  ];
+  }> = isSupporterMode
+    ? [
+        {
+          index: 1,
+          displayNum: 1,
+          label: t.onboarding.stepLabelNickname,
+          preview: cleanNickname || null,
+        },
+        {
+          index: 2,
+          displayNum: 2,
+          label: t.onboarding.stepLabelUniversity,
+          preview: compactUni || null,
+        },
+      ]
+    : [
+        {
+          index: 0,
+          displayNum: 1,
+          label: t.onboarding.stepLabelGsa,
+          preview: verifiedPair
+            ? `${verifiedPair.gsaId} · ยืนยันตัวตนแล้ว`
+            : normalizedGsa || null,
+        },
+        {
+          index: 1,
+          displayNum: 2,
+          label: t.onboarding.stepLabelNickname,
+          preview: cleanNickname || null,
+        },
+        {
+          index: 2,
+          displayNum: 3,
+          label: t.onboarding.stepLabelUniversity,
+          preview: compactUni || null,
+        },
+        {
+          index: 3,
+          displayNum: 4,
+          label: t.onboarding.stepLabelSocials,
+          preview:
+            socialLinks.length > 0
+              ? isTh
+                ? `${socialLinks.length} ช่องทาง`
+                : `${socialLinks.length} linked`
+              : null,
+        },
+      ];
 
   const gsaDescribedBy = [gsaHintId, gsaInlineError ? gsaErrorId : null]
     .filter(Boolean)
@@ -622,84 +757,129 @@ export function OnboardingModal() {
 
             <div>
               <h3 className="thai-safe text-xl font-bold leading-snug text-white">
-                {t.onboarding.title}
+                {mode === "choose"
+                  ? isTh
+                    ? "เลือกบทบาทของคุณ"
+                    : "Choose your role"
+                  : isSupporterMode
+                    ? isTh
+                      ? "โหมดกองเชียร์กู้จังหวัด"
+                      : "Campus Supporter Rally"
+                    : t.onboarding.title}
               </h3>
               <p className="thai-safe mt-1.5 text-xs leading-relaxed text-[#A0A2AA]">
-                {t.onboarding.subtitle}
+                {mode === "choose"
+                  ? isTh
+                    ? "ไม่ว่าจะเป็น GSA Batch 2 หรือบุคคลภายนอก ก็เข้ามาร่วมกู้ศักดิ์ศรีมหาลัยบนแผนที่ 77 จังหวัดได้!"
+                    : "Whether you are a GSA Batch 2 Ambassador or a Campus Supporter, rally your university on the live 77-province map."
+                  : isSupporterMode
+                    ? isTh
+                      ? "กรอกแค่ชื่อเล่นและเลือกมหาลัยจริง 2 ขั้นตอน แล้วไปปั๊มใจ (+5 แต้ม/คลิป) ดันจังหวัดทันที"
+                      : "2 quick steps: nickname + verified university, then Buzz GSA clips (+5 pts) to power your province."
+                    : t.onboarding.subtitle}
               </p>
             </div>
 
-            <nav aria-label="Onboarding steps" className="flex flex-col gap-2 pt-1">
-              {stepperItems.map((item) => {
-                const isDone = item.index < step;
-                const isCurrent = item.index === step;
-                return (
-                  <button
-                    key={item.index}
-                    type="button"
-                    disabled={!isDone || isPending || isVerifying}
-                    onClick={() => {
-                      if (isDone && !isPending && !isVerifying) {
-                        goToStep(item.index, "back");
-                      }
-                    }}
-                    className={`flex items-start gap-3 rounded-xl px-3 py-2.5 text-left transition-colors ${
-                      isCurrent
-                        ? "bg-[rgba(255,255,255,0.09)]"
-                        : isDone
-                          ? "cursor-pointer hover:bg-[rgba(255,255,255,0.05)]"
-                          : "cursor-default opacity-55"
-                    }`}
-                  >
-                    <span
-                      className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
-                        isDone
-                          ? "bg-[#14B86E] text-white"
-                          : isCurrent
-                            ? "bg-[#FE2C55] text-white"
-                            : "border border-[rgba(255,255,255,0.28)] text-[#A0A2AA]"
+            {mode === "choose" ? (
+              <div className="flex flex-col gap-2.5 pt-1 text-xs text-[#C7C8CE]">
+                <div className="rounded-xl border border-white/10 bg-white/[0.05] p-3">
+                  <p className="thai-safe font-semibold text-white">
+                    {isTh ? "ยืนยันสิทธิ์ 2 ชั้น (GSA)" : "2FA Verified (GSA)"}
+                  </p>
+                  <p className="thai-safe mt-0.5 text-[11px] leading-relaxed text-[#9C9EA6]">
+                    {isTh
+                      ? "ลงคลิปภารกิจได้ +10/+15 แต้ม/Buzz · ปลดล็อกช่องในสมุดรุ่น 553 คน"
+                      : "Submit mission clips · +10/+15 pts/Buzz · Unlock your seat in the 553 Mystery Dex"}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-[#1A73E8]/35 bg-[#1A73E8]/12 p-3">
+                  <p className="thai-safe font-semibold text-[#93C5FD]">
+                    {isTh ? "กองเชียร์มหาลัย (ไม่ใช่ GSA)" : "Campus Supporter (Non-GSA)"}
+                  </p>
+                  <p className="thai-safe mt-0.5 text-[11px] leading-relaxed text-[#C7D2FE]">
+                    {isTh
+                      ? "ไม่ต้องมีรหัส GSA · ปั๊มใจ (+5 แต้ม/คลิป) ดันจังหวัดตัวเองทันที · อัปเกรดเป็น GSA ทีหลังได้"
+                      : "No GSA ID needed · Buzz clips (+5 pts) to boost your province · Upgrade to GSA anytime"}
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <nav aria-label="Onboarding steps" className="flex flex-col gap-2 pt-1">
+                {stepperItems.map((item) => {
+                  const isDone = item.index < step;
+                  const isCurrent = item.index === step;
+                  return (
+                    <button
+                      key={item.index}
+                      type="button"
+                      disabled={!isDone || isPending || isVerifying}
+                      onClick={() => {
+                        if (isDone && !isPending && !isVerifying) {
+                          goToStep(item.index, "back");
+                        }
+                      }}
+                      className={`flex items-start gap-3 rounded-xl px-3 py-2.5 text-left transition-colors ${
+                        isCurrent
+                          ? "bg-[rgba(255,255,255,0.09)]"
+                          : isDone
+                            ? "cursor-pointer hover:bg-[rgba(255,255,255,0.05)]"
+                            : "cursor-default opacity-55"
                       }`}
                     >
-                      {isDone ? (
-                        <Check className="h-3.5 w-3.5 stroke-[2.5]" aria-hidden="true" />
-                      ) : (
-                        item.index + 1
-                      )}
-                    </span>
-
-                    <div className="min-w-0 flex-1">
-                      <p
-                        className={`thai-safe text-sm ${
-                          isCurrent || isDone
-                            ? "font-semibold text-white"
-                            : "font-medium text-[#A0A2AA]"
+                      <span
+                        className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                          isDone
+                            ? "bg-[#14B86E] text-white"
+                            : isCurrent
+                              ? isSupporterMode
+                                ? "bg-[#1A73E8] text-white"
+                                : "bg-[#FE2C55] text-white"
+                              : "border border-[rgba(255,255,255,0.28)] text-[#A0A2AA]"
                         }`}
                       >
-                        {item.label}
-                      </p>
-                      {item.preview ? (
-                        <p className="thai-safe truncate pt-0.5 text-xs text-[#9C9EA6]">
-                          {item.preview}
+                        {isDone ? (
+                          <Check className="h-3.5 w-3.5 stroke-[2.5]" aria-hidden="true" />
+                        ) : (
+                          item.displayNum
+                        )}
+                      </span>
+
+                      <div className="min-w-0 flex-1">
+                        <p
+                          className={`thai-safe text-sm ${
+                            isCurrent || isDone
+                              ? "font-semibold text-white"
+                              : "font-medium text-[#A0A2AA]"
+                          }`}
+                        >
+                          {item.label}
                         </p>
-                      ) : null}
-                    </div>
-                  </button>
-                );
-              })}
-            </nav>
+                        {item.preview ? (
+                          <p className="thai-safe truncate pt-0.5 text-xs text-[#9C9EA6]">
+                            {item.preview}
+                          </p>
+                        ) : null}
+                      </div>
+                    </button>
+                  );
+                })}
+              </nav>
+            )}
           </div>
 
           <div className="flex flex-col gap-3 border-t border-[rgba(255,255,255,0.1)] pt-5">
             <div className="flex items-center justify-between gap-2">
               <LocaleSwitcher compact />
-              <span className="tabular-nums text-xs text-[#9C9EA6]">
-                {step + 1} / 4
-              </span>
+              {mode !== "choose" ? (
+                <span className="tabular-nums text-xs text-[#9C9EA6]">
+                  {displayStepNumber} / {totalSteps}
+                </span>
+              ) : null}
             </div>
             <p className="thai-safe text-[11px] text-[#7D7F89]">
               {isTh
-                ? "ยืนยัน 2 ชั้นจากรายชื่อจริง 553 คน · 408 สถาบันรับรอง"
-                : "2-factor check against 553 active Batch 2 peers · 408 verified institutions"}
+                ? "77 จังหวัดไทย + 6 ฐานทัพต่างประเทศ · 408 สถาบันรับรอง"
+                : "77 Thai Provinces + 6 Global Outposts · 408 verified institutions"}
             </p>
           </div>
         </aside>
@@ -709,7 +889,7 @@ export function OnboardingModal() {
           {/* Top Navigation Bar */}
           <header className="flex h-14 shrink-0 items-center justify-between px-4 pt-[env(safe-area-inset-top,0px)] lg:h-auto lg:px-8 lg:pt-7">
             <div className="flex items-center gap-2">
-              {step > 0 ? (
+              {mode !== "choose" ? (
                 <button
                   type="button"
                   onClick={handleBack}
@@ -726,11 +906,15 @@ export function OnboardingModal() {
               )}
 
               <span className="thai-safe hidden text-xs font-semibold text-[#6B6D76] lg:inline">
-                {t.onboarding.stepOfPrefix} {step + 1} / 4
+                {mode === "choose"
+                  ? isTh
+                    ? "เริ่มต้นใช้งาน GSA Buzz Thailand"
+                    : "Welcome to GSA Buzz Thailand"
+                  : `${t.onboarding.stepOfPrefix} ${displayStepNumber} / ${totalSteps}`}
               </span>
             </div>
 
-            {step === 3 ? (
+            {mode === "gsa" && step === 3 ? (
               <button
                 type="button"
                 disabled={isPending}
@@ -739,48 +923,176 @@ export function OnboardingModal() {
               >
                 {t.onboarding.skip}
               </button>
-            ) : (
+            ) : mode !== "choose" ? (
               <span className="tabular-nums text-xs font-medium text-[#8A8B91] lg:hidden">
-                {step + 1} / 4
+                {displayStepNumber} / {totalSteps}
               </span>
-            )}
+            ) : null}
           </header>
 
           {/* Segmented Progress Bar (Mobile & Tablet) */}
-          <div className="px-6 pb-2 lg:hidden" aria-hidden="true">
-            <div className="grid grid-cols-4 gap-1.5">
-              {[0, 1, 2, 3].map((idx) => (
-                <span
-                  key={idx}
-                  className={`h-[3px] rounded-full transition-colors duration-200 ${
-                    idx <= step ? "bg-[#161823]" : "bg-[rgba(22,24,35,0.12)]"
-                  }`}
-                />
-              ))}
+          {mode !== "choose" ? (
+            <div className="px-6 pb-2 lg:hidden" aria-hidden="true">
+              <div
+                className={`grid gap-1.5 ${
+                  isSupporterMode ? "grid-cols-2" : "grid-cols-4"
+                }`}
+              >
+                {Array.from({ length: totalSteps }).map((_, idx) => (
+                  <span
+                    key={idx}
+                    className={`h-[3px] rounded-full transition-colors duration-200 ${
+                      idx < displayStepNumber
+                        ? isSupporterMode
+                          ? "bg-[#1A73E8]"
+                          : "bg-[#161823]"
+                        : "bg-[rgba(22,24,35,0.12)]"
+                    }`}
+                  />
+                ))}
+              </div>
             </div>
-          </div>
+          ) : null}
 
           {/* Step Body */}
           <div
-            key={step}
+            key={`${mode}-${step}`}
             className={`flex min-h-0 flex-1 flex-col overflow-y-auto px-6 pt-4 pb-3 lg:px-8 lg:pt-5 ${
               direction === "forward"
                 ? "onboarding-step-forward"
                 : "onboarding-step-back"
             }`}
           >
-            <h2
-              id={titleId}
-              className="thai-safe text-[24px] font-bold leading-tight tracking-tight text-[#161823] lg:text-[26px]"
-            >
-              {stepMeta[step].title}
-            </h2>
-            <p className="thai-safe mt-1.5 text-[13.5px] leading-relaxed text-[#6B6D76]">
-              {stepMeta[step].subtitle}
-            </p>
+            {mode === "choose" ? (
+              <>
+                <h2
+                  id={titleId}
+                  className="thai-safe text-[24px] font-bold leading-tight tracking-tight text-[#161823] lg:text-[26px]"
+                >
+                  {isTh ? "คุณเข้าร่วมในฐานะอะไร?" : "How are you joining today?"}
+                </h2>
+                <p className="thai-safe mt-1.5 text-[13.5px] leading-relaxed text-[#6B6D76]">
+                  {isTh
+                    ? "เลือกบทบาทที่ตรงกับคุณเพื่อเปิดใช้งานแผนที่ 77 จังหวัดและตารางคะแนนลีคมหาวิทยาลัยอย่างถูกต้อง"
+                    : "Choose your role to join the live 77-province territory battle and campus league."}
+                </p>
 
-            {/* Step 0: 2-Factor Server-Side GSA Identity Verification */}
-            {step === 0 ? (
+                <div className="mt-5 flex flex-col gap-3">
+                  {/* Option A: Verified GSA Batch 2 Ambassador */}
+                  <button
+                    type="button"
+                    onClick={() => handleSelectRole("gsa")}
+                    className="taste-card-interactive group flex w-full cursor-pointer flex-col gap-2.5 rounded-2xl border-2 border-[#E2E8F0] bg-white p-4 text-left transition-all hover:border-[#0F172A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8]"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FEF7E0] text-[#9A4A00]">
+                          <ShieldCheck className="h-5 w-5 stroke-[2]" aria-hidden="true" />
+                        </span>
+                        <div>
+                          <p className="thai-safe text-base font-bold text-[#0F172A]">
+                            {isTh
+                              ? "ฉันเป็น GSA Batch 2 ตัวจริง"
+                              : "I'm a Verified GSA Batch 2"}
+                          </p>
+                          <p className="thai-safe text-xs text-[#64748B]">
+                            {isTh
+                              ? "มีรหัส GSATHB2xxx + ยืนยันชื่อจริง 2 ชั้น"
+                              : "Has GSATHB2xxx ID + 2-factor official name check"}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="tabular-nums shrink-0 rounded-full bg-[#FEF7E0] px-2.5 py-1 text-[11px] font-bold text-[#9A4A00]">
+                        +10/+15 pts
+                      </span>
+                    </div>
+                    <ul className="thai-safe flex flex-wrap gap-x-3 gap-y-1 pl-[52px] text-[11.5px] text-[#475569]">
+                      <li>✓ {isTh ? "ลงคลิปภารกิจให้เพื่อนช่วยดัน" : "Submit mission clips"}</li>
+                      <li>✓ {isTh ? "ปลดล็อกช่องในสมุดรุ่น 553 คน" : "Claim Mystery Dex seat"}</li>
+                      <li>✓ {isTh ? "ติดอันดับ Top Bosses & แผนที่" : "Top Bosses + Territory Map"}</li>
+                    </ul>
+                  </button>
+
+                  {/* Option B: Campus Supporter (Non-GSA Public Rally) */}
+                  <button
+                    type="button"
+                    onClick={() => handleSelectRole("supporter")}
+                    className="taste-card-interactive group flex w-full cursor-pointer flex-col gap-2.5 rounded-2xl border-2 border-[#1A73E8]/35 bg-[#F8FBFF] p-4 text-left transition-all hover:border-[#1A73E8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8]"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E8F0FE] text-[#1A73E8]">
+                          <MapPin className="h-5 w-5 stroke-[2]" aria-hidden="true" />
+                        </span>
+                        <div>
+                          <p className="thai-safe text-base font-bold text-[#0F172A]">
+                            {isTh
+                              ? "กองเชียร์กู้ศักดิ์ศรีมหาลัย (ไม่ใช่ GSA)"
+                              : "Campus Supporter (Non-GSA)"}
+                          </p>
+                          <p className="thai-safe text-xs text-[#475569]">
+                            {isTh
+                              ? "บุคคลทั่วไป / เพื่อนร่วมสถาบัน · เข้าได้เลยใน 2 ขั้นตอน"
+                              : "Students, alumni & friends · 2 quick steps, no GSA ID needed"}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="tabular-nums shrink-0 rounded-full bg-[#E8F0FE] px-2.5 py-1 text-[11px] font-bold text-[#174EA6]">
+                        +5 pts/Buzz
+                      </span>
+                    </div>
+                    <ul className="thai-safe flex flex-wrap gap-x-3 gap-y-1 pl-[52px] text-[11.5px] text-[#475569]">
+                      <li>✓ {isTh ? "เลือกมหาลัยจริงจาก 408 สถาบัน" : "Pick from 408 verified schools"}</li>
+                      <li>✓ {isTh ? "ปั๊มใจดันจังหวัดบนแผนที่สด" : "Power your province on live map"}</li>
+                      <li>· {isTh ? "ลงคลิปไม่ได้ (อัปเกรดเป็น GSA ทีหลังได้)" : "No clip uploads (upgrade anytime)"}</li>
+                    </ul>
+                  </button>
+                </div>
+
+                <div className="mt-4 flex items-center gap-2 rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-[11.5px] text-[#64748B] lg:bg-[#F8FAFC]">
+                  <Users className="h-4 w-4 shrink-0 text-[#1A73E8]" aria-hidden="true" />
+                  <p className="thai-safe">
+                    {isTh
+                      ? "บัญชี Google ของคุณ ("
+                      : "Signed in as "}
+                    <strong className="font-semibold text-[#0F172A]">
+                      {profile.email}
+                    </strong>
+                    {isTh ? ") สามารถอัปเกรดเป็น GSA Batch 2 ตัวจริงได้ตลอดเวลาในหน้าโปรไฟล์" : " — you can upgrade to Verified GSA in Profile anytime."}
+                  </p>
+                </div>
+              </>
+            ) : (
+              <>
+                {isSupporterMode && rallyBannerUni ? (
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#1A73E8]/30 bg-[#E8F0FE] px-3.5 py-2 text-xs text-[#174EA6]">
+                    <span className="thai-safe font-semibold">
+                      {isTh
+                        ? `🗺️ เตรียมกู้จังหวัดให้ ${rallyBannerUni} (กรอกชื่อเล่นแล้วลุยเลย!)`
+                        : `🗺️ Ready to rally for ${rallyBannerUni}`}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectRole("gsa")}
+                      className="thai-safe cursor-pointer font-semibold underline underline-offset-2 hover:text-[#0F172A]"
+                    >
+                      {isTh ? "เป็น GSA? สลับโหมด" : "Are you GSA?"}
+                    </button>
+                  </div>
+                ) : null}
+
+                <h2
+                  id={titleId}
+                  className="thai-safe text-[24px] font-bold leading-tight tracking-tight text-[#161823] lg:text-[26px]"
+                >
+                  {stepMeta[step].title}
+                </h2>
+                <p className="thai-safe mt-1.5 text-[13.5px] leading-relaxed text-[#6B6D76]">
+                  {stepMeta[step].subtitle}
+                </p>
+
+                {/* Step 0: 2-Factor Server-Side GSA Identity Verification */}
+                {mode === "gsa" && step === 0 ? (
               <div className="mt-4 flex flex-col gap-4">
                 {pendingHuntCode ? (
                   <button
@@ -1553,49 +1865,65 @@ export function OnboardingModal() {
                 )}
               </div>
             ) : null}
+              </>
+            )}
           </div>
 
-          {/* Footer CTA Bar */}
-          <footer className="shrink-0 px-6 pb-[max(1.5rem,env(safe-area-inset-bottom,0px))] pt-3 lg:flex lg:items-center lg:justify-between lg:gap-4 lg:border-t lg:border-[rgba(22,24,35,0.08)] lg:px-8 lg:py-5">
-            <div className="hidden lg:block">
-              {step > 0 ? (
+          {/* Footer CTA Bar (hidden on Role Picker step since tapping either card advances immediately) */}
+          {mode !== "choose" ? (
+            <footer className="shrink-0 px-6 pb-[max(1.5rem,env(safe-area-inset-bottom,0px))] pt-3 lg:flex lg:items-center lg:justify-between lg:gap-4 lg:border-t lg:border-[rgba(22,24,35,0.08)] lg:px-8 lg:py-5">
+              <div className="hidden lg:block">
                 <button
                   type="button"
                   onClick={handleBack}
                   disabled={isPending || isVerifying}
-                  className="thai-safe inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 text-sm font-semibold text-[#575962] transition-colors hover:bg-[#F2F2F4] hover:text-[#161823] disabled:opacity-40"
+                  className="thai-safe inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-full px-4 text-sm font-semibold text-[#575962] transition-colors hover:bg-[#F2F2F4] hover:text-[#161823] disabled:opacity-40"
                 >
                   <ChevronLeft className="h-4 w-4 stroke-[2.2]" aria-hidden="true" />
                   <span>{t.onboarding.backAriaLabel}</span>
                 </button>
-              ) : null}
-            </div>
+              </div>
 
-            <button
-              type="button"
-              disabled={isPending || isVerifying || !canAdvance}
-              onClick={handleContinue}
-              className={`thai-safe flex h-[52px] w-full cursor-pointer items-center justify-center rounded-full text-[15.5px] font-semibold text-white transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FE2C55] lg:h-[48px] lg:w-auto lg:min-w-[216px] lg:px-8 lg:text-[15px] ${
-                isPending || isVerifying || !canAdvance
-                  ? "cursor-not-allowed bg-[#F39EB0]"
-                  : "bg-[#FE2C55] hover:bg-[#E8254B] active:scale-[0.99]"
-              }`}
-            >
-              {step === 0
-                ? isVerifying
-                  ? isTh
-                    ? "กำลังตรวจสอบตัวตน..."
-                    : "Verifying..."
-                  : isTh
-                    ? "ตรวจสอบตัวตนและดำเนินการต่อ"
-                    : "Verify & continue"
-                : step < 3
-                  ? t.onboarding.continueButton
-                  : isPending
-                    ? t.onboarding.savingButton
-                    : t.onboarding.submitButton}
-            </button>
-          </footer>
+              <button
+                type="button"
+                disabled={isPending || isVerifying || !canAdvance}
+                onClick={handleContinue}
+                className={`thai-safe flex h-[52px] w-full cursor-pointer items-center justify-center rounded-full text-[15.5px] font-semibold text-white transition-all focus-visible:outline-2 focus-visible:outline-offset-2 lg:h-[48px] lg:w-auto lg:min-w-[216px] lg:px-8 lg:text-[15px] ${
+                  isSupporterMode
+                    ? isPending || !canAdvance
+                      ? "cursor-not-allowed bg-[#93C5FD] focus-visible:outline-[#1A73E8]"
+                      : "bg-[#1A73E8] hover:bg-[#1557B0] active:scale-[0.99] focus-visible:outline-[#1A73E8]"
+                    : isPending || isVerifying || !canAdvance
+                      ? "cursor-not-allowed bg-[#F39EB0] focus-visible:outline-[#FE2C55]"
+                      : "bg-[#FE2C55] hover:bg-[#E8254B] active:scale-[0.99] focus-visible:outline-[#FE2C55]"
+                }`}
+              >
+                {isSupporterMode
+                  ? step === 2
+                    ? isPending
+                      ? isTh
+                        ? "กำลังเปิดสิทธิ์กองเชียร์..."
+                        : "Joining..."
+                      : isTh
+                        ? "เริ่มปั๊มใจกู้จังหวัดเลย!"
+                        : "Start Campus Rally!"
+                    : t.onboarding.continueButton
+                  : step === 0
+                    ? isVerifying
+                      ? isTh
+                        ? "กำลังตรวจสอบตัวตน..."
+                        : "Verifying..."
+                      : isTh
+                        ? "ตรวจสอบตัวตนและดำเนินการต่อ"
+                        : "Verify & continue"
+                    : step < 3
+                      ? t.onboarding.continueButton
+                      : isPending
+                        ? t.onboarding.savingButton
+                        : t.onboarding.submitButton}
+              </button>
+            </footer>
+          ) : null}
         </div>
       </div>
     </div>

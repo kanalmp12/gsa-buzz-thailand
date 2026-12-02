@@ -21,18 +21,26 @@ import {
   Pencil,
   Plus,
   Share2,
+  ShieldCheck,
   Sparkles,
   Zap,
 } from "lucide-react";
-import { signOutAction, updateProfileAction } from "@/app/actions";
+import {
+  completeOnboardingAction,
+  signOutAction,
+  updateProfileAction,
+  verifyGsaIdentityAction,
+} from "@/app/actions";
 import {
   evaluateUserAchievements,
   type EvaluatedAchievement,
 } from "@/lib/achievements";
 import {
+  GSA_ID_REGEX,
   getClipVideoLinks,
   getClipWave,
   getWaveMeta,
+  normalizeGsaId,
   platformLabel,
   type WeekCountdown,
 } from "@/lib/buzz";
@@ -72,6 +80,7 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
   const {
     profile,
     setProfile,
+    isSupporter,
     prestige,
     equippedFrame,
     pinnedBadgeIds,
@@ -85,9 +94,93 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
     refreshAppData,
   } = useAppShell();
   const { locale, t } = useLocale();
+  const isTh = locale === "th";
   const [copiedPortfolio, setCopiedPortfolio] = useState(false);
   const [customizeOpen, setCustomizeOpen] = useState(false);
   const [customizeTab, setCustomizeTab] = useState<CustomizeStudioTab>("frames");
+
+  // Supporter -> Verified GSA Batch 2 upgrade state (2FA code + official Thai full name)
+  const [upgradeGsaId, setUpgradeGsaId] = useState("");
+  const [upgradeFullName, setUpgradeFullName] = useState("");
+  const [upgradeError, setUpgradeError] = useState<string | null>(null);
+  const [isUpgrading, setIsUpgrading] = useState(false);
+
+  async function handleUpgradeToGsa(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (isUpgrading) return;
+    const normGsa = normalizeGsaId(upgradeGsaId);
+    const cleanName = upgradeFullName.trim();
+    setUpgradeError(null);
+
+    if (!GSA_ID_REGEX.test(normGsa)) {
+      setUpgradeError(
+        isTh
+          ? "รูปแบบรหัส GSA ต้องเป็น GSATHB ตามด้วยตัวเลข 4 หลัก (เช่น GSATHB2134)"
+          : "GSA ID must be GSATHB followed by 4 digits (e.g. GSATHB2134)",
+      );
+      return;
+    }
+    if (cleanName.length < 2) {
+      setUpgradeError(
+        isTh
+          ? "กรุณากรอกชื่อ-นามสกุลจริงภาษาไทยตามประกาศรายชื่อ Batch 2"
+          : "Please enter your official Thai full name from the Batch 2 roster",
+      );
+      return;
+    }
+    if (!isVerifiedUniversity(profile.university)) {
+      setUpgradeError(
+        isTh
+          ? "กรุณาเลือกมหาวิทยาลัยจริงในโปรไฟล์ด้านล่างก่อนอัปเกรด"
+          : "Please save a verified university in your profile first",
+      );
+      return;
+    }
+
+    setIsUpgrading(true);
+    try {
+      const verifyRes = await verifyGsaIdentityAction({
+        gsa_id: normGsa,
+        full_name: cleanName,
+      });
+      if (!verifyRes.ok) {
+        setUpgradeError(
+          verifyRes.error ??
+            (isTh ? "ยืนยันรหัส GSA ไม่สำเร็จ" : "GSA verification failed"),
+        );
+        return;
+      }
+
+      const saveRes = await completeOnboardingAction({
+        gsa_id: normGsa,
+        full_name: cleanName,
+        nickname: profile.nickname?.trim() || cleanName.split(/\s+/)[0] || "Ambassador",
+        university: profile.university || "",
+        social_links: profile.social_links,
+      });
+
+      if (!saveRes.ok || !saveRes.data) {
+        setUpgradeError(
+          saveRes.error ??
+            (isTh ? "อัปเกรดบัญชีไม่สำเร็จ" : "Unable to upgrade account"),
+        );
+        return;
+      }
+
+      setProfile(saveRes.data);
+      setUpgradeGsaId("");
+      setUpgradeFullName("");
+      toast.success(
+        isTh
+          ? `อัปเกรดเป็น GSA Batch 2 (${normGsa}) สำเร็จ! ปลดล็อกสิทธิ์ส่งคลิปและช่องในสมุดรุ่นแล้ว`
+          : `Upgraded to Verified GSA Batch 2 (${normGsa})! Clip uploads & Mystery Dex unlocked.`,
+        { duration: 5000 },
+      );
+      refreshAppData();
+    } finally {
+      setIsUpgrading(false);
+    }
+  }
 
   const openCustomizeStudio = (tab: CustomizeStudioTab = "frames") => {
     setCustomizeTab(tab);
@@ -446,7 +539,11 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
                     locale={locale}
                   />
                   <span className="tabular-nums rounded-md bg-[#E8F0FE] px-2 py-1 text-xs font-medium text-[#174EA6]">
-                    {profile.gsa_id || t.profile.notSet}
+                    {isSupporter
+                      ? isTh
+                        ? "กองเชียร์มหาลัย · +5 แต้ม/คลิป"
+                        : "Campus Supporter · +5 pts/clip"
+                      : profile.gsa_id || t.profile.notSet}
                   </span>
                   {habitState.streakCount > 0 ? (
                     <span className="tabular-nums inline-flex items-center gap-1 rounded-md bg-[#FCE8E6] px-2 py-1 text-xs font-semibold text-[#C5221F]">
@@ -544,20 +641,117 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
               </span>
             </div>
             <div className="col-span-2 flex flex-col gap-1 rounded-xl border border-[#E2E8F0] bg-[#F1F5F9] p-3 sm:col-span-2 lg:col-span-1">
-              <span className="tabular-nums text-lg font-semibold text-[#0F172A]">
-                {ticketSummary.submittedCount}/3
-              </span>
-              <span className="thai-safe text-xs text-[#475569]">
-                {t.profile.missionsLabel} ({profile.total_supports_all_time.toLocaleString()}{" "}
-                {t.profile.allTimeLabel})
-              </span>
+              {isSupporter ? (
+                <>
+                  <span className="tabular-nums text-lg font-semibold text-[#1A73E8]">
+                    {wallet.season_buzz_more.toLocaleString()}
+                  </span>
+                  <span className="thai-safe text-xs text-[#475569]">
+                    {isTh ? "พลังช่วยกู้จังหวัดรวม" : "Total Campus Rally Pts"}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="tabular-nums text-lg font-semibold text-[#0F172A]">
+                    {ticketSummary.submittedCount}/3
+                  </span>
+                  <span className="thai-safe text-xs text-[#475569]">
+                    {t.profile.missionsLabel} ({profile.total_supports_all_time.toLocaleString()}{" "}
+                    {t.profile.allTimeLabel})
+                  </span>
+                </>
+              )}
             </div>
           </div>
         </div>
       </M3eCard>
 
-      {/* Playable Video Gallery & Peer Feed Simulator */}
-      <ProfileVideoGallery />
+      {/* Inline 2FA Upgrade Card for Campus Supporters who are actually GSA Batch 2 Ambassadors */}
+      {isSupporter ? (
+        <M3eCard
+          variant="outlined"
+          className="w-full"
+          style={
+            {
+              "--m3e-card-shape": "16px",
+              "--m3e-outlined-card-container-color": "var(--surface-card)",
+              "--m3e-outlined-card-outline-color": "var(--accent-blue)",
+            } as React.CSSProperties
+          }
+        >
+          <div slot="content" className="flex flex-col gap-4">
+            <div className="flex items-start gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E8F0FE] text-[#1A73E8]">
+                <ShieldCheck className="h-5 w-5 stroke-[2]" aria-hidden="true" />
+              </span>
+              <div>
+                <h2 className="thai-safe text-base font-bold text-[#0F172A]">
+                  {isTh
+                    ? "เป็น GSA Batch 2 ตัวจริงใช่ไหม? อัปเกรดบัญชีที่นี่"
+                    : "Are you a Verified GSA Batch 2 Ambassador? Upgrade here"}
+                </h2>
+                <p className="thai-safe mt-0.5 text-xs leading-relaxed text-[#475569]">
+                  {isTh
+                    ? "ยืนยันรหัส GSATHB2xxx คู่กับชื่อ-นามสกุลจริงภาษาไทย เพื่อปลดล็อกสิทธิ์ส่งคลิปภารกิจ 3 ช่อง, รับแต้ม +10/+15 ต่อ Buzz และปลดล็อกช่องในสมุดรุ่น 553 คนทันที (คะแนนที่สะสมไว้ไม่หาย)"
+                    : "Verify your GSATHB2xxx ID paired with your official Thai full name to unlock clip uploads, +10/+15 pts per Buzz, and your Mystery Dex seat."}
+                </p>
+              </div>
+            </div>
+
+            <form
+              onSubmit={(e) => void handleUpgradeToGsa(e)}
+              className="grid grid-cols-1 gap-3 sm:grid-cols-12"
+            >
+              <input
+                type="text"
+                value={upgradeGsaId}
+                onChange={(e) => {
+                  setUpgradeGsaId(normalizeGsaId(e.target.value));
+                  setUpgradeError(null);
+                }}
+                maxLength={10}
+                placeholder="GSATHB2134"
+                aria-label="GSA ID"
+                className="tabular-nums min-h-[44px] rounded-xl border border-[#CBD5E1] bg-white px-3.5 text-sm font-medium uppercase text-[#0F172A] outline-none focus:border-[#1A73E8] sm:col-span-4"
+              />
+              <input
+                type="text"
+                value={upgradeFullName}
+                onChange={(e) => {
+                  setUpgradeFullName(e.target.value);
+                  setUpgradeError(null);
+                }}
+                maxLength={100}
+                placeholder={isTh ? "ชื่อ-นามสกุลจริงภาษาไทย (ตามประกาศรายชื่อ)" : "Official Thai full name"}
+                aria-label={isTh ? "ชื่อ-นามสกุลจริงภาษาไทย" : "Official Thai full name"}
+                className="thai-safe min-h-[44px] rounded-xl border border-[#CBD5E1] bg-white px-3.5 text-sm text-[#0F172A] outline-none focus:border-[#1A73E8] sm:col-span-5"
+              />
+              <button
+                type="submit"
+                disabled={isUpgrading}
+                className="taste-btn thai-safe inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-xl bg-[#1A73E8] px-4 text-xs font-bold text-white hover:bg-[#1557B0] disabled:opacity-50 sm:col-span-3"
+              >
+                {isUpgrading
+                  ? isTh
+                    ? "กำลังยืนยัน..."
+                    : "Verifying..."
+                  : isTh
+                    ? "ยืนยันและอัปเกรด"
+                    : "Verify & Upgrade"}
+              </button>
+            </form>
+
+            {upgradeError ? (
+              <p className="thai-safe text-xs font-medium text-[#C5221F]">
+                {upgradeError}
+              </p>
+            ) : null}
+          </div>
+        </M3eCard>
+      ) : null}
+
+      {/* Playable Video Gallery & Peer Feed Simulator (Verified GSA Only) */}
+      {!isSupporter ? <ProfileVideoGallery /> : null}
 
       {/* Ambassador Achievements Showcase (Framed Medals + Quick Pin Studio Trigger) */}
       <AchievementsShowcase
@@ -572,7 +766,8 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
         onClose={() => setCustomizeOpen(false)}
       />
 
-      {/* Weekly Missions Summary */}
+      {/* Weekly Missions Summary (Verified GSA Only) */}
+      {!isSupporter ? (
       <M3eCard
         variant="outlined"
         className="w-full"
@@ -761,6 +956,7 @@ export function ProfileClient({ weekCountdown }: ProfileClientProps) {
           </div>
         </div>
       </M3eCard>
+      ) : null}
 
       {/* Appearance / Theme Settings Card */}
       <M3eCard

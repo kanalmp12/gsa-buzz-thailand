@@ -2530,3 +2530,36 @@ export function recordStoryShareBonus(
   };
 }
 
+const PENDING_RALLY_UNI_KEY = "gsa_buzz_pending_rally_uni_v1";
+
+export function savePendingRallyUni(uniAbbrOrName: string): void {
+  if (typeof window === "undefined") return;
+  const clean = uniAbbrOrName.trim();
+  if (!clean) return;
+  try {
+    window.localStorage.setItem(PENDING_RALLY_UNI_KEY, clean.slice(0, 120));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function getPendingRallyUni(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(PENDING_RALLY_UNI_KEY);
+    return raw && raw.trim().length >= 2 ? raw.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearPendingRallyUni(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(PENDING_RALLY_UNI_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+

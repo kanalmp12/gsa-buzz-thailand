@@ -21,15 +21,21 @@ import {
   findUniversityEntry,
   getCanonicalUniversityLabel,
 } from "@/lib/universities";
+import {
+  buildTerritoryMapSnapshot,
+  getUniversityTerritoryId,
+} from "@/lib/territory-map";
 import type {
   ClipItem,
   LeaderboardEntry,
   LeaderboardOverrideItem,
   SeasonGrandRankingEntry,
+  TerritoryMapSnapshot,
   UniversityRankingEntry,
 } from "@/types/buzz";
 
 export const CLIP_SUBMIT_POINTS = 15;
+export const SUPPORTER_BUZZ_POINTS = 5;
 export const HONEY_POINT_VALUE = 10;
 export const FAKE_BUZZ_PENALTY_POINTS = 30;
 export const BOUNTY_MAX_BUZZ_COUNT = 2;
@@ -58,6 +64,7 @@ export interface UnifiedScoringSnapshot {
   recentBossDeltas: Record<string, number>;
   recentUniDeltas: Record<string, number>;
   recentSeasonDeltas: Record<string, number>;
+  territoryMap: TerritoryMapSnapshot;
   topUniversityName: string | null;
   dailyKing: DailyKingInfo | null;
   userPointsByUid: Record<string, number>;
@@ -457,18 +464,26 @@ export async function computeUnifiedScoringSnapshot(
         continue;
       }
 
+      const isVerifiedGsaSupporter = GSA_ID_REGEX.test(normalizeGsaId(u.gsa_id));
       const clip = clipById.get(clipId);
       const isRetro = clip
         ? (clip.mission_week ?? currentCampaignWeek) < currentCampaignWeek
         : false;
-      const basePts = isRetro ? BUZZ_MORE_RETRO_POINTS : BUZZ_MORE_STANDARD_POINTS;
+      const basePts = !isVerifiedGsaSupporter
+        ? SUPPORTER_BUZZ_POINTS
+        : isRetro
+          ? BUZZ_MORE_RETRO_POINTS
+          : BUZZ_MORE_STANDARD_POINTS;
 
       const priorCountOnClip = clipSupportOrderCount.get(clipId) ?? 0;
       clipSupportOrderCount.set(clipId, priorCountOnClip + 1);
-      const isBountyRescue = priorCountOnClip <= BOUNTY_MAX_BUZZ_COUNT;
+      const isBountyRescue =
+        isVerifiedGsaSupporter && priorCountOnClip <= BOUNTY_MAX_BUZZ_COUNT;
       const earnedPts = isBountyRescue ? basePts + 5 : basePts;
 
-      const honeyAwarded = Number(row.honey_awarded ?? 0);
+      const honeyAwarded = isVerifiedGsaSupporter
+        ? Number(row.honey_awarded ?? 0)
+        : 0;
 
       u.supportCount += 1;
       u.totalPoints += earnedPts + honeyAwarded * HONEY_POINT_VALUE;
@@ -525,8 +540,9 @@ export async function computeUnifiedScoringSnapshot(
 
     for (const u of usersMap.values()) {
       const meta = extractGsaUserMeta(u.social_links);
-      const rpc = bossRpcByUid.get(u.uid);
-      const legacySup = legacySupportsByUid.get(u.uid) ?? 0;
+      const isVerifiedGsa = GSA_ID_REGEX.test(normalizeGsaId(u.gsa_id));
+      const rpc = isVerifiedGsa ? bossRpcByUid.get(u.uid) : undefined;
+      const legacySup = isVerifiedGsa ? (legacySupportsByUid.get(u.uid) ?? 0) : 0;
 
       const globalSupports = Math.max(
         rpc?.supports ?? 0,
@@ -534,14 +550,15 @@ export async function computeUnifiedScoringSnapshot(
         u.dirTotalSupports,
         meta.syncedSupportCount ?? 0,
       );
-      const globalHoney = Math.max(
-        rpc?.honey ?? 0,
-        meta.syncedHoneyEarned ?? 0,
-      );
-      const derivedSupportPts = Math.max(
-        globalSupports * BUZZ_MORE_STANDARD_POINTS,
-        meta.syncedSupportPoints ?? 0,
-      );
+      const globalHoney = isVerifiedGsa
+        ? Math.max(rpc?.honey ?? 0, meta.syncedHoneyEarned ?? 0)
+        : 0;
+      const perSupportPts = isVerifiedGsa
+        ? BUZZ_MORE_STANDARD_POINTS
+        : SUPPORTER_BUZZ_POINTS;
+      const derivedSupportPts = isVerifiedGsa
+        ? Math.max(globalSupports * perSupportPts, meta.syncedSupportPoints ?? 0)
+        : globalSupports * SUPPORTER_BUZZ_POINTS;
       const supportAndHoneyPts = Math.max(
         rpc?.points ?? 0,
         derivedSupportPts + globalHoney * HONEY_POINT_VALUE,
@@ -732,9 +749,13 @@ export async function computeUnifiedScoringSnapshot(
     userFrameByUid[u.uid] = u.avatar_frame;
   }
 
-  // Build Top Bosses (individual leaderboard)
+  // Build Top Bosses (individual GSA leaderboard — strictly Verified GSA Batch 2 Ambassadors only!)
   const sortedUsers = Array.from(usersMap.values())
-    .filter((u) => u.totalPoints > 0 || u.supportCount > 0 || u.clipCount > 0)
+    .filter(
+      (u) =>
+        GSA_ID_REGEX.test(normalizeGsaId(u.gsa_id)) &&
+        (u.totalPoints > 0 || u.supportCount > 0 || u.clipCount > 0),
+    )
     .sort(
       (a, b) =>
         b.totalPoints - a.totalPoints ||
@@ -771,20 +792,27 @@ export async function computeUnifiedScoringSnapshot(
     };
   });
 
-  // Build Fair Unified University Rankings using Monotonic Rank-Weighted Squad Scoring:
-  // #1 Ace of campus = 100%, #2 teammate = +40%, #3 teammate = +25%, #4+ teammates = +15% each.
-  // - Strict Verified University Firewall: ONLY real institutions from `VERIFIED_UNIVERSITY_CATALOG`
-  //   appear on the Campus Leaderboard. Typos like "CU." or "Thai Austrain Technical College"
-  //   automatically canonicalize and merge into their real institution; garbage like "--" is excluded!
+  // Build Fair Unified University Rankings + Live 77-Province & 6 Global Outpost Territory Power:
+  // - Strict Verified University Firewall: ONLY real institutions from `VERIFIED_UNIVERSITY_CATALOG`.
+  // - GSA Core Power: monotonic rank-weighted squad score (#1=100%, #2=40%, #3=25%, #4+=15%).
+  // - Campus Supporter Power: genuine watched Buzzes (+5 pts each) with monotonic scaling so
+  //   public campus rallies boost territory control fairly without breaking GSA competition!
   const resolveVerifiedUni = (
     raw: string,
-  ): { key: string; canonicalLabel: string } | null => {
+  ): {
+    key: string;
+    abbrEn: string;
+    territoryId: string | null;
+    canonicalLabel: string;
+  } | null => {
     const trimmed = raw.trim();
     if (!trimmed) return null;
     const catalogMatch = findUniversityEntry(trimmed);
     if (!catalogMatch) return null;
     return {
       key: catalogMatch.abbrEn.toLowerCase(),
+      abbrEn: catalogMatch.abbrEn,
+      territoryId: getUniversityTerritoryId(catalogMatch),
       canonicalLabel: getCanonicalUniversityLabel(catalogMatch, "th"),
     };
   };
@@ -797,9 +825,27 @@ export async function computeUnifiedScoringSnapshot(
     string,
     {
       university: string;
+      abbrEn: string;
+      territoryId: string | null;
       totalHoney: number;
       contributors: number;
       members: number;
+      gsaCount: number;
+      supporterCount: number;
+      gsaContributorList: Array<{
+        uid: string;
+        nickname: string;
+        avatar_url: string | null;
+        avatar_frame: string;
+        points: number;
+      }>;
+      supporterContributorList: Array<{
+        uid: string;
+        nickname: string;
+        avatar_url: string | null;
+        avatar_frame: string;
+        points: number;
+      }>;
       contributorList: Array<{
         uid: string;
         nickname: string;
@@ -810,27 +856,55 @@ export async function computeUnifiedScoringSnapshot(
     }
   >();
 
+  let totalGsaCount = 0;
+  let totalSupportersCount = 0;
+
   for (const u of usersMap.values()) {
+    const isVerifiedGsa = GSA_ID_REGEX.test(normalizeGsaId(u.gsa_id));
+    if (isVerifiedGsa) {
+      totalGsaCount += 1;
+    } else if (u.university.trim() && u.nickname.trim()) {
+      totalSupportersCount += 1;
+    }
+
     const resolved = resolveVerifiedUni(u.university);
     if (!resolved) continue;
     const prev = uniMap.get(resolved.key) ?? {
       university: resolved.canonicalLabel,
+      abbrEn: resolved.abbrEn,
+      territoryId: resolved.territoryId,
       totalHoney: 0,
       contributors: 0,
       members: 0,
+      gsaCount: 0,
+      supporterCount: 0,
+      gsaContributorList: [],
+      supporterContributorList: [],
       contributorList: [],
     };
     prev.totalHoney += u.honeyEarned;
     prev.members += 1;
+    if (isVerifiedGsa) {
+      prev.gsaCount += 1;
+    } else {
+      prev.supporterCount += 1;
+    }
+
     if (u.totalPoints > 0 || u.clipCount > 0 || u.supportCount > 0) {
-      prev.contributors += 1;
-      prev.contributorList.push({
+      const item = {
         uid: u.uid,
         nickname: u.nickname,
         avatar_url: u.avatar_url,
         avatar_frame: u.avatar_frame,
         points: u.totalPoints,
-      });
+      };
+      prev.contributors += 1;
+      prev.contributorList.push(item);
+      if (isVerifiedGsa) {
+        prev.gsaContributorList.push(item);
+      } else {
+        prev.supporterContributorList.push(item);
+      }
     }
     uniMap.set(resolved.key, prev);
   }
@@ -852,10 +926,16 @@ export async function computeUnifiedScoringSnapshot(
 
   interface UniScoreWorkingRow {
     university: string;
+    abbrEn: string;
+    territoryId: string | null;
     unifiedScore: number;
+    gsaPower: number;
+    supporterPower: number;
     totalHoney: number;
     contributors: number;
     members: number;
+    gsaCount: number;
+    supporterCount: number;
     contributorList: Array<{
       uid: string;
       nickname: string;
@@ -868,13 +948,21 @@ export async function computeUnifiedScoringSnapshot(
   const buildBaseUniRows = (): Map<string, UniScoreWorkingRow> => {
     const map = new Map<string, UniScoreWorkingRow>();
     for (const [lookupKey, u] of uniMap.entries()) {
-      const fairScore = calcFairSquadUniScore(u.contributorList);
+      const gsaPower = calcFairSquadUniScore(u.gsaContributorList);
+      const supporterPower = calcFairSquadUniScore(u.supporterContributorList);
+      const fairScore = gsaPower + supporterPower;
       map.set(lookupKey, {
         university: u.university,
+        abbrEn: u.abbrEn,
+        territoryId: u.territoryId,
         unifiedScore: fairScore,
+        gsaPower,
+        supporterPower,
         totalHoney: u.totalHoney,
         contributors: u.contributors,
         members: u.members,
+        gsaCount: u.gsaCount,
+        supporterCount: u.supporterCount,
         contributorList: [...u.contributorList],
       });
     }
@@ -903,14 +991,21 @@ export async function computeUnifiedScoringSnapshot(
           existing.contributors = Math.max(existing.contributors, rpcContributors);
           if (existing.unifiedScore === 0 && rpcRawPts > 0) {
             existing.unifiedScore = rpcRawPts;
+            existing.gsaPower = rpcRawPts;
           }
         } else if (rpcRawPts > 0) {
           map.set(resolved.key, {
             university: resolved.canonicalLabel,
+            abbrEn: resolved.abbrEn,
+            territoryId: resolved.territoryId,
             unifiedScore: rpcRawPts,
+            gsaPower: rpcRawPts,
+            supporterPower: 0,
             totalHoney: rpcHoney,
             contributors: Math.max(1, rpcContributors),
             members: Math.max(1, rpcContributors),
+            gsaCount: Math.max(1, rpcContributors),
+            supporterCount: 0,
             contributorList: [],
           });
         }
@@ -939,16 +1034,23 @@ export async function computeUnifiedScoringSnapshot(
       if (!entry) {
         entry = {
           university: resolved.canonicalLabel,
+          abbrEn: resolved.abbrEn,
+          territoryId: resolved.territoryId,
           unifiedScore: 0,
+          gsaPower: 0,
+          supporterPower: 0,
           totalHoney: 0,
           contributors: 0,
           members: 1,
+          gsaCount: 1,
+          supporterCount: 0,
           contributorList: [],
         };
         rowsMap.set(resolved.key, entry);
       }
       if (ov.mode === "SET") {
         entry.unifiedScore = Math.max(0, Math.round(ov.points_value));
+        entry.gsaPower = Math.max(0, entry.unifiedScore - entry.supporterPower);
         if (ov.honey_value !== null) {
           entry.totalHoney = Math.max(0, Math.round(ov.honey_value));
         }
@@ -957,6 +1059,7 @@ export async function computeUnifiedScoringSnapshot(
           0,
           entry.unifiedScore + Math.round(ov.points_value),
         );
+        entry.gsaPower = Math.max(0, entry.unifiedScore - entry.supporterPower);
         if (ov.honey_value !== null) {
           entry.totalHoney = Math.max(
             0,
@@ -1003,11 +1106,17 @@ export async function computeUnifiedScoringSnapshot(
       return {
         rank: idx + 1,
         university: u.university,
+        abbr_en: u.abbrEn,
+        territory_id: u.territoryId ?? undefined,
         weekly_buzz_more: u.unifiedScore,
         campus_power_score: u.unifiedScore,
         avg_points_per_member: Math.round(u.unifiedScore / activeCount),
         total_honey: u.totalHoney,
         contributor_count: u.contributors,
+        gsa_count: u.gsaCount,
+        supporter_count: u.supporterCount,
+        gsa_power: u.gsaPower,
+        supporter_power: u.supporterPower,
         top_contributor_avatars: [...u.contributorList]
           .sort((a, b) => b.points - a.points)
           .slice(0, 4)
@@ -1032,8 +1141,22 @@ export async function computeUnifiedScoringSnapshot(
       avg_points_per_member: Math.round(
         u.unifiedScore / Math.max(1, u.members),
       ),
+      gsa_count: u.gsaCount,
+      supporter_count: u.supporterCount,
       is_my_university: isMyUniMatch(u.university),
     }),
+  );
+
+  const territoryMap = buildTerritoryMapSnapshot(
+    Array.from(weeklyUniMap.values()).map((u) => ({
+      university: u.university,
+      totalPower: u.unifiedScore,
+      gsaPower: u.gsaPower,
+      supporterPower: u.supporterPower,
+      gsaCount: u.gsaCount,
+      supporterCount: u.supporterCount,
+    })),
+    { totalGsaCount, totalSupportersCount },
   );
 
   const topUniversityName = topUniversities[0]?.university ?? null;
@@ -1251,6 +1374,7 @@ export async function computeUnifiedScoringSnapshot(
     recentBossDeltas,
     recentUniDeltas,
     recentSeasonDeltas,
+    territoryMap,
     topUniversityName,
     dailyKing,
     userPointsByUid,
