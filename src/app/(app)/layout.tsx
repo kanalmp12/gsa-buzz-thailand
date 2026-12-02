@@ -191,11 +191,9 @@ export default async function AuthenticatedAppLayout({
     publicUserRows = [];
   }
 
-  const unifiedUserPts = unifiedSnapshot?.userPointsByUid[user.id] ?? 0;
   const unifiedUserSupports =
     unifiedSnapshot?.userSupportCountByUid[user.id] ?? fallbackWeeklyBuzz;
   const unifiedUserDaily = unifiedSnapshot?.userDailyCountByUid[user.id] ?? 0;
-  const unifiedUserHoney = unifiedSnapshot?.userHoneyByUid[user.id] ?? 0;
 
   const rawProfile = profile as Partial<UserProfile> | null;
   const userMeta = extractGsaUserMeta(rawProfile?.social_links);
@@ -234,6 +232,10 @@ export default async function AuthenticatedAppLayout({
   const sentCheerToday = userMeta.cheersSent?.find(
     (day) => day.date === bangkokDate,
   )?.uids ?? [];
+  const resolvedWeeklyBuzz = Math.max(
+    Number(rawWalletRow?.weekly_buzz_earned ?? 0),
+    fallbackWeeklyBuzz,
+  );
   const safeProfile: UserProfile = {
     uid: rawProfile?.uid ?? user.id,
     email: rawProfile?.email ?? user.email ?? "",
@@ -268,25 +270,18 @@ export default async function AuthenticatedAppLayout({
       unifiedUserDaily,
     ),
     last_buzz_date: rawProfile?.last_buzz_date ?? bangkokDate,
-    weekly_buzz_earned: Math.max(
-      rawProfile?.weekly_buzz_earned ?? 0,
-      unifiedUserSupports,
+    weekly_buzz_earned: resolvedWeeklyBuzz,
+    weekly_honey_earned: Number(
+      rawWalletRow?.weekly_honey_earned ?? rawProfile?.weekly_honey_earned ?? 0,
     ),
-    weekly_honey_earned: Math.max(
-      rawProfile?.weekly_honey_earned ?? 0,
-      unifiedUserHoney,
+    honey_spendable: Number(
+      rawWalletRow?.honey_spendable ?? rawProfile?.honey_spendable ?? 0,
     ),
-    honey_spendable: Math.max(
-      rawProfile?.honey_spendable ?? 0,
-      unifiedUserHoney,
+    weekly_buzz_more: Number(
+      rawWalletRow?.weekly_buzz_more ?? rawProfile?.weekly_buzz_more ?? 0,
     ),
-    weekly_buzz_more: Math.max(
-      rawProfile?.weekly_buzz_more ?? 0,
-      unifiedUserPts,
-    ),
-    season_buzz_more: Math.max(
-      rawProfile?.season_buzz_more ?? 0,
-      unifiedUserPts,
+    season_buzz_more: Number(
+      rawWalletRow?.season_buzz_more ?? rawProfile?.season_buzz_more ?? 0,
     ),
     created_at: rawProfile?.created_at ?? new Date().toISOString(),
     updated_at: rawProfile?.updated_at ?? new Date().toISOString(),
@@ -302,11 +297,6 @@ export default async function AuthenticatedAppLayout({
       c.mission_week < campaignWeek,
   ).length;
 
-  const resolvedWeeklyBuzz = Math.max(
-    Number(rawWalletRow?.weekly_buzz_earned ?? 0),
-    fallbackWeeklyBuzz,
-    unifiedUserSupports,
-  );
   const resolvedBacklogSubmitted = Number(
     rawWalletRow?.backlog_submitted_this_week ?? fallbackBacklogCount,
   );
@@ -325,24 +315,22 @@ export default async function AuthenticatedAppLayout({
     ),
     daily_buzz_limit: DAILY_BUZZ_CAP,
     weekly_buzz_earned: resolvedWeeklyBuzz,
-    weekly_honey_earned: Math.max(
-      Number(rawWalletRow?.weekly_honey_earned ?? 0),
-      safeProfile.weekly_honey_earned ?? 0,
+    weekly_honey_earned: Number(
+      rawWalletRow?.weekly_honey_earned ?? safeProfile.weekly_honey_earned ?? 0,
     ),
-    honey_spendable: Math.max(0, Math.max(
-      Number(rawWalletRow?.honey_spendable ?? 0),
-      safeProfile.honey_spendable ?? 0,
-    ) - Math.max(0, userMeta.gachaHoneySpent ?? 0)),
+    honey_spendable: Math.max(
+      0,
+      Number(rawWalletRow?.honey_spendable ?? safeProfile.honey_spendable ?? 0) -
+        Math.max(0, userMeta.gachaHoneySpent ?? 0),
+    ),
     same_uni_honey_this_week: Number(
       rawWalletRow?.same_uni_honey_this_week ?? 0,
     ),
-    weekly_buzz_more: Math.max(
-      Number(rawWalletRow?.weekly_buzz_more ?? 0),
-      unifiedUserPts,
+    weekly_buzz_more: Number(
+      rawWalletRow?.weekly_buzz_more ?? safeProfile.weekly_buzz_more ?? 0,
     ),
-    season_buzz_more: Math.max(
-      Number(rawWalletRow?.season_buzz_more ?? 0),
-      unifiedUserPts,
+    season_buzz_more: Number(
+      rawWalletRow?.season_buzz_more ?? safeProfile.season_buzz_more ?? 0,
     ),
     backlog_submitted_this_week: resolvedBacklogSubmitted,
     backlog_limit: Number(rawWalletRow?.backlog_limit ?? BACKLOG_WEEKLY_LIMIT),
@@ -350,22 +338,9 @@ export default async function AuthenticatedAppLayout({
     backlog_unlocked: backlogTickets.remainingUnlockedCount > 0,
   };
 
-  const achievementWallet: WalletSummary = {
-    ...initialWallet,
-    daily_buzz_count: Number(rawWalletRow?.daily_buzz_count ?? 0),
-    weekly_buzz_earned: Number(rawWalletRow?.weekly_buzz_earned ?? 0),
-    weekly_honey_earned: Number(rawWalletRow?.weekly_honey_earned ?? 0),
-    honey_spendable: Number(rawWalletRow?.honey_spendable ?? 0),
-    weekly_buzz_more: Number(rawWalletRow?.weekly_buzz_more ?? 0),
-    season_buzz_more: Number(rawWalletRow?.season_buzz_more ?? 0),
-    backlog_submitted_this_week: Number(
-      rawWalletRow?.backlog_submitted_this_week ?? 0,
-    ),
-  };
-
   const verifiedUnlockedBadgeCount = evaluateUserAchievements({
     profile: safeProfile,
-    wallet: achievementWallet,
+    wallet: initialWallet,
     myClips,
     weeklySupportCount: fallbackWeeklyBuzz,
     feedbackSubmittedCount,
