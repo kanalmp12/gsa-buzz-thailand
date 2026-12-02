@@ -41,21 +41,23 @@ export async function POST(request: Request) {
   const uniquePins = [...new Set(requestedPins as string[])];
   if (uniquePins.length !== requestedPins.length) return errorResponse("Duplicate badges are not allowed", 400);
 
-  const admin = createAdminClient();
-  if (!admin) {
-    if (hasFrame && !hasPins && requestedFrame) {
-      const { data, error } = await supabase.rpc("save_my_avatar_frame", { p_frame: requestedFrame });
-      if (error) {
-        console.error("[points/sync] frame save RPC failed", { code: error.code });
-        return errorResponse("Could not save profile frame", 503);
-      }
-      if (data?.error === "FRAME_LOCKED") return errorResponse("This frame is still locked", 403);
-      if (data?.error === "NO_PROFILE") return errorResponse("Profile is not ready", 409);
-      if (data?.error) return errorResponse("Could not save profile frame", 400);
-      return NextResponse.json({ ok: true }, { headers: noStore });
+  // Frame-only writes use the authenticated, caller-scoped RPC. It validates
+  // against the same wallet values shown in the profile and updates atomically.
+  if (hasFrame && !hasPins && requestedFrame) {
+    const { data, error } = await supabase.rpc("save_my_avatar_frame", { p_frame: requestedFrame });
+    if (error) {
+      console.error("[points/sync] frame save RPC failed", { code: error.code });
+      return errorResponse("Could not save profile frame", 503);
     }
-    return errorResponse("Appearance service unavailable", 503);
+    if (data?.error === "UNAUTHORIZED") return errorResponse("Unauthorized", 401);
+    if (data?.error === "FRAME_LOCKED") return errorResponse("This frame is still locked", 403);
+    if (data?.error === "NO_PROFILE") return errorResponse("Profile is not ready", 409);
+    if (data?.error === "UNKNOWN_FRAME") return errorResponse("Unknown profile frame", 400);
+    if (data?.error) return errorResponse("Could not save profile frame", 400);
+    return NextResponse.json({ ok: true }, { headers: noStore });
   }
+  const admin = createAdminClient();
+  if (!admin) return errorResponse("Appearance service unavailable", 503);
 
   const [profileRes, walletRes] = await Promise.all([
     admin.from("users").select("*").eq("uid", user.id).maybeSingle(),
@@ -104,11 +106,21 @@ export async function POST(request: Request) {
     ).length;
     const universityRank = snapshot.topUniversities.find((entry) => entry.is_my_university)?.rank;
     const individualRank = snapshot.topBosses.find((entry) => entry.uid === user.id)?.rank;
+    const verifiedProfile: UserProfile = {
+      ...profile,
+      total_supports_all_time: Math.max(
+        Number(profile.total_supports_all_time ?? 0),
+        Number(snapshot.userSupportCountByUid[user.id] ?? 0),
+      ),
+    };
     const achievements = evaluateUserAchievements({
-      profile,
+      profile: verifiedProfile,
       wallet,
       myClips: (clipsRes.data ?? []) as ClipItem[],
-      weeklySupportCount: weeklySupportsRes.count ?? wallet.weekly_buzz_earned,
+      weeklySupportCount: Math.max(
+        Number(wallet.weekly_buzz_earned ?? 0),
+        Number(weeklySupportsRes.count ?? 0),
+      ),
       feedbackSubmittedCount: feedbackRes.count ?? 0,
       retroRescuedCount: retroRes.count ?? 0,
       dethronedKingCount: dethronesRes.count ?? 0,
@@ -145,7 +157,7 @@ export async function POST(request: Request) {
   const { data, error } = await admin.from("users").update({
     social_links: mergeGsaUserMetaIntoSocialLinks(profile.social_links, next),
     updated_at: new Date().toISOString(),
-  }).eq("uid", user.id).eq("updated_at", profile.updated_at).select("uid").maybeSingle();
-  if (error || !data) return errorResponse("Appearance changed elsewhere; refresh and retry", 409);
+  }).eq("uid", user.id).select("uid").maybeSingle();
+  if (error || !data) return errorResponse("Could not save profile appearance", 503);
   return NextResponse.json({ ok: true }, { headers: noStore });
 }

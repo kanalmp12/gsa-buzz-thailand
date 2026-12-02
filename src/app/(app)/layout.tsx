@@ -11,9 +11,11 @@ import {
 import { sanitizeSocialLinks } from "@/lib/social";
 import { extractGsaUserMeta, resolveMemberRole } from "@/lib/gsa-meta";
 import { FOUNDING_MEMBER_LIMIT } from "@/lib/avatar-frames";
+import { evaluateUserAchievements } from "@/lib/achievements";
 import { fetchAllPublicUsers } from "@/lib/public-users";
 import { computeUnifiedScoringSnapshot } from "@/lib/scoring";
 import { syncOwnSupportStatsToPublicMeta } from "@/lib/sync-self-stats";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { AppShellLoader } from "@/components/shell/AppShellLoader";
 import type { ClipItem, UserProfile, WalletSummary } from "@/types/buzz";
 
@@ -33,6 +35,7 @@ export default async function AuthenticatedAppLayout({
     redirect("/");
   }
 
+  const admin = createAdminClient();
   await syncOwnSupportStatsToPublicMeta(supabase, user.id);
 
   const weekId = getBangkokWeekId();
@@ -94,9 +97,38 @@ export default async function AuthenticatedAppLayout({
     ReturnType<typeof computeUnifiedScoringSnapshot>
   > | null = null;
   let publicUserRows: Array<Record<string, unknown>> = [];
+  let feedbackSubmittedCount = 0;
+  let retroRescuedCount = 0;
+  let dethronedKingCount = 0;
+  let gachaBadgeIds: string[] = [];
+  let verifiedStreakCount: number | null = null;
+  const privateAchievementMetrics = admin
+    ? Promise.all([
+        admin
+          .from("reward_events")
+          .select("id", { count: "exact", head: true })
+          .eq("uid", user.id)
+          .like("id", "dethrone:%"),
+        admin
+          .from("reward_accounts")
+          .select("streak_count, gacha_badges")
+          .eq("uid", user.id)
+          .maybeSingle(),
+      ])
+    : null;
 
   try {
-    const [myClipsRes, weeklySupportRes, kudosCountRes, walletRes, snap, pubUsers] =
+    const [
+      myClipsRes,
+      weeklySupportRes,
+      kudosCountRes,
+      walletRes,
+      snap,
+      pubUsers,
+      feedbackRes,
+      retroSupportsRes,
+      privateMetrics,
+    ] =
       await Promise.all([
         supabase
           .from("clips")
@@ -107,7 +139,8 @@ export default async function AuthenticatedAppLayout({
           .from("supports")
           .select("support_id", { count: "exact", head: true })
           .eq("supporter_uid", user.id)
-          .eq("week_id", weekId),
+          .eq("week_id", weekId)
+          .eq("is_flagged_fake", false),
         supabase
           .from("supports")
           .select("support_id", { count: "exact", head: true })
@@ -117,6 +150,17 @@ export default async function AuthenticatedAppLayout({
         supabase.rpc("get_my_wallet"),
         computeUnifiedScoringSnapshot(supabase, user.id),
         fetchAllPublicUsers(supabase),
+        supabase
+          .from("system_feedback")
+          .select("feedback_id", { count: "exact", head: true })
+          .eq("user_uid", user.id),
+        supabase
+          .from("supports")
+          .select("support_id", { count: "exact", head: true })
+          .eq("supporter_uid", user.id)
+          .eq("is_retro_support", true)
+          .eq("is_flagged_fake", false),
+        privateAchievementMetrics ?? Promise.resolve(null),
       ]);
 
     myClips = ((myClipsRes.error ? [] : myClipsRes.data) ?? []) as ClipItem[];
@@ -129,6 +173,16 @@ export default async function AuthenticatedAppLayout({
         : ((walletRes.data as Partial<WalletSummary> | null) ?? null);
     unifiedSnapshot = snap;
     publicUserRows = pubUsers.rows;
+    feedbackSubmittedCount = feedbackRes.error ? 0 : (feedbackRes.count ?? 0);
+    retroRescuedCount = retroSupportsRes.error ? 0 : (retroSupportsRes.count ?? 0);
+    if (privateMetrics) {
+      const [dethronesRes, accountRes] = privateMetrics;
+      dethronedKingCount = dethronesRes.error ? 0 : (dethronesRes.count ?? 0);
+      if (!accountRes.error && accountRes.data) {
+        verifiedStreakCount = Number(accountRes.data.streak_count ?? 0);
+        gachaBadgeIds = (accountRes.data.gacha_badges ?? []) as string[];
+      }
+    }
   } catch {
     myClips = [];
     fallbackWeeklyBuzz = 0;
@@ -137,11 +191,9 @@ export default async function AuthenticatedAppLayout({
     publicUserRows = [];
   }
 
-  const unifiedUserPts = unifiedSnapshot?.userPointsByUid[user.id] ?? 0;
   const unifiedUserSupports =
     unifiedSnapshot?.userSupportCountByUid[user.id] ?? fallbackWeeklyBuzz;
   const unifiedUserDaily = unifiedSnapshot?.userDailyCountByUid[user.id] ?? 0;
-  const unifiedUserHoney = unifiedSnapshot?.userHoneyByUid[user.id] ?? 0;
 
   const rawProfile = profile as Partial<UserProfile> | null;
   const userMeta = extractGsaUserMeta(rawProfile?.social_links);
@@ -180,6 +232,10 @@ export default async function AuthenticatedAppLayout({
   const sentCheerToday = userMeta.cheersSent?.find(
     (day) => day.date === bangkokDate,
   )?.uids ?? [];
+  const resolvedWeeklyBuzz = Math.max(
+    Number(rawWalletRow?.weekly_buzz_earned ?? 0),
+    fallbackWeeklyBuzz,
+  );
   const safeProfile: UserProfile = {
     uid: rawProfile?.uid ?? user.id,
     email: rawProfile?.email ?? user.email ?? "",
@@ -198,7 +254,7 @@ export default async function AuthenticatedAppLayout({
       rawProfile?.social_handle,
     ),
     cheered_today_uids: sentCheerToday,
-    daily_streak_count: userMeta.streakCount,
+    daily_streak_count: verifiedStreakCount ?? userMeta.streakCount,
     last_check_in_date: userMeta.lastCheckInDate ?? null,
     pinned_badge_ids: userMeta.pinnedBadgeIds ?? [],
     claimed_achievement_ids: userMeta.claimedAchievementIds ?? [],
@@ -209,7 +265,7 @@ export default async function AuthenticatedAppLayout({
     verified_recruit_count: verifiedRecruitCount,
     is_throne_sovereign: isThroneSovereign,
     story_share_days: userMeta.storyShareDays ?? [],
-    unlocked_badge_count: userMeta.claimedAchievementIds?.length ?? 0,
+    unlocked_badge_count: 0,
     avatar_url: rawProfile?.avatar_url ?? avatarUrl,
     total_supports_all_time: Math.max(
       rawProfile?.total_supports_all_time ?? 0,
@@ -220,25 +276,18 @@ export default async function AuthenticatedAppLayout({
       unifiedUserDaily,
     ),
     last_buzz_date: rawProfile?.last_buzz_date ?? bangkokDate,
-    weekly_buzz_earned: Math.max(
-      rawProfile?.weekly_buzz_earned ?? 0,
-      unifiedUserSupports,
+    weekly_buzz_earned: resolvedWeeklyBuzz,
+    weekly_honey_earned: Number(
+      rawWalletRow?.weekly_honey_earned ?? rawProfile?.weekly_honey_earned ?? 0,
     ),
-    weekly_honey_earned: Math.max(
-      rawProfile?.weekly_honey_earned ?? 0,
-      unifiedUserHoney,
+    honey_spendable: Number(
+      rawWalletRow?.honey_spendable ?? rawProfile?.honey_spendable ?? 0,
     ),
-    honey_spendable: Math.max(
-      rawProfile?.honey_spendable ?? 0,
-      unifiedUserHoney,
+    weekly_buzz_more: Number(
+      rawWalletRow?.weekly_buzz_more ?? rawProfile?.weekly_buzz_more ?? 0,
     ),
-    weekly_buzz_more: Math.max(
-      rawProfile?.weekly_buzz_more ?? 0,
-      unifiedUserPts,
-    ),
-    season_buzz_more: Math.max(
-      rawProfile?.season_buzz_more ?? 0,
-      unifiedUserPts,
+    season_buzz_more: Number(
+      rawWalletRow?.season_buzz_more ?? rawProfile?.season_buzz_more ?? 0,
     ),
     territory_power_poured: userMeta.territoryPowerPoured ?? 0,
     created_at: rawProfile?.created_at ?? new Date().toISOString(),
@@ -255,11 +304,6 @@ export default async function AuthenticatedAppLayout({
       c.mission_week < campaignWeek,
   ).length;
 
-  const resolvedWeeklyBuzz = Math.max(
-    Number(rawWalletRow?.weekly_buzz_earned ?? 0),
-    fallbackWeeklyBuzz,
-    unifiedUserSupports,
-  );
   const resolvedBacklogSubmitted = Number(
     rawWalletRow?.backlog_submitted_this_week ?? fallbackBacklogCount,
   );
@@ -278,24 +322,22 @@ export default async function AuthenticatedAppLayout({
     ),
     daily_buzz_limit: DAILY_BUZZ_CAP,
     weekly_buzz_earned: resolvedWeeklyBuzz,
-    weekly_honey_earned: Math.max(
-      Number(rawWalletRow?.weekly_honey_earned ?? 0),
-      safeProfile.weekly_honey_earned ?? 0,
+    weekly_honey_earned: Number(
+      rawWalletRow?.weekly_honey_earned ?? safeProfile.weekly_honey_earned ?? 0,
     ),
-    honey_spendable: Math.max(0, Math.max(
-      Number(rawWalletRow?.honey_spendable ?? 0),
-      safeProfile.honey_spendable ?? 0,
-    ) - Math.max(0, userMeta.gachaHoneySpent ?? 0)),
+    honey_spendable: Math.max(
+      0,
+      Number(rawWalletRow?.honey_spendable ?? safeProfile.honey_spendable ?? 0) -
+        Math.max(0, userMeta.gachaHoneySpent ?? 0),
+    ),
     same_uni_honey_this_week: Number(
       rawWalletRow?.same_uni_honey_this_week ?? 0,
     ),
-    weekly_buzz_more: Math.max(
-      Number(rawWalletRow?.weekly_buzz_more ?? 0),
-      unifiedUserPts,
+    weekly_buzz_more: Number(
+      rawWalletRow?.weekly_buzz_more ?? safeProfile.weekly_buzz_more ?? 0,
     ),
-    season_buzz_more: Math.max(
-      Number(rawWalletRow?.season_buzz_more ?? 0),
-      unifiedUserPts,
+    season_buzz_more: Number(
+      rawWalletRow?.season_buzz_more ?? safeProfile.season_buzz_more ?? 0,
     ),
     backlog_submitted_this_week: resolvedBacklogSubmitted,
     backlog_limit: Number(rawWalletRow?.backlog_limit ?? BACKLOG_WEEKLY_LIMIT),
@@ -303,6 +345,21 @@ export default async function AuthenticatedAppLayout({
     backlog_unlocked: backlogTickets.remainingUnlockedCount > 0,
   };
 
+  const verifiedUnlockedBadgeCount = evaluateUserAchievements({
+    profile: safeProfile,
+    wallet: initialWallet,
+    myClips,
+    weeklySupportCount: fallbackWeeklyBuzz,
+    feedbackSubmittedCount,
+    retroRescuedCount,
+    dethronedKingCount,
+    referralCount: verifiedRecruitCount,
+    gachaBadgeIds,
+  }).filter((badge) => badge.unlocked).length;
+  const profileWithVerifiedBadgeCount = {
+    ...safeProfile,
+    unlocked_badge_count: verifiedUnlockedBadgeCount,
+  };
   const myClipsWithAvatar: ClipItem[] = myClips.map((c) => ({
     ...c,
     creator_avatar_url: c.creator_avatar_url || safeProfile.avatar_url,
@@ -310,7 +367,7 @@ export default async function AuthenticatedAppLayout({
 
   return (
     <AppShellLoader
-      initialProfile={safeProfile}
+      initialProfile={profileWithVerifiedBadgeCount}
       initialMyClips={myClipsWithAvatar}
       initialWeeklySupportCount={initialWallet.weekly_buzz_earned}
       initialWallet={initialWallet}
