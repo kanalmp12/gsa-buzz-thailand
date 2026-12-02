@@ -25,6 +25,15 @@ interface GoogleCredentialResponse {
   select_by?: string;
 }
 
+function isInstalledPwa() {
+  if (typeof window === "undefined") return false;
+  const iosNavigator = window.navigator as Navigator & { standalone?: boolean };
+  return (
+    window.matchMedia("(display-mode: standalone)").matches ||
+    iosNavigator.standalone === true
+  );
+}
+
 interface GoogleAccountsId {
   initialize: (config: {
     client_id: string;
@@ -339,7 +348,9 @@ export function LandingClient({
   ]);
 
   useEffect(() => {
-    if (!googleClientId) {
+    // OAuth popups/FedCM can be blocked or leave the installed iOS app context.
+    // Use the same-origin Supabase redirect flow for installed PWAs instead.
+    if (!googleClientId || isInstalledPwa()) {
       setGisState("fallback");
       return;
     }

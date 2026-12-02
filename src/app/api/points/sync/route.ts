@@ -41,21 +41,24 @@ export async function POST(request: Request) {
   const uniquePins = [...new Set(requestedPins as string[])];
   if (uniquePins.length !== requestedPins.length) return errorResponse("Duplicate badges are not allowed", 400);
 
-  const admin = createAdminClient();
-  if (!admin) {
-    if (hasFrame && !hasPins && requestedFrame) {
-      const { data, error } = await supabase.rpc("save_my_avatar_frame", { p_frame: requestedFrame });
-      if (error) {
-        console.error("[points/sync] frame save RPC failed", { code: error.code });
-        return errorResponse("Could not save profile frame", 503);
-      }
-      if (data?.error === "FRAME_LOCKED") return errorResponse("This frame is still locked", 403);
-      if (data?.error === "NO_PROFILE") return errorResponse("Profile is not ready", 409);
-      if (data?.error) return errorResponse("Could not save profile frame", 400);
-      return NextResponse.json({ ok: true }, { headers: noStore });
+  // Frame-only writes always use the caller-scoped RPC. It locks and updates the
+  // caller's row atomically, and remains reliable when the admin key is present.
+  if (hasFrame && !hasPins && requestedFrame) {
+    const { data, error } = await supabase.rpc("save_my_avatar_frame", { p_frame: requestedFrame });
+    if (error) {
+      console.error("[points/sync] frame save RPC failed", { code: error.code });
+      return errorResponse("Could not save profile frame", 503);
     }
-    return errorResponse("Appearance service unavailable", 503);
+    if (data?.error === "UNAUTHORIZED") return errorResponse("Unauthorized", 401);
+    if (data?.error === "FRAME_LOCKED") return errorResponse("This frame is still locked", 403);
+    if (data?.error === "NO_PROFILE") return errorResponse("Profile is not ready", 409);
+    if (data?.error === "UNKNOWN_FRAME") return errorResponse("Unknown profile frame", 400);
+    if (data?.error) return errorResponse("Could not save profile frame", 400);
+    return NextResponse.json({ ok: true }, { headers: noStore });
   }
+
+  const admin = createAdminClient();
+  if (!admin) return errorResponse("Appearance service unavailable", 503);
 
   const [profileRes, walletRes] = await Promise.all([
     admin.from("users").select("*").eq("uid", user.id).maybeSingle(),
