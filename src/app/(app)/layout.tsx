@@ -350,9 +350,22 @@ export default async function AuthenticatedAppLayout({
     backlog_unlocked: backlogTickets.remainingUnlockedCount > 0,
   };
 
+  const achievementWallet: WalletSummary = {
+    ...initialWallet,
+    daily_buzz_count: Number(rawWalletRow?.daily_buzz_count ?? 0),
+    weekly_buzz_earned: Number(rawWalletRow?.weekly_buzz_earned ?? 0),
+    weekly_honey_earned: Number(rawWalletRow?.weekly_honey_earned ?? 0),
+    honey_spendable: Number(rawWalletRow?.honey_spendable ?? 0),
+    weekly_buzz_more: Number(rawWalletRow?.weekly_buzz_more ?? 0),
+    season_buzz_more: Number(rawWalletRow?.season_buzz_more ?? 0),
+    backlog_submitted_this_week: Number(
+      rawWalletRow?.backlog_submitted_this_week ?? 0,
+    ),
+  };
+
   const verifiedUnlockedBadgeCount = evaluateUserAchievements({
     profile: safeProfile,
-    wallet: initialWallet,
+    wallet: achievementWallet,
     myClips,
     weeklySupportCount: fallbackWeeklyBuzz,
     feedbackSubmittedCount,
