@@ -1247,52 +1247,90 @@ dialog.hub-mobile-sheet::backdrop {
 }
 
 /* --------------------------------------------------------------------------
-   Landing Active GSA2 Profile Wave Rail (- - - - ^ -)
+   Landing Active GSA2 Profile Wave Rail (———^—— with wide spotlight arch)
    -------------------------------------------------------------------------- */
 @keyframes gsa-wave-glide {
   0% {
-    left: 104%;
-    transform: translate(-50%, 0px) scale(0.95);
+    left: 106%;
+    transform: translate(-50%, 0px) scale(0.96);
     opacity: 0;
   }
-  5% {
+  4% {
     opacity: 1;
   }
-  23.2% {
-    left: 78%;
+  20.2% {
+    left: 83%;
     transform: translate(-50%, 0px) scale(1);
     opacity: 1;
   }
-  31.7% {
-    left: 68.5%;
-    transform: translate(-50%, -34px) scale(1.14);
+  28.1% {
+    left: 74%;
+    transform: translate(-50%, -29px) scale(1.1);
     opacity: 1;
   }
-  40.2% {
-    left: 59%;
+  36% {
+    left: 65%;
+    transform: translate(-50%, -52px) scale(1.2);
+    opacity: 1;
+  }
+  43.9% {
+    left: 56%;
+    transform: translate(-50%, -29px) scale(1.1);
+    opacity: 1;
+  }
+  51.8% {
+    left: 47%;
     transform: translate(-50%, 0px) scale(1);
     opacity: 1;
   }
-  94% {
+  95% {
     opacity: 1;
   }
   100% {
     left: -8%;
-    transform: translate(-50%, 0px) scale(0.95);
+    transform: translate(-50%, 0px) scale(0.96);
     opacity: 0;
+  }
+}
+
+@keyframes gsa-wave-name-reveal {
+  0%,
+  18% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.9);
+  }
+  26% {
+    opacity: 1;
+    transform: translateY(0px) scale(1);
+  }
+  45% {
+    opacity: 1;
+    transform: translateY(0px) scale(1);
+  }
+  53%,
+  100% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.9);
   }
 }
 
 .gsa-wave-runner {
   position: absolute;
-  top: 40px;
-  left: 104%;
+  top: 66px;
+  left: 106%;
   will-change: left, transform;
-  animation: gsa-wave-glide var(--gsa-wave-duration, 24s) linear infinite;
+  animation: gsa-wave-glide var(--gsa-wave-duration, 32s) linear infinite;
   animation-delay: var(--gsa-wave-delay, 0s);
 }
 
-.gsa-wave-rail:hover .gsa-wave-runner {
+.gsa-wave-name {
+  will-change: opacity, transform;
+  animation: gsa-wave-name-reveal var(--gsa-wave-duration, 32s) linear infinite;
+  animation-delay: var(--gsa-wave-delay, 0s);
+}
+
+.gsa-wave-rail:hover .gsa-wave-runner,
+.gsa-wave-rail:hover .gsa-wave-name {
   animation-play-state: paused;
 }
 

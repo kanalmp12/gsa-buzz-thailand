@@ -512,6 +512,8 @@ export function LandingClient({
           ))}
         </dl>
 
+        <ActiveGsaWaveRail avatars={stats.active_avatars ?? []} locale={locale} />
+
         <section id="how" className={styles.how} aria-labelledby="how-heading">
           <h2 id="how-heading">{isTh ? "วิธีเล่น GSA Buzz" : "How GSA Buzz works"}</h2>
           <ol className={styles.steps}>
@@ -525,7 +527,6 @@ export function LandingClient({
           </ol>
         </section>
 
-        <ActiveGsaWaveRail avatars={stats.active_avatars ?? []} locale={locale} />
         <CommunityBuzzTree totalBuzzes={stats.total_buzzes} variant="compact" />
       </main>
 
