@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, ShieldCheck, TrendingUp, X } from "lucide-react";
+import { M3eShapeMedallion } from "@/components/profile/M3eExpressivePrimitives";
 import type { RivalAlertInfo } from "@/types/buzz";
 
 interface RivalAlertStripProps {
@@ -41,22 +42,27 @@ export function RivalAlertStrip({
       : "View board";
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-black/[0.06] bg-[#FAF9F6] px-4 py-3 shadow-[0_2px_10px_rgba(15,23,42,0.03)]">
+    <div
+      className={`flex flex-wrap items-center justify-between gap-3 rounded-[24px] px-4 py-3.5 ${
+        isChase
+          ? "bg-primary-container/60 text-on-surface"
+          : "bg-secondary-container/70 text-on-surface"
+      }`}
+    >
       <div className="flex min-w-0 flex-1 items-center gap-3">
-        <span
-          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
-            isChase
-              ? "bg-[#FEF3C7] text-[#B45309]"
-              : "bg-[#E6F4EA] text-[#188038]"
-          }`}
+        <M3eShapeMedallion
+          shape={isChase ? "sunny" : "4-leaf-clover"}
+          size={38}
+          containerColor={isChase ? "#FBBC04" : "var(--md-sys-color-secondary-container)"}
+          color={isChase ? "#2B1D00" : "var(--md-sys-color-on-secondary-container)"}
         >
           {isChase ? (
-            <TrendingUp className="h-4 w-4 stroke-[2]" aria-hidden="true" />
+            <TrendingUp className="h-4 w-4 stroke-[2.2]" aria-hidden="true" />
           ) : (
-            <ShieldCheck className="h-4 w-4 stroke-[2]" aria-hidden="true" />
+            <ShieldCheck className="h-4 w-4 stroke-[2.2]" aria-hidden="true" />
           )}
-        </span>
-        <p className="thai-safe min-w-0 flex-1 text-xs font-medium leading-relaxed text-[#1E293B] sm:text-sm">
+        </M3eShapeMedallion>
+        <p className="thai-safe min-w-0 flex-1 text-xs font-semibold leading-relaxed text-on-surface sm:text-sm">
           {locale === "th" ? copyTh : copyEn}
         </p>
       </div>
@@ -66,7 +72,11 @@ export function RivalAlertStrip({
           <button
             type="button"
             onClick={onActionClick}
-            className="thai-safe inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-[#111315] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#1E293B]"
+            className={`m3e-morph-pill thai-safe inline-flex min-h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold shadow-xs ${
+              isChase
+                ? "buzz-btn-honey"
+                : "bg-secondary text-on-secondary hover:opacity-95"
+            }`}
           >
             <span>{actionLabel}</span>
             <ArrowRight className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
@@ -74,7 +84,11 @@ export function RivalAlertStrip({
         ) : actionHref ? (
           <Link
             href={actionHref}
-            className="thai-safe inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-[#111315] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#1E293B]"
+            className={`m3e-morph-pill thai-safe inline-flex min-h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold shadow-xs ${
+              isChase
+                ? "buzz-btn-honey"
+                : "bg-secondary text-on-secondary hover:opacity-95"
+            }`}
           >
             <span>{actionLabel}</span>
             <ArrowRight className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
@@ -85,9 +99,9 @@ export function RivalAlertStrip({
           type="button"
           onClick={() => setDismissed(true)}
           aria-label={locale === "th" ? "ซ่อนแจ้งเตือน" : "Dismiss alert"}
-          className="flex h-8 w-8 items-center justify-center rounded-full text-[#94A3B8] transition-colors hover:bg-black/5 hover:text-[#111315]"
+          className="flex h-9 w-9 items-center justify-center rounded-full text-on-surface-variant transition-colors hover:bg-surface-container-lowest/70 hover:text-on-surface"
         >
-          <X className="h-3.5 w-3.5 stroke-[1.75]" aria-hidden="true" />
+          <X className="h-4 w-4 stroke-[1.9]" aria-hidden="true" />
         </button>
       </div>
     </div>

@@ -1,105 +1,64 @@
 "use client";
 
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { SsgoiLayoutBoundary } from "@ssgoi/react";
-import { M3eAppBar } from "@m3e/react/app-bar";
-import { M3eNavRail } from "@m3e/react/nav-rail";
-import { M3eNavItem } from "@m3e/react/nav-bar";
 import {
   BookOpen,
   Bug,
   Check,
+  CalendarDays,
   Flame,
   Gift,
   Hexagon,
   Inbox,
-  MapPin,
-  Menu,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
   Radar,
+  Settings,
   TreePine,
   Trophy,
+  Ticket,
   User,
-  X,
   Zap,
 } from "lucide-react";
 import { HoneyIcon } from "@/components/icons/PlatformIcons";
-import { sanitizeAvatarFrameId, type AvatarFrameId } from "@/lib/avatar-frames";
+import { M3eShapeMedallion } from "@/components/profile/M3eExpressivePrimitives";
+import { BrandLockup } from "@/components/shared/BrandLockup";
 import { computeTicketSummary } from "@/lib/buzz";
-import { resolveMemberRole } from "@/lib/gsa-meta";
-import {
-  claimAllPendingGifts,
-  claimPendingReferralOnLogin,
-  claimShadowClipsForUser,
-  getActivePendingGifts,
-  getDailyHabitState,
-  getLocalEquippedFrame,
-  getPinnedBadgeIds,
-  hydrateLocalBackupFromServerMeta,
-  setLocalEquippedFrame,
-  setLocalPinnedBadgeIds,
-  togglePinnedBadge,
-  getPendingShadowClaimSlug,
-  getReadKudosIds,
-  getShadowBoostClips,
-  hasClaimedStoryShareToday,
-  mergeClipsWithLocalBackup,
-  mergeWalletWithLocalBackup,
-  recordStoryShareBonus,
-  syncLocalBonusPointsToServer,
-  performDailyCheckIn,
-  readLocalBackup,
-  saveLocalAvatarUrl,
-  type DailyHabitState,
-} from "@/lib/local-backup";
+import { getPendingReferralCode, clearPendingReferralCode } from "@/lib/pending-referral";
+import { getDailyHabitState, type DailyHabitState } from "@/lib/reward-model";
+import { saveAppearance, formatRewardGift, getRewardStatus, runRewardAction, type RewardStatus } from "@/lib/rewards-client";
 import { formatUniversityCompact } from "@/lib/universities";
 import type {
   ClipItem,
   PendingGiftItem,
   ShadowBoostClip,
   StoryCardPayload,
-  UserPrestigeSummary,
   UserProfile,
   WalletSummary,
 } from "@/types/buzz";
-import { useLocale, LocaleSwitcher } from "@/components/i18n/LocaleContext";
-import { ThemeToggleCompact } from "@/components/shell/ThemeContext";
+import { useLocale } from "@/components/i18n/LocaleContext";
 import { HoneyGachaModal } from "@/components/habits/HoneyGachaModal";
 import { PendingGiftBoxModal } from "@/components/habits/PendingGiftBoxModal";
 import { StoryFlexModal } from "@/components/shared/StoryFlexModal";
 import { UserAvatar } from "@/components/shared/UserAvatar";
+import { getUnlockedAvatarFrameIds, type AvatarFrameId } from "@/lib/avatar-frames";
 import {
   AppShellContext,
   type AppShellContextValue,
 } from "@/components/shell/AppShellContext";
 import { BuzzThemeProvider } from "@/components/shell/BuzzThemeProvider";
+import { ThemeToggleCompact } from "@/components/shell/ThemeContext";
 import { SnackbarProvider, useSnackbar } from "@/components/shell/SnackbarContext";
-import { OnboardingModal } from "@/components/onboarding/OnboardingModal";
+import { OnboardingScreen } from "@/components/onboarding/OnboardingScreen";
 import { UniversityRepairModal } from "@/components/onboarding/UniversityRepairModal";
 import { SubmitMissionSheet } from "@/components/submit/SubmitMissionSheet";
+import { MobileMenuSheet } from "@/components/shell/MobileMenuSheet";
 
 const SIDEBAR_STORAGE_KEY = "gsa_buzz_sidebar_collapsed";
-
-const DEFAULT_PRESTIGE: UserPrestigeSummary = {
-  foundingSeatNumber: null,
-  totalMemberCount: 0,
-  verifiedRecruitCount: 0,
-  isThroneSovereign: false,
-  myUniversityRank: null,
-  myBossRank: null,
-};
 
 export interface AppShellProps {
   initialProfile: UserProfile;
@@ -107,17 +66,15 @@ export interface AppShellProps {
   initialWeeklySupportCount: number;
   initialWallet: WalletSummary;
   initialKudosCount: number;
-  initialPrestige?: UserPrestigeSummary;
+  initialEquippedFrame?: AvatarFrameId;
   weekId: string;
   children: ReactNode;
 }
 
 function BuzzLogoMark({ size = "md" }: { size?: "sm" | "md" }) {
-  const dim = size === "sm" ? "h-8 w-8 rounded-lg" : "h-9 w-9 rounded-xl";
+  const dim = size === "sm" ? "h-8 w-8" : "h-9 w-9";
   return (
-    <span
-      className={`inline-flex ${dim} shrink-0 items-center justify-center overflow-hidden border border-[#E2E8F0] bg-white p-0.5`}
-    >
+    <span className={`inline-flex ${dim} shrink-0 items-center justify-center`}>
       <img
         src="/brand/gsa-buzz-mark.png"
         alt="GSA Buzz"
@@ -133,7 +90,7 @@ function AppShellInner({
   initialWeeklySupportCount,
   initialWallet,
   initialKudosCount,
-  initialPrestige = DEFAULT_PRESTIGE,
+  initialEquippedFrame = "none",
   weekId,
   children,
 }: AppShellProps) {
@@ -143,16 +100,7 @@ function AppShellInner({
   const { locale, t } = useLocale();
 
   const [profile, setProfile] = useState<UserProfile>(initialProfile);
-  const prestige = initialPrestige;
-  const [equippedFrame, setEquippedFrame] = useState<AvatarFrameId>(() => {
-    const f = sanitizeAvatarFrameId(initialProfile.equipped_frame);
-    return f === "throne-sovereign" && !initialPrestige.isThroneSovereign
-      ? "none"
-      : f;
-  });
-  const [pinnedBadgeIds, setPinnedBadgeIds] = useState<string[]>(
-    () => initialPrestige.pinnedBadgeIds ?? [],
-  );
+  const [equippedFrame, setEquippedFrame] = useState<AvatarFrameId>(initialEquippedFrame);
   const [myClips, setMyClips] = useState<ClipItem[]>(initialMyClips);
   const [weeklySupportCount, setWeeklySupportCount] = useState<number>(
     initialWeeklySupportCount,
@@ -160,78 +108,37 @@ function AppShellInner({
   const [wallet, setWallet] = useState<WalletSummary>(initialWallet);
   const [unreadKudosCount, setUnreadKudosCount] = useState<number>(initialKudosCount);
   const [habitState, setHabitState] = useState<DailyHabitState>(() =>
-    getDailyHabitState(initialProfile.uid, initialWallet.daily_buzz_count),
+    getDailyHabitState(initialWallet.daily_buzz_count, {
+      streakCount: initialProfile.daily_streak_count,
+      lastCheckInDate: initialProfile.last_check_in_date,
+      dailyQuestClaimDate: initialProfile.daily_quest_claim_date,
+    }, null, initialProfile.gacha_honey_spent),
   );
   const [gachaOpen, setGachaOpen] = useState(false);
   const [pendingGifts, setPendingGifts] = useState<PendingGiftItem[]>([]);
+  const [rewardStatus, setRewardStatus] = useState<RewardStatus | null>(null);
   const [giftBoxOpen, setGiftBoxOpen] = useState(false);
   const [storyPayload, setStoryPayload] = useState<StoryCardPayload | null>(
     null,
   );
   const [shadowClips, setShadowClips] = useState<ShadowBoostClip[]>([]);
 
-  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
-  const mobileMenuDialogRef = useRef<HTMLDialogElement | null>(null);
-  const mobileMenuTitleId = useId();
+  const resolveHabitState = useCallback(
+    (uid: string, dailyBuzzCount: number) =>
+      getDailyHabitState(dailyBuzzCount, {
+        streakCount: profile.daily_streak_count,
+        lastCheckInDate: profile.last_check_in_date,
+        dailyQuestClaimDate: profile.daily_quest_claim_date,
+      }, rewardStatus, profile.gacha_honey_spent),
+    [profile.daily_quest_claim_date, profile.daily_streak_count, profile.gacha_honey_spent, profile.last_check_in_date, rewardStatus],
+  );
 
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
   const [submitSheetOpen, setSubmitSheetOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [preferredMission, setPreferredMission] = useState<1 | 2 | 3 | undefined>(
     undefined,
   );
-
-  useEffect(() => {
-    const dialog = mobileMenuDialogRef.current;
-    if (!dialog) return;
-    if (mobileMenuOpen) {
-      if (!dialog.open) dialog.showModal();
-    } else if (dialog.open) {
-      dialog.close();
-    }
-  }, [mobileMenuOpen]);
-
-  useEffect(() => {
-    const dialog = mobileMenuDialogRef.current;
-    if (!dialog) return;
-    const onClose = () => {
-      dialog.returnValue = "";
-      setMobileMenuOpen(false);
-    };
-    dialog.addEventListener("close", onClose);
-
-    let cleanupOutside: (() => void) | undefined;
-    if (
-      typeof HTMLDialogElement !== "undefined" &&
-      !("closedBy" in HTMLDialogElement.prototype)
-    ) {
-      const outside = (e: PointerEvent) => {
-        const r = dialog.getBoundingClientRect();
-        return (
-          e.clientX < r.left ||
-          e.clientX > r.right ||
-          e.clientY < r.top ||
-          e.clientY > r.bottom
-        );
-      };
-      let pressedOutside = false;
-      const onDown = (e: PointerEvent) => {
-        pressedOutside = outside(e);
-      };
-      const onUp = (e: PointerEvent) => {
-        if (pressedOutside && outside(e) && dialog.open) dialog.close();
-      };
-      dialog.addEventListener("pointerdown", onDown);
-      dialog.addEventListener("pointerup", onUp);
-      cleanupOutside = () => {
-        dialog.removeEventListener("pointerdown", onDown);
-        dialog.removeEventListener("pointerup", onUp);
-      };
-    }
-    return () => {
-      dialog.removeEventListener("close", onClose);
-      cleanupOutside?.();
-    };
-  }, []);
 
   useEffect(() => {
     try {
@@ -244,198 +151,121 @@ function AppShellInner({
   }, []);
 
   useEffect(() => {
-    // 1. Hydrate local cache from Supabase `_gsa_meta` FIRST so every browser starts with identical state
-    hydrateLocalBackupFromServerMeta(initialProfile.uid, initialPrestige);
-
-    const referralResult = claimPendingReferralOnLogin(
-      initialProfile.uid,
-      initialProfile.gsa_id,
-      initialProfile.university,
-    );
-
-    // Auto-claim pending Shadow Boost clip if user just logged in from /claim/[slug]
-    const pendingSlug = getPendingShadowClaimSlug();
-    if (pendingSlug) {
-      const claimRes = claimShadowClipsForUser(
-        initialProfile.uid,
-        initialProfile,
-        pendingSlug,
-      );
-      if (claimRes.claimedClips.length > 0) {
-        showToast(
-          locale === "th"
-            ? `รับสิทธิ์คลิปที่เพื่อนแอบช่วยดัน (${claimRes.totalBuzzesTransferred} Buzz) สำเร็จ! เปิดกล่องรางวัลเพื่อรับโบนัส +25 แต้ม`
-            : `Claimed your friend-boosted clip (${claimRes.totalBuzzesTransferred} Buzzes)! Open Gift Vault for +25 pts`,
-          "success",
-        );
-      }
-    }
-
-    const backup = readLocalBackup(initialProfile.uid);
-    const resolvedAvatar = initialProfile.avatar_url || backup.avatarUrl || null;
-    if (resolvedAvatar) {
-      saveLocalAvatarUrl(initialProfile.uid, resolvedAvatar);
-    }
-
-    const mergedClips = mergeClipsWithLocalBackup(
-      initialProfile.uid,
-      initialMyClips,
-    );
-    const merged = mergeWalletWithLocalBackup(
-      initialProfile.uid,
-      weekId,
-      initialWallet,
-      initialWeeklySupportCount,
-      mergedClips,
-    );
-    setProfile({
-      ...initialProfile,
-      avatar_url: resolvedAvatar,
-      total_supports_all_time: Math.max(
-        initialProfile.total_supports_all_time ?? 0,
-        merged.weeklySupportCount,
-      ),
-    });
-    setMyClips(mergedClips);
-    setWallet(merged.wallet);
-    setWeeklySupportCount(merged.weeklySupportCount);
-    setHabitState(
-      getDailyHabitState(initialProfile.uid, merged.wallet.daily_buzz_count),
-    );
-    const serverPinned = initialPrestige.pinnedBadgeIds ?? [];
-    setPinnedBadgeIds(
-      serverPinned.length > 0 ? serverPinned : getPinnedBadgeIds(initialProfile.uid),
-    );
-    const serverFrame = sanitizeAvatarFrameId(initialProfile.equipped_frame);
-    const localFrame = sanitizeAvatarFrameId(getLocalEquippedFrame(initialProfile.uid));
-    const candidateFrame = serverFrame !== "none" ? serverFrame : localFrame;
-    setEquippedFrame(
-      candidateFrame === "throne-sovereign" && !initialPrestige.isThroneSovereign
-        ? "none"
-        : candidateFrame,
-    );
-    setPendingGifts(getActivePendingGifts(initialProfile.uid));
-    setShadowClips(getShadowBoostClips());
-    void syncLocalBonusPointsToServer(initialProfile.uid);
-
-    if (referralResult.claimed && referralResult.refCode) {
-      fetch("/api/points/sync", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ referredBy: referralResult.refCode }),
-      }).catch(() => {});
-      showToast(
-        locale === "th"
-          ? `ยินดีต้อนรับจากลิงก์ชวนเพื่อน (${referralResult.refCode}) · รับ +${referralResult.bonusPoints} แต้มมหาลัยทันที`
-          : `Joined via referral (${referralResult.refCode}) · +${referralResult.bonusPoints} University Pts awarded`,
-        "success",
-      );
-    }
+    setEquippedFrame(initialEquippedFrame);
+    setProfile(initialProfile);
+    setMyClips(initialMyClips);
+    setWallet(initialWallet);
+    setWeeklySupportCount(initialWeeklySupportCount);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     initialProfile,
+    initialEquippedFrame,
     initialMyClips,
     initialWallet,
     initialWeeklySupportCount,
-    initialPrestige,
     weekId,
   ]);
 
   useEffect(() => {
-    const uid = initialProfile.uid;
-    const tick = () => void syncLocalBonusPointsToServer(uid);
-    const id = window.setInterval(tick, 20000);
-    document.addEventListener("visibilitychange", tick);
-    return () => {
-      window.clearInterval(id);
-      document.removeEventListener("visibilitychange", tick);
-    };
-  }, [initialProfile.uid]);
-
-  useEffect(() => {
-    const readIds = getReadKudosIds(initialProfile.uid);
-    setUnreadKudosCount(Math.max(0, initialKudosCount - readIds.size));
+    setUnreadKudosCount(initialKudosCount);
   }, [initialKudosCount, initialProfile.uid]);
 
   const refreshHabitState = useCallback(() => {
-    setHabitState(getDailyHabitState(profile.uid, wallet.daily_buzz_count));
-  }, [profile.uid, wallet.daily_buzz_count]);
+    setHabitState(resolveHabitState(profile.uid, wallet.daily_buzz_count));
+  }, [profile.uid, resolveHabitState, wallet.daily_buzz_count]);
 
-  const refreshPendingGifts = useCallback(() => {
-    setPendingGifts(getActivePendingGifts(profile.uid));
-  }, [profile.uid]);
-
-  const refreshShadowClips = useCallback(() => {
-    setShadowClips(getShadowBoostClips());
+  const applyRewardStatus = useCallback((status: RewardStatus) => {
+    setRewardStatus(status);
+    setPendingGifts(status.gifts.map(formatRewardGift));
   }, []);
 
+  const refreshPendingGifts = useCallback(() => {
+    if (!profile.gsa_id) return;
+    void getRewardStatus().then(applyRewardStatus).catch(() => {});
+  }, [applyRewardStatus, profile.gsa_id]);
+
+  useEffect(() => {
+    refreshPendingGifts();
+    window.addEventListener("focus", refreshPendingGifts);
+    const poll = window.setInterval(() => {
+      if (!document.hidden) refreshPendingGifts();
+    }, 30_000);
+    return () => {
+      window.removeEventListener("focus", refreshPendingGifts);
+      window.clearInterval(poll);
+    };
+  }, [refreshPendingGifts]);
+
+  useEffect(() => {
+    if (!profile.gsa_id) return;
+    const code = getPendingReferralCode();
+    if (!code) return;
+    void runRewardAction("referral", code).then((result) => {
+      clearPendingReferralCode();
+      if (result.pointsAwarded > 0) router.refresh();
+    }).catch((error) => {
+      if (error instanceof Error && error.message === "INVALID_REFERRAL") clearPendingReferralCode();
+    });
+  }, [profile.gsa_id, router]);
+
+  const refreshShadowClips = useCallback(async () => {
+    try {
+      const response = await fetch("/api/shadow-boost", { cache: "no-store" });
+      if (!response.ok) return;
+      const result = await response.json() as { clips?: ShadowBoostClip[] };
+      if (Array.isArray(result.clips)) setShadowClips(result.clips);
+    } catch {
+      // Keep the last server-confirmed snapshot when the network is unavailable.
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!profile.gsa_id) {
+      setShadowClips([]);
+      return;
+    }
+    void refreshShadowClips();
+    window.addEventListener("focus", refreshShadowClips);
+    return () => window.removeEventListener("focus", refreshShadowClips);
+  }, [profile.gsa_id, refreshShadowClips]);
+
   const openGiftBoxModal = useCallback(() => {
-    setPendingGifts(getActivePendingGifts(profile.uid));
+    refreshPendingGifts();
     setGiftBoxOpen(true);
-  }, [profile.uid]);
+  }, [refreshPendingGifts]);
 
   const openStoryModal = useCallback((payload: StoryCardPayload) => {
     setStoryPayload(payload);
   }, []);
 
-  const handleClaimAllGifts = useCallback(() => {
-    const res = claimAllPendingGifts(profile.uid, profile.university);
-    if (res.claimedCount > 0) {
-      setWallet((prev) => ({
-        ...prev,
-        weekly_buzz_more: prev.weekly_buzz_more + res.totalPoints,
-        season_buzz_more: prev.season_buzz_more + res.totalPoints,
-      }));
-      setPendingGifts(getActivePendingGifts(profile.uid));
-      setHabitState(getDailyHabitState(profile.uid, wallet.daily_buzz_count));
-      void syncLocalBonusPointsToServer(profile.uid);
-      showToast(
-        locale === "th"
-          ? `เปิดรับรางวัลทั้งหมดแล้ว (+${res.totalPoints} แต้มมหาลัย${res.totalFreeSpins > 0 ? ` · +${res.totalFreeSpins} สุ่มฟรี` : ""})`
-          : `Claimed all rewards (+${res.totalPoints} Uni Pts${res.totalFreeSpins > 0 ? ` · +${res.totalFreeSpins} Free Spins` : ""})`,
-        "success",
-      );
-    }
-    return res;
-  }, [
-    locale,
-    profile.uid,
-    profile.university,
-    showToast,
-    wallet.daily_buzz_count,
-  ]);
+  const handleClaimAllGifts = useCallback(async () => {
+    const result = await runRewardAction("claim_gifts");
+    applyRewardStatus(result);
+    if (result.claimedCount > 0) router.refresh();
+    return result;
+  }, [applyRewardStatus, router]);
 
   useEffect(() => {
-    setHabitState(getDailyHabitState(profile.uid, wallet.daily_buzz_count));
-  }, [profile.uid, wallet.daily_buzz_count, wallet.weekly_buzz_more]);
+    setHabitState(resolveHabitState(profile.uid, wallet.daily_buzz_count));
+  }, [profile.uid, resolveHabitState, wallet.daily_buzz_count, wallet.weekly_buzz_more]);
 
-  const performCheckIn = useCallback(() => {
-    const res = performDailyCheckIn(profile.uid, profile.university);
-    if (!res.checkedIn) {
+  const performCheckIn = useCallback(async () => {
+    try {
+      const result = await runRewardAction("check_in");
+      applyRewardStatus(result);
+      if (result.checkedIn) router.refresh();
       showToast(
-        locale === "th"
-          ? `เช็กอินวันนี้แล้ว · ไฟต่อเนื่อง ${res.streakCount} วัน`
-          : `Already checked in today · ${res.streakCount}-day streak`,
-        "info",
+        result.checkedIn
+          ? (locale === "th"
+            ? `เช็กอินต่อเนื่อง ${result.streakCount} วัน · รับ +${result.pointsAwarded} แต้ม`
+            : `Daily check-in · ${result.streakCount}-day streak (+${result.pointsAwarded} points)`)
+          : (locale === "th" ? "เช็กอินวันนี้แล้ว" : "Already checked in today"),
+        result.checkedIn ? "success" : "info",
       );
-      return;
+    } catch {
+      showToast(locale === "th" ? "เช็กอินไม่สำเร็จ กรุณาลองอีกครั้ง" : "Could not check in. Try again.", "error");
     }
-
-    setWallet((prev) => ({
-      ...prev,
-      weekly_buzz_more: prev.weekly_buzz_more + res.pointsAwarded,
-      season_buzz_more: prev.season_buzz_more + res.pointsAwarded,
-    }));
-    setHabitState(getDailyHabitState(profile.uid, wallet.daily_buzz_count));
-    void syncLocalBonusPointsToServer(profile.uid);
-
-    showToast(
-      locale === "th"
-        ? `เช็กอินรับไฟต่อเนื่อง ${res.streakCount} วัน · รับ +${res.pointsAwarded} แต้มมหาลัย`
-        : `Daily Check-In · ${res.streakCount}-day streak (+${res.pointsAwarded} Uni Pts)`,
-      "success",
-    );
-  }, [locale, profile.uid, profile.university, showToast, wallet.daily_buzz_count]);
+  }, [applyRewardStatus, locale, router, showToast]);
 
   const openGachaModal = useCallback(() => {
     setGachaOpen(true);
@@ -475,104 +305,85 @@ function AppShellInner({
       ),
     [weekId, weeklySupportCount, myClips, wallet.current_campaign_week],
   );
-
-  const memberRole = useMemo(
-    () =>
-      profile.member_role ??
-      resolveMemberRole({
-        gsaId: profile.gsa_id,
-        university: profile.university,
-        nickname: profile.nickname,
-      }),
-    [profile.member_role, profile.gsa_id, profile.university, profile.nickname],
+  const helpedCount = Math.max(
+    wallet.weekly_buzz_earned,
+    wallet.daily_buzz_count,
+    profile.total_supports_all_time ?? 0,
   );
-  const isSupporter = memberRole === "supporter";
 
-  const openSubmitSheet = useCallback(
-    (mission?: 1 | 2 | 3) => {
-      if (isSupporter) {
-        showToast(
-          locale === "th"
-            ? "โหมดกองเชียร์มหาลัยไม่สามารถลงคลิปได้ — ดูและส่ง Buzz เพื่อดันคะแนนจังหวัด (+5 แต้ม/คลิป) หรืออัปเกรดเป็น GSA Batch 2 ได้ในหน้าโปรไฟล์"
-            : "Campus Supporters boost territory power without submitting clips (+5 pts/clip). Upgrade to Verified GSA in Profile anytime.",
-          "info",
-          { duration: 5000 },
-        );
-        return;
-      }
-      setPreferredMission(mission);
-      setSubmitSheetOpen(true);
-    },
-    [isSupporter, locale, showToast],
-  );
+  const openSubmitSheet = useCallback((mission?: 1 | 2 | 3) => {
+    setPreferredMission(mission);
+    setSubmitSheetOpen(true);
+  }, []);
 
   const closeSubmitSheet = useCallback(() => {
     setSubmitSheetOpen(false);
     setPreferredMission(undefined);
   }, []);
 
-  const equipFrame = useCallback(
-    (frameId: AvatarFrameId) => {
-      setEquippedFrame(frameId);
-      setLocalEquippedFrame(profile.uid, frameId);
-      fetch("/api/points/sync", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ equippedFrame: frameId }),
-      })
-        .then(() => router.refresh())
-        .catch(() => {});
+  const equipFrame = useCallback((frame: AvatarFrameId) => {
+    const unlocked = getUnlockedAvatarFrameIds({
+      totalSupports: Math.max(
+        wallet.weekly_buzz_earned,
+        wallet.daily_buzz_count,
+        profile.total_supports_all_time ?? 0,
+      ),
+      streakCount: Math.max(
+        habitState.streakCount,
+        profile.daily_streak_count ?? 0,
+      ),
+      referralCount: profile.verified_recruit_count ?? 0,
+      verifiedRecruitCount: profile.verified_recruit_count ?? 0,
+      foundingSeatNumber: profile.founding_seat_number ?? null,
+      isThroneSovereign: profile.is_throne_sovereign ?? false,
+      storyShareDays: profile.story_share_days?.length ?? 0,
+      totalHoney: Math.max(wallet.weekly_honey_earned, wallet.honey_spendable),
+      unlockedBadgeCount: Math.max(
+        profile.unlocked_badge_count ?? 0,
+      ),
+    });
+    if (!unlocked.has(frame)) {
       showToast(
-        locale === "th" ? "เปลี่ยนกรอบโปรไฟล์เรียบร้อย!" : "Profile frame equipped!",
-        "success",
+        locale === "th" ? "เฟรมนี้ยังล็อกอยู่ ทำกิจกรรมเพื่อปลดล็อกก่อนนะ" : "This frame is still locked.",
+        "info",
       );
-    },
-    [locale, profile.uid, router, showToast],
-  );
-
-  const togglePinBadge = useCallback(
-    (badgeId: string) => {
-      const next = togglePinnedBadge(profile.uid, badgeId);
-      setPinnedBadgeIds(next);
-      return next;
-    },
-    [profile.uid],
-  );
-
-  const clearPinnedBadges = useCallback(() => {
-    setLocalPinnedBadgeIds(profile.uid, []);
-    setPinnedBadgeIds([]);
-    fetch("/api/points/sync", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pinnedBadgeIds: [] }),
-    })
-      .then(() => router.refresh())
-      .catch(() => {});
-    showToast(
-      locale === "th"
-        ? "ถอดตราความสำเร็จทั้งหมดแล้ว (ปล่อยโล่งเรียบร้อย)"
-        : "Cleared all showcase badges",
-      "info",
-    );
-  }, [locale, profile.uid, router, showToast]);
+      return;
+    }
+    void saveAppearance({ equippedFrame: frame }).then(() => {
+      setEquippedFrame(frame);
+    }).catch(() => {
+      showToast(locale === "th" ? "บันทึกกรอบโปรไฟล์ไม่สำเร็จ" : "Could not save the profile frame.", "error");
+    });
+  }, [
+    habitState.streakCount,
+    locale,
+    profile.daily_streak_count,
+    profile.founding_seat_number,
+    profile.is_throne_sovereign,
+    profile.story_share_days,
+    profile.total_supports_all_time,
+    profile.uid,
+    profile.unlocked_badge_count,
+    profile.verified_recruit_count,
+    showToast,
+    wallet.daily_buzz_count,
+    wallet.honey_spendable,
+    wallet.weekly_buzz_earned,
+    wallet.weekly_honey_earned,
+  ]);
 
   const refreshAppData = useCallback(() => {
+    refreshPendingGifts();
+    void refreshShadowClips();
     router.refresh();
-  }, [router]);
+  }, [refreshPendingGifts, refreshShadowClips, router]);
 
   const contextValue = useMemo<AppShellContextValue>(
     () => ({
       profile,
       setProfile,
-      memberRole,
-      isSupporter,
-      prestige,
       equippedFrame,
       equipFrame,
-      pinnedBadgeIds,
-      togglePinBadge,
-      clearPinnedBadges,
       myClips,
       setMyClips,
       weeklySupportCount,
@@ -588,6 +399,7 @@ function AppShellInner({
       openGachaModal,
       pendingGifts,
       refreshPendingGifts,
+      applyRewardStatus,
       openGiftBoxModal,
       openStoryModal,
       shadowClips,
@@ -598,14 +410,8 @@ function AppShellInner({
     }),
     [
       profile,
-      memberRole,
-      isSupporter,
-      prestige,
       equippedFrame,
       equipFrame,
-      pinnedBadgeIds,
-      togglePinBadge,
-      clearPinnedBadges,
       myClips,
       weeklySupportCount,
       wallet,
@@ -617,6 +423,7 @@ function AppShellInner({
       openGachaModal,
       pendingGifts,
       refreshPendingGifts,
+      applyRewardStatus,
       openGiftBoxModal,
       openStoryModal,
       shadowClips,
@@ -627,10 +434,36 @@ function AppShellInner({
     ],
   );
 
-  const isRouteActive = (href: string) =>
-    pathname === href || pathname.startsWith(`${href}/`);
+  const isRouteActive = (href: string) => {
+    if (href === "/hub?panel=tools" || href === "/hub/tools") {
+      return pathname === "/hub/tools" || pathname.startsWith("/hub/tools/");
+    }
+    const baseHref = href.split("?")[0] ?? href;
+    if (baseHref === "/hub") {
+      return pathname === "/hub";
+    }
+    return pathname === baseHref || pathname.startsWith(`${baseHref}/`);
+  };
+  const isImmersiveHub = pathname === "/hub";
+  const isMenuGroupActive =
+    isRouteActive("/profile") ||
+    isRouteActive("/tree") ||
+    isRouteActive("/dex") ||
+    isRouteActive("/hub/tools") ||
+    isRouteActive("/settings") ||
+    isRouteActive("/guide") ||
+    isRouteActive("/feedback");
 
-  const badgeText = unreadKudosCount > 99 ? "99+" : String(unreadKudosCount);
+  const handleNavClick = (
+    event: React.MouseEvent<HTMLAnchorElement>,
+    href: string,
+  ) => {
+    if (href === "/hub?panel=tools" && pathname === "/hub") {
+      event.preventDefault();
+      window.dispatchEvent(new CustomEvent("gsa-hub-toggle-tools"));
+    }
+  };
+
   const compactUni = formatUniversityCompact(profile.university, locale);
   const collapseLabel =
     locale === "th"
@@ -650,14 +483,14 @@ function AppShellInner({
     },
     {
       href: "/community",
-      label: locale === "th" ? "แผนที่ & ลีค" : "Map & League",
+      label: t.nav.community,
       icon: <Trophy className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />,
       badge: 0,
     },
     {
-      href: "/dex",
-      label: locale === "th" ? "สมุดตามหารุ่น" : "Mystery Dex",
-      icon: <Radar className="h-[18px] w-[18px] text-[#1A73E8] stroke-[1.75]" aria-hidden="true" />,
+      href: "/tree",
+      label: locale === "th" ? "Buzz Tree" : "Buzz Tree",
+      icon: <TreePine className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />,
       badge: 0,
     },
     {
@@ -674,37 +507,75 @@ function AppShellInner({
     },
   ];
 
-  const secondaryNavLinks = [
+  const utilityNavLinks = [
     {
-      href: "/tree",
-      label: locale === "th" ? "ต้นไม้ Buzz Tree" : "Buzz Tree",
-      icon: <TreePine className="h-4 w-4 text-[#188038] stroke-[1.75]" aria-hidden="true" />,
+      href: "/settings",
+      label: locale === "th" ? "การตั้งค่า" : "Settings",
+      icon: <Settings className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />,
       badge: 0,
     },
     {
       href: "/guide",
-      label: locale === "th" ? "คู่มือ & กติกา" : "Playbook",
-      icon: <BookOpen className="h-4 w-4 stroke-[1.75]" aria-hidden="true" />,
+      label: locale === "th" ? "คัมภีร์ & นโยบาย" : "Playbook",
+      icon: <BookOpen className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />,
       badge: 0,
     },
     {
       href: "/feedback",
-      label: locale === "th" ? "แจ้งบัค" : "Bug Bounty",
-      icon: <Bug className="h-4 w-4 stroke-[1.75]" aria-hidden="true" />,
+      label: locale === "th" ? "แจ้งบัค & ไอเดีย" : "Feedback",
+      icon: <Bug className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />,
       badge: 0,
     },
   ];
 
-  const navLinks = [...primaryNavLinks, ...secondaryNavLinks];
+  const missionCenterAlertCount =
+    pendingGifts.length > 0
+      ? pendingGifts.length
+      : !habitState.checkedInToday ||
+          habitState.freeGachaSpins > 0 ||
+          (habitState.allQuestsDone && !habitState.dailyBoxClaimed)
+        ? 1
+        : 0;
+
+  const discoveryNavLinks = [
+    {
+      href: "/dex",
+      label: "Mystery Dex",
+      icon: <Radar className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />,
+      badge: 0,
+    },
+    {
+      href: "/hub?panel=tools",
+      label: locale === "th" ? "ศูนย์ภารกิจ" : "Mission Center",
+      icon: <CalendarDays className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />,
+      badge: missionCenterAlertCount,
+    },
+  ];
+
+  const navLinks = [...primaryNavLinks, ...discoveryNavLinks, ...utilityNavLinks];
+
+  if (!profile.gsa_id) {
+    return (
+      <AppShellContext.Provider value={contextValue}>
+        <OnboardingScreen />
+      </AppShellContext.Provider>
+    );
+  }
 
   return (
     <AppShellContext.Provider value={contextValue}>
-      <div className="flex min-h-dvh w-full flex-col bg-[#F8FAFC] text-[#0F172A] md:flex-row">
-        {/* Desktop Collapsible Left Sidebar (256px expanded <-> 72px compact rail) */}
+      <div
+        className={
+          isImmersiveHub
+            ? "flex h-dvh w-full flex-col overflow-hidden bg-black text-on-surface md:flex-row md:bg-surface-container-low"
+            : "flex min-h-dvh w-full flex-col bg-surface-container-low text-on-surface md:flex-row"
+        }
+      >
+        {/* Desktop Collapsible Left Sidebar — M3 Expressive Navigation Drawer (252px) <-> Rail (76px) */}
         <aside
           aria-label="Sidebar"
-          className={`hidden border-[#E2E8F0] bg-white md:sticky md:top-0 md:flex md:h-dvh md:shrink-0 md:flex-col md:border-r md:transition-[width] md:duration-200 md:ease-[cubic-bezier(0.2,0.8,0.2,1)] ${
-            sidebarCollapsed ? "md:w-[72px]" : "md:w-[256px]"
+          className={`hidden md:sticky md:top-0 md:flex md:h-dvh md:shrink-0 md:flex-col md:overflow-hidden md:bg-surface-container-lowest md:transition-[width] md:duration-300 md:ease-[var(--m3e-spring-spatial-default)] ${
+            sidebarCollapsed ? "md:w-[76px]" : "md:w-[252px]"
           }`}
         >
           {/* Sidebar Header + Collapse Toggle */}
@@ -712,29 +583,19 @@ function AppShellInner({
             className={`flex items-center ${
               sidebarCollapsed
                 ? "flex-col gap-2.5 px-2 pb-3 pt-4"
-                : "justify-between gap-2 px-4 pb-4 pt-5"
+                : "justify-between gap-2 px-4 pb-3 pt-4"
             }`}
           >
             <Link
               href="/hub"
-              className="flex min-w-0 items-center gap-2.5"
+              className="flex min-w-0 items-center"
               title={t.brand.name}
             >
-              <BuzzLogoMark size={sidebarCollapsed ? "sm" : "md"} />
-              {!sidebarCollapsed ? (
-                <div className="flex min-w-0 flex-col">
-                  <span className="truncate text-base font-bold tracking-tight text-[#0F172A]">
-                    {t.brand.name}
-                  </span>
-                  <span className="truncate text-[11px] font-medium text-[#64748B]">
-                    {isSupporter
-                      ? locale === "th"
-                        ? "โหมดกองเชียร์มหาลัย"
-                        : "Campus Supporter"
-                      : t.brand.batch}
-                  </span>
-                </div>
-              ) : null}
+              {sidebarCollapsed ? (
+                <BuzzLogoMark size="sm" />
+              ) : (
+                <BrandLockup alt={t.brand.name} className="h-7 max-w-[144px]" />
+              )}
             </Link>
 
             <button
@@ -743,224 +604,202 @@ function AppShellInner({
               aria-label={collapseLabel}
               aria-expanded={!sidebarCollapsed}
               title={collapseLabel}
-              className="taste-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:border-[#CBD5E1] hover:bg-[#F1F5F9] hover:text-[#0F172A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8]"
+              className="m3e-morph-pill flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface-container-low text-on-surface-variant hover:bg-primary-container hover:text-on-primary-container focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               {sidebarCollapsed ? (
-                <PanelLeftOpen className="h-4 w-4 stroke-[1.75]" aria-hidden="true" />
+                <PanelLeftOpen className="h-4 w-4 stroke-[1.9]" aria-hidden="true" />
               ) : (
-                <PanelLeftClose className="h-4 w-4 stroke-[1.75]" aria-hidden="true" />
+                <PanelLeftClose className="h-4 w-4 stroke-[1.9]" aria-hidden="true" />
               )}
             </button>
           </div>
 
-          {/* Role-Aware Primary CTA: Submit Clip (GSA) vs Live Rally Map (Supporter) */}
-          <div className={sidebarCollapsed ? "px-3 pb-3" : "px-4 pb-4"}>
-            {isSupporter ? (
-              <Link
-                href="/community"
-                aria-label={locale === "th" ? "เปิดแผนที่กู้จังหวัด" : "Open Territory Map"}
-                title={locale === "th" ? "เปิดแผนที่กู้จังหวัด" : "Open Territory Map"}
-                className={`taste-btn thai-safe flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#1A73E8] font-bold text-white hover:bg-[#1557B0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8] ${
-                  sidebarCollapsed ? "px-0" : "min-h-[48px] px-4 text-sm"
-                }`}
-              >
-                <MapPin className="h-4 w-4 stroke-[2.2]" aria-hidden="true" />
-                {!sidebarCollapsed ? (
-                  <span>{locale === "th" ? "ดูแผนที่กู้จังหวัด" : "Rally Map"}</span>
-                ) : null}
-              </Link>
-            ) : (
-              <button
-                type="button"
-                onClick={() => openSubmitSheet()}
-                aria-label={t.nav.submitCta}
-                title={t.nav.submitCta}
-                className={`taste-btn thai-safe flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#FBBC04] font-bold text-[#451A03] hover:bg-[#F5B400] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8] ${
-                  sidebarCollapsed ? "px-0" : "min-h-[48px] px-4 text-sm"
-                }`}
-              >
-                <Plus className="h-4 w-4 stroke-[2.2]" aria-hidden="true" />
-                {!sidebarCollapsed ? <span>{t.nav.submitCta}</span> : null}
-              </button>
-            )}
+          {/* Primary Submit CTA — M3E Extended FAB <-> Squircle Rail FAB */}
+          <div className="px-3 pb-3.5">
+            <button
+              type="button"
+              onClick={() => openSubmitSheet()}
+              aria-label={t.nav.submitCta}
+              title={t.nav.submitCta}
+              className={`buzz-btn-honey m3e-morph-pill thai-safe flex h-12 items-center justify-center gap-2 font-bold shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                sidebarCollapsed
+                  ? "mx-auto w-12 rounded-[16px] px-0 hover:rounded-[22px]"
+                  : "w-full rounded-[18px] px-4 text-sm hover:rounded-[24px]"
+              }`}
+            >
+              <Plus className="h-[18px] w-[18px] shrink-0 stroke-[2.4]" aria-hidden="true" />
+              {!sidebarCollapsed ? (
+                <span className="truncate">{t.nav.submitCta}</span>
+              ) : null}
+            </button>
           </div>
 
-          {/* Navigation Items (5 Core Primary Items + Compact Secondary Group) */}
-          {sidebarCollapsed ? (
-            <nav
-              aria-label="Primary navigation"
-              className="flex min-h-0 flex-1 flex-col items-center gap-1.5 overflow-y-auto overscroll-contain px-2 pb-2 pt-1"
-            >
-              {primaryNavLinks.map((item) => {
-                const active = isRouteActive(item.href);
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    title={item.label}
-                    aria-label={item.label}
-                    aria-current={active ? "page" : undefined}
-                    className={`taste-btn relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8] ${
-                      active
-                        ? "bg-[#E8F0FE] text-[#1A73E8]"
-                        : "text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
-                    }`}
-                  >
-                    {item.icon}
-                    {item.badge > 0 ? (
-                      <span
-                        aria-label={`${item.badge} kudos`}
-                        className="tabular-nums absolute right-1 top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#EA4335] px-1 text-[10px] font-bold leading-none text-white"
-                      >
-                        {item.badge > 99 ? "99+" : item.badge}
+          {/* Scrollable M3E Navigation (Rail Pills <-> Drawer Pills) */}
+          <nav
+            aria-label="Primary navigation"
+            className={`min-h-0 flex-1 overflow-y-auto overflow-x-hidden py-1 ${
+              sidebarCollapsed ? "flex flex-col items-center gap-1.5 px-2" : "flex flex-col gap-1 px-3"
+            }`}
+          >
+            {sidebarCollapsed ? (
+              <>
+                {navLinks.map((item) => {
+                  const active = isRouteActive(item.href);
+                  const isMissionLink = item.href === "/hub?panel=tools";
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={(e) => handleNavClick(e, item.href)}
+                      title={item.label}
+                      aria-label={item.label}
+                      aria-current={active ? "page" : undefined}
+                      className={`m3e-morph-pill relative flex h-10 shrink-0 items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                        active
+                          ? "w-[52px] rounded-full bg-[#FBBC04] text-[#2B1D00] shadow-xs"
+                          : "w-12 rounded-[16px] text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface"
+                      }`}
+                    >
+                      {item.icon}
+                      {item.badge > 0 ? (
+                        <span
+                          aria-label={`${item.badge} notifications`}
+                          className={`tabular-nums absolute right-0.5 top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[10px] font-bold leading-none ${
+                            isMissionLink
+                              ? active
+                                ? "bg-[#2B1D00] text-[#FBBC04]"
+                                : "bg-[#FBBC04] text-[#2B1D00]"
+                              : "bg-[#BA1A1A] text-white"
+                          }`}
+                        >
+                          {item.badge > 99 ? "99+" : item.badge}
+                        </span>
+                      ) : null}
+                    </Link>
+                  );
+                })}
+              </>
+            ) : (
+              <>
+                {primaryNavLinks.map((item) => {
+                  const active = isRouteActive(item.href);
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      aria-current={active ? "page" : undefined}
+                      className={`m3e-morph-pill thai-safe flex h-11 shrink-0 items-center justify-between gap-2 px-3.5 text-[13.5px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                        active
+                          ? "rounded-full bg-[#FBBC04] font-bold text-[#2B1D00] shadow-xs"
+                          : "rounded-[16px] font-medium text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface"
+                      }`}
+                    >
+                      <span className="flex min-w-0 items-center gap-3">
+                        <span
+                          className={`shrink-0 ${
+                            active ? "text-[#2B1D00]" : "text-on-surface-variant"
+                          }`}
+                        >
+                          {item.icon}
+                        </span>
+                        <span className="truncate">{item.label}</span>
                       </span>
-                    ) : null}
-                  </Link>
-                );
-              })}
-              <div className="my-1.5 h-px w-6 bg-[#E2E8F0]" aria-hidden="true" />
-              {secondaryNavLinks.map((item) => {
-                const active = isRouteActive(item.href);
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    title={item.label}
-                    aria-label={item.label}
-                    aria-current={active ? "page" : undefined}
-                    className={`taste-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8] ${
-                      active
-                        ? "bg-[#E8F0FE] text-[#1A73E8]"
-                        : "text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
-                    }`}
-                  >
-                    {item.icon}
-                  </Link>
-                );
-              })}
-            </nav>
-          ) : (
-            <div className="flex min-h-0 flex-1 flex-col justify-between overflow-y-auto overscroll-contain">
-              <M3eNavRail
-                mode="expanded"
-                aria-label="Primary navigation"
-                className="px-2"
-                style={
-                  {
-                    "--m3e-nav-rail-container-color": "var(--surface-card)",
-                    "--m3e-nav-rail-expanded-width": "100%",
-                    "--m3e-nav-rail-top-space": "4px",
-                    "--m3e-nav-item-active-container-color": "var(--accent-blue-soft)",
-                    "--m3e-nav-item-active-icon-color": "var(--accent-blue)",
-                    "--m3e-nav-item-active-label-text-color": "var(--accent-blue-ink)",
-                    "--m3e-nav-item-inactive-icon-color": "var(--ink-secondary)",
-                    "--m3e-nav-item-inactive-label-text-color": "var(--ink-secondary)",
-                  } as React.CSSProperties
-                }
-              >
-                <M3eNavItem
-                  href="/hub"
-                  selected={isRouteActive("/hub")}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    router.push("/hub");
-                  }}
-                >
-                  <Zap slot="icon" className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />
-                  {t.nav.hub}
-                </M3eNavItem>
+                      {item.badge > 0 ? (
+                        <span
+                          aria-label={locale === "th" ? `${item.badge} คอมเมนต์ยังไม่อ่าน` : `${item.badge} unread comments`}
+                          className="tabular-nums flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full bg-[#BA1A1A] px-1.5 text-[11px] font-bold leading-none text-white"
+                        >
+                          {item.badge > 99 ? "99+" : item.badge}
+                        </span>
+                      ) : null}
+                    </Link>
+                  );
+                })}
 
-                <M3eNavItem
-                  href="/community"
-                  selected={isRouteActive("/community")}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    router.push("/community");
-                  }}
+                <section
+                  aria-label={locale === "th" ? "สำรวจฟีเจอร์" : "Explore features"}
+                  className="mt-3.5 flex flex-col gap-1"
                 >
-                  <Trophy slot="icon" className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />
-                  {locale === "th" ? "แผนที่ & ลีค" : "Map & League"}
-                </M3eNavItem>
-
-                <M3eNavItem
-                  href="/dex"
-                  selected={isRouteActive("/dex")}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    router.push("/dex");
-                  }}
-                >
-                  <Radar slot="icon" className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />
-                  {locale === "th" ? "สมุดตามหารุ่น" : "Mystery Dex"}
-                </M3eNavItem>
-
-                <M3eNavItem
-                  href="/inbox"
-                  selected={isRouteActive("/inbox")}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    router.push("/inbox");
-                  }}
-                >
-                  <span slot="icon" className="relative inline-flex items-center justify-center">
-                    <Inbox className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />
-                    {unreadKudosCount > 0 ? (
-                      <span
-                        aria-label={`${unreadKudosCount} kudos`}
-                        className="tabular-nums absolute -right-2 -top-2 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#EA4335] px-1 text-[11px] font-semibold leading-none text-white"
+                  <p className="thai-safe px-3.5 pb-0.5 text-[11px] font-bold tracking-wide text-on-surface-variant/75">
+                    {locale === "th" ? "สำรวจฟีเจอร์" : "Explore"}
+                  </p>
+                  {discoveryNavLinks.map((item) => {
+                    const active = isRouteActive(item.href);
+                    return (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        onClick={(e) => handleNavClick(e, item.href)}
+                        aria-current={active ? "page" : undefined}
+                        className={`m3e-morph-pill thai-safe flex h-11 shrink-0 items-center justify-between gap-2 px-3.5 text-[13.5px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                          active
+                            ? "rounded-full bg-[#FBBC04] font-bold text-[#2B1D00] shadow-xs"
+                            : "rounded-[16px] font-medium text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface"
+                        }`}
                       >
-                        {badgeText}
-                      </span>
-                    ) : null}
-                  </span>
-                  {t.nav.inbox}
-                </M3eNavItem>
+                        <span className="flex min-w-0 items-center gap-3">
+                          <span className={active ? "text-[#2B1D00]" : "text-on-surface-variant"}>
+                            {item.icon}
+                          </span>
+                          <span className="truncate">{item.label}</span>
+                        </span>
+                        {item.badge > 0 ? (
+                          <span
+                            className={`tabular-nums flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full px-1.5 text-[11px] font-bold leading-none ${
+                              active
+                                ? "bg-[#2B1D00] text-[#FBBC04]"
+                                : "bg-primary-container text-on-primary-container"
+                            }`}
+                          >
+                            {item.badge > 99 ? "99+" : item.badge}
+                          </span>
+                        ) : null}
+                      </Link>
+                    );
+                  })}
+                </section>
 
-                <M3eNavItem
-                  href="/profile"
-                  selected={isRouteActive("/profile")}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    router.push("/profile");
-                  }}
+                <section
+                  aria-label={locale === "th" ? "เพิ่มเติม" : "More"}
+                  className="mt-3.5 flex flex-col gap-1"
                 >
-                  <User slot="icon" className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />
-                  {t.nav.profile}
-                </M3eNavItem>
-              </M3eNavRail>
-
-              {/* Compact Secondary Navigation ("เพิ่มเติม") — keeps primary rail ultra-clean */}
-              <div className="mt-2 border-t border-[#E2E8F0]/80 px-3 pb-3 pt-2.5">
-                <p className="thai-safe mb-1.5 px-2 text-[11px] font-medium text-[#94A3B8]">
-                  {locale === "th" ? "เพิ่มเติม" : "More"}
-                </p>
-                <div className="flex flex-col gap-0.5">
-                  {secondaryNavLinks.map((item) => {
+                  <p className="thai-safe px-3.5 pb-0.5 text-[11px] font-bold tracking-wide text-on-surface-variant/75">
+                    {locale === "th" ? "เพิ่มเติม" : "More"}
+                  </p>
+                  {utilityNavLinks.map((item) => {
                     const active = isRouteActive(item.href);
                     return (
                       <Link
                         key={item.href}
                         href={item.href}
                         aria-current={active ? "page" : undefined}
-                        className={`thai-safe flex min-h-[34px] items-center gap-2.5 rounded-lg px-2 text-xs font-medium transition-colors ${
+                        className={`m3e-morph-pill thai-safe flex h-11 shrink-0 items-center justify-between gap-2 px-3.5 text-[13.5px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                           active
-                            ? "bg-[#E8F0FE] text-[#174EA6]"
-                            : "text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
+                            ? "rounded-full bg-[#FBBC04] font-bold text-[#2B1D00] shadow-xs"
+                            : "rounded-[16px] font-medium text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface"
                         }`}
                       >
-                        {item.icon}
-                        <span className="truncate">{item.label}</span>
+                        <span className="flex min-w-0 items-center gap-3">
+                          <span
+                            className={`shrink-0 ${
+                              active ? "text-[#2B1D00]" : "text-on-surface-variant"
+                            }`}
+                          >
+                            {item.icon}
+                          </span>
+                          <span className="truncate">{item.label}</span>
+                        </span>
                       </Link>
                     );
                   })}
-                </div>
-              </div>
-            </div>
-          )}
+                </section>
+              </>
+            )}
+          </nav>
 
-          {/* Desktop Footer: Daily Check-In Streak + Honey Gacha + Wallet + Profile */}
+          {/* Desktop Footer: M3E Tonal Habits Card + Profile Pill (No Language Toggle) */}
           {sidebarCollapsed ? (
-            <div className="flex shrink-0 flex-col items-center gap-2 border-t border-[#E2E8F0] px-2 py-2.5">
+            <div className="flex shrink-0 flex-col items-center gap-2 px-2 pb-4 pt-2">
               <button
                 type="button"
                 onClick={performCheckIn}
@@ -973,49 +812,42 @@ function AppShellInner({
                       ? `เช็กอินรายวัน (+${habitState.nextCheckInReward} แต้ม)`
                       : `Daily Check-In (+${habitState.nextCheckInReward} pts)`
                 }
-                className={`tabular-nums flex h-9 w-11 items-center justify-center gap-1 rounded-xl border text-[11px] font-semibold transition-colors ${
+                className={`m3e-morph-pill tabular-nums flex h-9 w-12 items-center justify-center gap-1 rounded-full text-[11px] font-bold ${
                   habitState.checkedInToday
-                    ? "border-[#E2E8F0] bg-[#F8FAFC] text-[#EA4335]"
-                    : "border-[#FBBC04] bg-[#FEF7E0] text-[#9A4A00] hover:bg-[#FDE68A]"
+                    ? "bg-surface-container-low text-on-surface hover:bg-surface-container"
+                    : "buzz-btn-honey shadow-xs"
                 }`}
               >
-                <Flame className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+                <Flame
+                  className={`h-3.5 w-3.5 stroke-[2.1] ${
+                    habitState.checkedInToday ? "text-error" : "text-[#2B1D00]"
+                  }`}
+                  aria-hidden="true"
+                />
                 <span>{habitState.streakCount}</span>
               </button>
               <button
                 type="button"
                 onClick={openGachaModal}
                 title={locale === "th" ? "กาชารังผึ้ง (Honey Gacha)" : "Honey Gacha"}
-                className="relative flex h-9 w-11 items-center justify-center rounded-xl border border-[#FBBC04]/50 bg-[#FEF7E0] text-[#9A4A00] transition-colors hover:bg-[#FDE68A]"
+                className={`m3e-morph-pill relative flex h-9 w-12 items-center justify-center rounded-full ${
+                  habitState.freeGachaSpins > 0
+                    ? "bg-primary-container text-on-primary-container hover:bg-[#FBBC04] hover:text-[#2B1D00]"
+                    : "bg-surface-container-low text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
+                }`}
               >
                 <Hexagon className="h-4 w-4 stroke-[2]" aria-hidden="true" />
                 {habitState.freeGachaSpins > 0 ? (
-                  <span className="tabular-nums absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#1A73E8] px-1 text-[10px] font-semibold text-white">
+                  <span className="tabular-nums absolute -right-0.5 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#2B1D00] px-1 text-[10px] font-bold text-[#FBBC04]">
                     {habitState.freeGachaSpins}
                   </span>
                 ) : null}
               </button>
-              <button
-                type="button"
-                onClick={openGiftBoxModal}
-                title={
-                  locale === "th"
-                    ? `กล่องรางวัลรอรับ (${pendingGifts.length})`
-                    : `Pending Gift Vault (${pendingGifts.length})`
-                }
-                className="relative flex h-9 w-11 items-center justify-center rounded-xl border border-black/[0.06] bg-[#FAF9F6] text-[#111315] transition-colors hover:bg-[#F1F5F9]"
-              >
-                <Gift className="h-4 w-4 stroke-[1.75]" aria-hidden="true" />
-                {pendingGifts.length > 0 ? (
-                  <span className="tabular-nums absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#EA4335] px-1 text-[10px] font-semibold text-white">
-                    {pendingGifts.length}
-                  </span>
-                ) : null}
-              </button>
+              <ThemeToggleCompact />
               <Link
                 href="/profile"
                 title={profile.nickname || t.nav.profile}
-                className="rounded-full"
+                className="rounded-full p-0.5 transition-transform hover:scale-105"
               >
                 <UserAvatar
                   src={profile.avatar_url}
@@ -1024,156 +856,130 @@ function AppShellInner({
                   frame={equippedFrame}
                 />
               </Link>
-              <ThemeToggleCompact />
-              <LocaleSwitcher compact />
             </div>
           ) : (
-            <div className="flex flex-col gap-3 border-t border-[#E2E8F0] p-4">
-              {/* Pending Gift Box — only shown when gifts are waiting */}
-              {pendingGifts.length > 0 ? (
-                <button
-                  type="button"
-                  onClick={openGiftBoxModal}
-                  className="taste-btn thai-safe flex min-h-[44px] cursor-pointer items-center justify-between gap-2 rounded-xl border border-[#D97706]/30 bg-[#FFFBEB] px-3 py-2 text-left text-[#111315] transition-colors hover:bg-[#FEF3C7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8]"
-                >
-                  <span className="flex min-w-0 items-center gap-2">
-                    <Gift className="h-4 w-4 shrink-0 text-[#B45309] stroke-[1.75]" aria-hidden="true" />
-                    <span className="truncate text-xs font-semibold">
-                      {locale === "th" ? "กล่องรางวัลรอรับ" : "Gift Vault"}
+            <div className="flex shrink-0 flex-col gap-2.5 p-3">
+              {/* Compact M3E Tonal Habits & Live Metrics Card */}
+              <div className="rounded-[24px] bg-surface-container-low p-2.5">
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={performCheckIn}
+                    className={`m3e-morph-pill thai-safe flex h-9 items-center justify-between gap-1 rounded-full px-2.5 text-xs font-bold ${
+                      habitState.checkedInToday
+                        ? "bg-surface-container-lowest text-on-surface hover:bg-surface-container"
+                        : "buzz-btn-honey shadow-xs"
+                    }`}
+                  >
+                    <span className="flex min-w-0 items-center gap-1">
+                      <Flame
+                        className={`h-3.5 w-3.5 shrink-0 stroke-[2.1] ${
+                          habitState.checkedInToday ? "text-error" : "text-[#2B1D00]"
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <span className="tabular-nums truncate">
+                        {habitState.checkedInToday
+                          ? locale === "th"
+                            ? `${habitState.streakCount} วัน`
+                            : `${habitState.streakCount}d`
+                          : locale === "th"
+                            ? "เช็กอิน"
+                            : "Check-in"}
+                      </span>
                     </span>
-                  </span>
-                  <span className="tabular-nums shrink-0 rounded-full bg-[#111315] px-2 py-0.5 text-[10px] font-semibold text-white">
-                    {pendingGifts.length} · 24h
-                  </span>
-                </button>
-              ) : null}
-
-              {/* Compact 2-Action Row: Daily Check-In + Honey Gacha */}
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={performCheckIn}
-                  className={`taste-btn thai-safe flex min-h-[44px] cursor-pointer items-center justify-between gap-1.5 rounded-xl border px-2.5 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8] ${
-                    habitState.checkedInToday
-                      ? "border-[#E2E8F0] bg-[#F8FAFC] text-[#0F172A] hover:bg-[#F1F5F9]"
-                      : "border-[#FBBC04] bg-[#FFFBEB] text-[#451A03] hover:bg-[#FEF3C7]"
-                  }`}
-                >
-                  <span className="flex min-w-0 items-center gap-1.5">
-                    <Flame
-                      className={`h-4 w-4 shrink-0 stroke-[2] ${
-                        habitState.streakCount > 0
-                          ? "text-[#EA4335]"
-                          : "text-[#B45309]"
-                      }`}
-                      aria-hidden="true"
-                    />
-                    <span className="truncate text-xs font-semibold">
-                      {habitState.checkedInToday
-                        ? locale === "th"
-                          ? `${habitState.streakCount} วัน`
-                          : `${habitState.streakCount}d`
-                        : locale === "th"
-                          ? "เช็กอิน"
-                          : "Check-in"}
-                    </span>
-                  </span>
-                  {habitState.checkedInToday ? (
-                    <Check className="h-3.5 w-3.5 shrink-0 text-[#188038] stroke-[2.2]" aria-hidden="true" />
-                  ) : (
-                    <span className="tabular-nums shrink-0 text-[11px] font-semibold text-[#9A4A00]">
-                      +{habitState.nextCheckInReward}
-                    </span>
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={openGachaModal}
-                  className="taste-btn thai-safe relative flex min-h-[44px] cursor-pointer items-center justify-between gap-1.5 rounded-xl border border-[#FBBC04]/55 bg-[#FEF7E0] px-2.5 py-2 text-left text-[#451A03] transition-colors hover:bg-[#FDE68A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8]"
-                >
-                  <span className="flex min-w-0 items-center gap-1.5">
-                    <Hexagon className="h-4 w-4 shrink-0 text-[#9A4A00] stroke-[2]" aria-hidden="true" />
-                    <span className="truncate text-xs font-semibold">
-                      {locale === "th" ? "กาชา" : "Gacha"}
-                    </span>
-                  </span>
-                  <span className="tabular-nums shrink-0 rounded-md bg-white/80 px-1.5 py-0.5 text-[10px] font-semibold text-[#9A4A00]">
-                    {habitState.freeGachaSpins > 0
-                      ? locale === "th"
-                        ? `ฟรี ${habitState.freeGachaSpins}`
-                        : `${habitState.freeGachaSpins} Free`
-                      : `${wallet.honey_spendable}H`}
-                  </span>
-                </button>
-              </div>
-
-              {/* Single Clean 3-Metric Summary Card (Replaces 3 separate stacked cards) */}
-              <div className="grid grid-cols-3 divide-x divide-[#E2E8F0] rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] py-2 text-center">
-                <div className="flex flex-col items-center px-1">
-                  <span className="thai-safe text-[10px] font-medium text-[#64748B]">
-                    {locale === "th" ? "ช่วยแล้ว" : "Helped"}
-                  </span>
-                  <span className="tabular-nums text-sm font-semibold text-[#0F172A]">
-                    {Math.max(
-                      wallet.weekly_buzz_earned,
-                      wallet.daily_buzz_count,
-                      profile.total_supports_all_time ?? 0,
+                    {habitState.checkedInToday ? (
+                      <Check
+                        className="h-3 w-3 shrink-0 text-secondary stroke-[2.4]"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <span className="tabular-nums shrink-0 text-[11px] font-extrabold text-[#2B1D00]">
+                        +{habitState.nextCheckInReward}
+                      </span>
                     )}
-                  </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={openGachaModal}
+                    className={`m3e-morph-pill thai-safe flex h-9 items-center justify-between gap-1 rounded-full px-2.5 text-xs font-bold ${
+                      habitState.freeGachaSpins > 0
+                        ? "bg-primary-container text-on-primary-container hover:bg-[#FBBC04] hover:text-[#2B1D00]"
+                        : "bg-surface-container-lowest text-on-surface hover:bg-surface-container"
+                    }`}
+                  >
+                    <span className="flex min-w-0 items-center gap-1">
+                      <HoneyIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span className="truncate">{locale === "th" ? "หมุนกาชา" : "Spin Gacha"}</span>
+                    </span>
+                    {habitState.freeGachaSpins > 0 && (
+                      <span className="shrink-0 whitespace-nowrap text-[11px] opacity-75">
+                        {locale === "th" ? `ฟรี ${habitState.freeGachaSpins}` : `${habitState.freeGachaSpins} free`}
+                      </span>
+                    )}
+                  </button>
                 </div>
-                <div className="flex flex-col items-center px-1">
-                  <span className="thai-safe text-[10px] font-medium text-[#64748B]">
-                    {locale === "th" ? "แต้ม" : "Points"}
-                  </span>
-                  <span className="tabular-nums text-sm font-semibold text-[#1A73E8]">
-                    {wallet.weekly_buzz_more.toLocaleString()}
-                  </span>
+
+                <div className="mt-2 grid grid-cols-3 gap-1.5 text-center">
+                  <div className="flex flex-col items-center rounded-[14px] bg-surface-container-lowest px-1 py-1.5">
+                    <span className="thai-safe text-[10px] font-medium text-on-surface-variant">
+                      {locale === "th" ? "ช่วยแล้ว" : "Helped"}
+                    </span>
+                    <span className="tabular-nums text-sm font-bold text-on-surface">
+                      {helpedCount}
+                    </span>
+                  </div>
+                  <div className="flex flex-col items-center rounded-[14px] bg-surface-container-lowest px-1 py-1.5">
+                    <span className="thai-safe text-[10px] font-medium text-on-surface-variant">
+                      {locale === "th" ? "แต้ม" : "Points"}
+                    </span>
+                    <span className="tabular-nums text-sm font-bold text-on-primary-container">
+                      {wallet.weekly_buzz_more.toLocaleString()}
+                    </span>
+                  </div>
+                  <div className="flex flex-col items-center rounded-[14px] bg-surface-container-lowest px-1 py-1.5">
+                    <span className="inline-flex items-center gap-0.5 text-[10px] font-medium text-on-surface-variant">
+                      <HoneyIcon className="h-2.5 w-2.5" aria-hidden="true" />
+                      <span>Honey</span>
+                    </span>
+                    <span className="tabular-nums text-sm font-bold text-on-surface">
+                      {wallet.honey_spendable}
+                    </span>
+                  </div>
                 </div>
-                <div className="flex flex-col items-center px-1">
-                  <span className="inline-flex items-center gap-0.5 text-[10px] font-medium text-[#9A4A00]">
-                    <HoneyIcon className="h-2.5 w-2.5" />
-                    <span>Honey</span>
-                  </span>
-                  <span className="tabular-nums text-sm font-semibold text-[#451A03]">
-                    {wallet.honey_spendable}
+
+                <div className="mt-1.5 flex items-center justify-between px-1 text-[10px] font-semibold text-on-surface-variant">
+                  <span className="tabular-nums">W{wallet.current_campaign_week}</span>
+                  <span className="tabular-nums">
+                    {ticketSummary.submittedCount}/3 {locale === "th" ? "คลิป" : "clips"}
                   </span>
                 </div>
               </div>
 
-              {/* Profile Anchor + Language Switcher */}
+              {/* Expressive Profile Pill + Theme Toggle (No Language Switcher) */}
               <div className="flex items-center gap-2">
                 <Link
                   href="/profile"
-                  className="taste-btn flex min-h-[48px] min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-2 transition-colors hover:border-[#CBD5E1] hover:bg-[#F1F5F9] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8]"
+                  className="m3e-morph-pill flex min-w-0 flex-1 items-center gap-2.5 rounded-full bg-surface-container-low/80 p-1.5 pr-3 hover:bg-surface-container"
                 >
                   <UserAvatar
                     src={profile.avatar_url}
                     name={profile.nickname || profile.email}
                     size="sm"
                     frame={equippedFrame}
+                    seatNumber={profile.founding_seat_number}
                   />
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1">
-                      <p className="thai-safe truncate text-xs font-semibold text-[#0F172A]">
-                        {profile.nickname || t.nav.newMember}
-                      </p>
-                      {habitState.streakCount > 0 ? (
-                        <span className="tabular-nums inline-flex shrink-0 items-center gap-0.5 rounded-md bg-[#FCE8E6] px-1 py-0.5 text-[10px] font-semibold text-[#C5221F]">
-                          <Flame className="h-2.5 w-2.5 stroke-[2.2]" aria-hidden="true" />
-                          <span>{habitState.streakCount}</span>
-                        </span>
-                      ) : null}
-                    </div>
-                    <p className="tabular-nums truncate text-[11px] text-[#64748B]">
+                    <p className="thai-safe truncate text-[13px] font-bold text-on-surface">
+                      {profile.nickname || t.nav.newMember}
+                    </p>
+                    <p className="tabular-nums truncate text-[11px] text-on-surface-variant">
                       {compactUni || profile.gsa_id || t.nav.setupRequired}
                     </p>
                   </div>
                 </Link>
-                <div className="flex shrink-0 items-center gap-1.5">
-                  <ThemeToggleCompact />
-                  <LocaleSwitcher compact />
-                </div>
+                <ThemeToggleCompact />
               </div>
             </div>
           )}
@@ -1182,262 +988,156 @@ function AppShellInner({
         {/* Main Content Area — Expands to Full-Width Library View when Sidebar is Collapsed */}
         <div
           id="app-main-scroll"
-          className="flex min-h-dvh min-w-0 flex-1 flex-col"
+          className={
+            isImmersiveHub
+              ? "flex h-dvh min-w-0 flex-1 flex-col overflow-hidden"
+              : "flex min-h-dvh min-w-0 flex-1 flex-col"
+          }
         >
-          {/* Compact Mobile Top App Bar (< 768px) */}
-          <M3eAppBar
-            size="small"
-            scrollBehavior="elevate"
-            htmlFor="app-main-scroll"
-            className="sticky top-0 z-30 border-b border-[#E2E8F0] md:hidden"
-            style={
-              {
-                "--m3e-app-bar-container-color": "var(--surface-card)",
-                "--m3e-app-bar-container-color-on-scroll": "var(--surface-card)",
-                paddingTop: "env(safe-area-inset-top, 0px)",
-              } as React.CSSProperties
-            }
-          >
-            <div slot="leading" className="flex items-center gap-1.5 pl-2">
-              <button
-                type="button"
-                onClick={() => setMobileMenuOpen(true)}
-                aria-label={locale === "th" ? "เปิดเมนูทั้งหมด" : "Open all pages menu"}
-                className="taste-btn flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] text-[#0F172A] hover:bg-[#F1F5F9]"
-              >
-                <Menu className="h-4 w-4 stroke-[1.75]" aria-hidden="true" />
-              </button>
-              <BuzzLogoMark size="sm" />
-            </div>
-            <span slot="title" className="text-base font-bold tracking-tight text-[#0F172A]">
-              {t.brand.name}
-            </span>
-            <div slot="trailing" className="flex items-center gap-1.5 pr-2">
-              {pendingGifts.length > 0 ? (
-                <button
-                  type="button"
-                  onClick={openGiftBoxModal}
-                  aria-label={locale === "th" ? "กล่องรางวัลรอรับ" : "Gift Vault"}
-                  className="relative inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#D97706]/35 bg-[#FFFBEB] px-2 py-1 text-xs font-semibold text-[#92400E]"
-                >
-                  <Gift className="h-3.5 w-3.5 stroke-[1.75]" aria-hidden="true" />
-                  <span className="tabular-nums">{pendingGifts.length}</span>
-                </button>
-              ) : null}
-              <button
-                type="button"
-                onClick={performCheckIn}
-                aria-label={locale === "th" ? "เช็กอินรายวัน" : "Daily Check-In"}
-                className={`tabular-nums inline-flex min-h-[32px] items-center gap-1 rounded-lg border px-2 py-1 text-xs font-semibold ${
-                  habitState.checkedInToday
-                    ? "border-[#E2E8F0] bg-[#F8FAFC] text-[#C5221F]"
-                    : "border-[#FBBC04] bg-[#FFFBEB] text-[#9A4A00]"
-                }`}
-              >
-                <Flame className="h-3.5 w-3.5 stroke-[1.75]" aria-hidden="true" />
-                <span>
-                  {habitState.checkedInToday
-                    ? habitState.streakCount
-                    : `+${habitState.nextCheckInReward}`}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={openGachaModal}
-                aria-label={locale === "th" ? "กาชารังผึ้ง" : "Honey Gacha"}
-                className="tabular-nums inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-[#FBBC04]/45 bg-[#FEF7E0] px-2 py-1 text-xs font-semibold text-[#451A03]"
-              >
-                <HoneyIcon className="h-3.5 w-3.5" />
-                <span>{wallet.honey_spendable}</span>
-              </button>
-              <Link
-                href="/profile"
-                aria-label={t.nav.profile}
-                className="inline-flex items-center rounded-full"
-              >
-                <UserAvatar
-                  src={profile.avatar_url}
-                  name={profile.nickname || profile.email}
-                  size="sm"
-                  frame={equippedFrame}
-                />
-              </Link>
-            </div>
-          </M3eAppBar>
-
-          {/* Native <dialog> Full-Access Mobile Navigation Sheet (Tree, Mystery Dex, Guide, Feedback & Tools) */}
-          <dialog
-            ref={mobileMenuDialogRef}
-            aria-labelledby={mobileMenuTitleId}
-            {...({ closedby: "any" } as Record<string, string>)}
-            className="gsa-native-dialog m-auto w-[min(92vw,380px)] rounded-2xl border border-[#E2E8F0] bg-white p-0 text-[#0F172A] shadow-xl md:hidden"
-          >
-            <div className="flex flex-col gap-4 p-5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5">
-                  <BuzzLogoMark size="sm" />
-                  <div>
-                    <h1
-                      id={mobileMenuTitleId}
-                      className="thai-safe text-base font-semibold text-[#0F172A]"
-                    >
-                      {locale === "th" ? "เมนูทั้งหมด" : "All pages"}
-                    </h1>
-                    <p className="tabular-nums text-xs text-[#64748B]">
-                      {wallet.weekly_buzz_more.toLocaleString()} pts · {wallet.honey_spendable} Honey
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  aria-label={locale === "th" ? "ปิดเมนู" : "Close menu"}
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] text-[#475569]"
-                >
-                  <X className="h-4 w-4 stroke-[1.75]" aria-hidden="true" />
-                </button>
-              </div>
-
-              <nav aria-label="Mobile full navigation" className="grid grid-cols-1 gap-1.5">
-                {navLinks.map((item) => {
-                  const active = isRouteActive(item.href);
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      onClick={() => setMobileMenuOpen(false)}
-                      className={`thai-safe flex min-h-[44px] items-center justify-between gap-3 rounded-xl px-3.5 py-2 text-sm font-medium transition-colors ${
-                        active
-                          ? "bg-[#E8F0FE] text-[#174EA6]"
-                          : "bg-[#F8FAFC] text-[#0F172A] hover:bg-[#F1F5F9]"
-                      }`}
-                    >
-                      <span className="flex items-center gap-3">
-                        <span className="flex h-5 w-5 items-center justify-center">
-                          {item.icon}
-                        </span>
-                        <span>{item.label}</span>
-                      </span>
-                      {item.href === "/dex" ? (
-                        <span className="tabular-nums rounded-md bg-[#E8F0FE] px-2 py-0.5 text-[11px] font-medium text-[#174EA6]">
-                          +30 pts
-                        </span>
-                      ) : item.badge > 0 ? (
-                        <span className="tabular-nums rounded-full bg-[#EA4335] px-2 py-0.5 text-[11px] font-semibold text-white">
-                          {item.badge > 99 ? "99+" : item.badge}
-                        </span>
-                      ) : null}
-                    </Link>
-                  );
-                })}
-              </nav>
-
-              <div className="flex items-center justify-between gap-2 border-t border-[#E2E8F0] pt-3">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    openGiftBoxModal();
-                  }}
-                  className="thai-safe inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-medium text-[#0F172A]"
-                >
-                  <Gift className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
-                  <span>
-                    {locale === "th" ? "กล่องรางวัล" : "Gift Vault"}
-                    {pendingGifts.length > 0 ? ` (${pendingGifts.length})` : ""}
-                  </span>
-                </button>
-                <div className="flex items-center gap-1.5">
-                  <ThemeToggleCompact className="h-9 w-9 rounded-lg" />
-                  <LocaleSwitcher compact />
-                </div>
-              </div>
-            </div>
-          </dialog>
-
           <main
-            className={`relative z-0 mx-auto w-full flex-1 overflow-x-clip px-4 pb-28 pt-5 transition-[max-width] duration-200 md:px-8 md:pb-12 md:pt-7 ${
-              sidebarCollapsed ? "max-w-[1680px]" : "max-w-[1400px]"
-            }`}
+            className={
+              isImmersiveHub
+                ? "relative z-0 h-dvh w-full flex-1 overflow-hidden bg-black p-0 md:bg-surface-container-low [&>*]:h-full"
+                : `relative z-0 mx-auto w-full flex-1 overflow-x-clip px-3.5 pb-[calc(6.25rem+env(safe-area-inset-bottom,0px))] pt-[max(0.75rem,env(safe-area-inset-top,0px))] transition-[max-width] duration-200 md:px-8 md:pb-12 md:pt-7 ${
+                    sidebarCollapsed ? "max-w-[1520px]" : "max-w-[1220px]"
+                  }`
+            }
           >
             <SsgoiLayoutBoundary>{children}</SsgoiLayoutBoundary>
           </main>
         </div>
 
-        {/* Fixed 5-Slot Mobile Bottom Navigation Bar (< 768px) */}
-        <nav
-          aria-label="Primary navigation"
-          className="mobile-nav-safe-pad fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 items-center border-t border-[#E2E8F0] bg-white/95 px-2 pt-2 backdrop-blur-md md:hidden"
-        >
-          <MobileNavLink
-            href="/hub"
-            label={t.nav.hub}
-            active={isRouteActive("/hub")}
-            icon={<Zap className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />}
-          />
+        {/* Fixed 5-Slot M3 Expressive Floating Pill Dock (< 768px) */}
+        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(0.625rem,env(safe-area-inset-bottom,0px))] md:hidden">
+          <nav
+            aria-label="Primary navigation"
+            className={
+              isImmersiveHub
+                ? "pointer-events-auto mx-auto grid h-[68px] max-w-[440px] grid-cols-5 items-center rounded-[30px] bg-[#1B1813]/92 px-1.5 shadow-[0_12px_32px_-8px_rgba(0,0,0,0.65)] ring-1 ring-white/10 backdrop-blur-xl transition-colors"
+                : "pointer-events-auto mx-auto grid h-[68px] max-w-[440px] grid-cols-5 items-center rounded-[30px] bg-surface-container-lowest/95 px-1.5 shadow-[0_10px_28px_-8px_rgba(31,27,19,0.16)] ring-1 ring-on-surface/8 backdrop-blur-xl transition-colors dark:bg-surface-container/95 dark:ring-white/10"
+            }
+          >
+            <MobileNavLink
+              href="/hub"
+              label={t.nav.hub}
+              active={isRouteActive("/hub")}
+              dark={isImmersiveHub}
+              icon={<Zap className="h-[18px] w-[18px] stroke-[2]" aria-hidden="true" />}
+            />
 
-          <MobileNavLink
-            href="/community"
-            label={locale === "th" ? "แผนที่ & ลีค" : "Map"}
-            active={isRouteActive("/community")}
-            icon={<Trophy className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />}
-          />
+            <MobileNavLink
+              href="/community"
+              label={t.nav.community}
+              active={isRouteActive("/community")}
+              dark={isImmersiveHub}
+              icon={<Trophy className="h-[18px] w-[18px] stroke-[2]" aria-hidden="true" />}
+            />
 
-          {/* Centered Role-Aware CTA: #FBBC04 Submit (GSA) vs #1A73E8 Territory Map (Supporter) */}
-          <div className="flex items-center justify-center">
-            {isSupporter ? (
-              <Link
-                href="/map"
-                aria-label={locale === "th" ? "เปิดแผนที่กู้จังหวัด" : "Open Live Map"}
-                className="taste-btn flex min-h-[48px] min-w-[56px] items-center justify-center rounded-xl bg-[#1A73E8] px-3 text-white hover:bg-[#1557B0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8]"
-              >
-                <MapPin className="h-[18px] w-[18px] stroke-[2]" aria-hidden="true" />
-              </Link>
-            ) : (
+            {/* Centered Brand #FBBC04 Expressive Medallion + Submit CTA */}
+            <div className="flex items-center justify-center">
               <button
                 type="button"
                 onClick={() => openSubmitSheet()}
                 aria-label={t.nav.submitCta}
-                className="taste-btn flex min-h-[48px] min-w-[56px] cursor-pointer items-center justify-center rounded-xl bg-[#FBBC04] px-3 text-[#451A03] hover:bg-[#F5B400] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8]"
+                className="group relative flex h-12 w-12 items-center justify-center rounded-full transition-transform duration-150 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
-                <Plus className="h-[18px] w-[18px] stroke-[2]" aria-hidden="true" />
+                <M3eShapeMedallion
+                  shape="4-leaf-clover"
+                  hoverShape="sunny"
+                  size={48}
+                  containerColor="#FBBC04"
+                  color="#2B1D00"
+                  className="transition-transform duration-150 group-hover:scale-105"
+                >
+                  <Plus className="h-5 w-5 stroke-[2.5]" aria-hidden="true" />
+                </M3eShapeMedallion>
               </button>
-            )}
-          </div>
+            </div>
 
-          <MobileNavLink
-            href="/inbox"
-            label={t.nav.inbox}
-            active={isRouteActive("/inbox")}
-            badgeCount={unreadKudosCount}
-            icon={<Inbox className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />}
-          />
+            <MobileNavLink
+              href="/inbox"
+              label={t.nav.inbox}
+              active={isRouteActive("/inbox")}
+              dark={isImmersiveHub}
+              badgeCount={unreadKudosCount}
+              icon={<Inbox className="h-[18px] w-[18px] stroke-[2]" aria-hidden="true" />}
+            />
 
-          <MobileNavLink
-            href="/profile"
-            label={t.nav.profile}
-            active={isRouteActive("/profile")}
-            icon={<User className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />}
-          />
-        </nav>
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label={locale === "th" ? "เปิดเมนูทั้งหมด" : "Open full menu"}
+              aria-expanded={mobileMenuOpen}
+              aria-haspopup="dialog"
+              aria-controls="mobile-menu-sheet"
+              className="group flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-2xl py-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <span
+                className={
+                  mobileMenuOpen || isMenuGroupActive
+                    ? "m3e-morph-pill relative flex h-8 w-[52px] items-center justify-center rounded-full bg-[#FBBC04] text-[#2B1D00] shadow-xs transition-all duration-200"
+                    : isImmersiveHub
+                      ? "m3e-morph-pill relative flex h-8 w-[52px] items-center justify-center rounded-full text-white/75 transition-all duration-200 group-hover:bg-white/10 group-hover:text-white"
+                      : "m3e-morph-pill relative flex h-8 w-[52px] items-center justify-center rounded-full text-on-surface-variant transition-all duration-200 group-hover:bg-surface-container-high/80 group-hover:text-on-surface"
+                }
+              >
+                <UserAvatar
+                  src={profile.avatar_url}
+                  name={profile.nickname || t.nav.profile}
+                  size="xs"
+                  frame={equippedFrame}
+                />
+                {missionCenterAlertCount > 0 ? (
+                  <span
+                    aria-hidden="true"
+                    className={`absolute right-1.5 top-0.5 h-2 w-2 rounded-full ring-2 ${
+                      isImmersiveHub
+                        ? "ring-[#1B1813]"
+                        : "ring-surface-container-lowest dark:ring-surface-container"
+                    } ${
+                      pendingGifts.length > 0
+                        ? "bg-[#BA1A1A]"
+                        : mobileMenuOpen || isMenuGroupActive
+                          ? "bg-[#2B1D00]"
+                          : "bg-[#FBBC04]"
+                    }`}
+                  />
+                ) : null}
+              </span>
+              <span
+                className={
+                  isImmersiveHub
+                    ? mobileMenuOpen || isMenuGroupActive
+                      ? "thai-safe max-w-full truncate text-[11px] font-bold leading-tight text-[#FBBC04]"
+                      : "thai-safe max-w-full truncate text-[11px] font-medium leading-tight text-white/70"
+                    : mobileMenuOpen || isMenuGroupActive
+                      ? "thai-safe max-w-full truncate text-[11px] font-bold leading-tight text-on-surface"
+                      : "thai-safe max-w-full truncate text-[11px] font-medium leading-tight text-on-surface-variant"
+                }
+              >
+                {locale === "th" ? "เมนู" : "Menu"}
+              </span>
+            </button>
+          </nav>
+        </div>
 
-        <OnboardingModal />
+        <MobileMenuSheet
+          open={mobileMenuOpen}
+          onClose={() => setMobileMenuOpen(false)}
+          isRouteActive={isRouteActive}
+          missionCenterAlertCount={missionCenterAlertCount}
+          helpedCount={helpedCount}
+          compactUni={compactUni}
+        />
         <UniversityRepairModal />
-        {!isSupporter ? (
-          <SubmitMissionSheet
-            open={submitSheetOpen}
-            onClose={closeSubmitSheet}
-            initialMission={preferredMission}
-          />
-        ) : null}
+        <SubmitMissionSheet
+          open={submitSheetOpen}
+          onClose={closeSubmitSheet}
+          initialMission={preferredMission}
+        />
         <HoneyGachaModal
           open={gachaOpen}
-          onClose={() => {
-            setGachaOpen(false);
-            void syncLocalBonusPointsToServer(profile.uid).then(() =>
-              router.refresh(),
-            );
-          }}
+          onClose={() => setGachaOpen(false)}
         />
         <PendingGiftBoxModal
           open={giftBoxOpen}
@@ -1450,28 +1150,17 @@ function AppShellInner({
           open={Boolean(storyPayload)}
           payload={storyPayload}
           locale={locale}
-          bonusClaimedToday={hasClaimedStoryShareToday(profile.uid)}
-          onStoryShared={() => {
-            const res = recordStoryShareBonus(profile.uid, profile.university);
-            if (res.awarded) {
-              setWallet((prev) => ({
-                ...prev,
-                weekly_buzz_more: prev.weekly_buzz_more + res.points,
-                season_buzz_more: prev.season_buzz_more + res.points,
-              }));
-              showToast(
-                locale === "th"
-                  ? res.unlockedStoryFrame
-                    ? `แชร์สตอรี่สำเร็จ · รับ +${res.points} แต้ม & ปลดล็อกกรอบเคลื่อนไหว Story Halo!`
-                    : `แชร์สตอรี่สำเร็จ · รับทันที +${res.points} แต้มมหาลัย!`
-                  : res.unlockedStoryFrame
-                    ? `Story shared · +${res.points} pts & unlocked Story Halo frame!`
-                    : `Story shared · +${res.points} University Pts awarded!`,
-                "success",
-              );
-              void syncLocalBonusPointsToServer(profile.uid).then(() =>
-                router.refresh(),
-              );
+          bonusClaimedToday={rewardStatus?.storyClaimedToday ?? false}
+          onStoryShared={async () => {
+            try {
+              const result = await runRewardAction("story_share");
+              applyRewardStatus(result);
+              if (result.pointsAwarded > 0) {
+                router.refresh();
+                showToast(locale === "th" ? "บันทึกการแชร์แล้ว · รับ +10 แต้ม" : "Story share recorded · +10 points", "success");
+              }
+            } catch {
+              showToast(locale === "th" ? "บันทึกรางวัลการแชร์ไม่สำเร็จ" : "Could not record the story share reward.", "error");
             }
           }}
           onClose={() => setStoryPayload(null)}
@@ -1487,6 +1176,7 @@ interface MobileNavLinkProps {
   active: boolean;
   icon: ReactNode;
   badgeCount?: number;
+  dark?: boolean;
 }
 
 function MobileNavLink({
@@ -1495,32 +1185,39 @@ function MobileNavLink({
   active,
   icon,
   badgeCount = 0,
+  dark = false,
 }: MobileNavLinkProps) {
   return (
     <Link
       href={href}
       aria-current={active ? "page" : undefined}
-      className="group flex min-h-[48px] flex-col items-center justify-center gap-1 py-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8]"
+      className="group flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-2xl py-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
     >
       <span
         className={
           active
-            ? "relative flex h-8 w-12 items-center justify-center rounded-full bg-[#E8F0FE] text-[#1A73E8] transition-colors"
-            : "relative flex h-8 w-12 items-center justify-center rounded-full text-[#475569] transition-colors group-hover:bg-[#F1F5F9]"
+            ? "m3e-morph-pill relative flex h-8 w-[52px] items-center justify-center rounded-full bg-[#FBBC04] text-[#2B1D00] shadow-xs transition-all duration-200"
+            : dark
+              ? "m3e-morph-pill relative flex h-8 w-[52px] items-center justify-center rounded-full text-white/75 transition-all duration-200 group-hover:bg-white/10 group-hover:text-white"
+              : "m3e-morph-pill relative flex h-8 w-[52px] items-center justify-center rounded-full text-on-surface-variant transition-all duration-200 group-hover:bg-surface-container-high/80 group-hover:text-on-surface"
         }
       >
         {icon}
         {badgeCount > 0 ? (
-          <span className="tabular-nums absolute right-1 top-0 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#EA4335] px-1 text-[11px] font-semibold leading-none text-white">
+          <span className="tabular-nums absolute right-1.5 top-0 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#BA1A1A] px-1 text-[10px] font-bold leading-none text-white ring-2 ring-surface-container-lowest dark:ring-surface-container">
             {badgeCount > 99 ? "99+" : badgeCount}
           </span>
         ) : null}
       </span>
       <span
         className={
-          active
-            ? "thai-safe max-w-full truncate text-xs font-semibold leading-tight text-[#174EA6]"
-            : "thai-safe max-w-full truncate text-xs font-normal leading-tight text-[#475569]"
+          dark
+            ? active
+              ? "thai-safe max-w-full truncate text-[11px] font-bold leading-tight text-[#FBBC04]"
+              : "thai-safe max-w-full truncate text-[11px] font-medium leading-tight text-white/70"
+            : active
+              ? "thai-safe max-w-full truncate text-[11px] font-bold leading-tight text-on-surface"
+              : "thai-safe max-w-full truncate text-[11px] font-medium leading-tight text-on-surface-variant"
         }
       >
         {label}

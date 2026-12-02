@@ -5,6 +5,7 @@ export interface VideoEmbedMeta {
   videoId: string | null;
   embedUrl: string | null;
   thumbnailUrl: string | null;
+  embedPlayable?: boolean;
 }
 
 /**
@@ -71,17 +72,20 @@ export function getVideoEmbedMeta(
       return { ...defaultMeta, platform: "TIKTOK" };
     }
 
-    // 3. Instagram Reels (/reel/CODE or /p/CODE)
+    // 3. Instagram Reels (/reel/CODE or /p/CODE — skip /share/ links so server resolves redirect)
     if (host.includes("instagram.com")) {
-      const match = path.match(/\/(reel|reels|p)\/([A-Za-z0-9_-]+)/);
-      if (match?.[2]) {
-        const code = match[2];
-        return {
-          platform: "REELS",
-          videoId: code,
-          embedUrl: `https://www.instagram.com/reel/${code}/embed`,
-          thumbnailUrl: null,
-        };
+      if (!path.startsWith("/share/")) {
+        const match = path.match(/\/(reel|reels|p)\/([A-Za-z0-9_-]+)/);
+        if (match?.[2]) {
+          const kind = match[1] === "p" ? "p" : "reel";
+          const code = match[2];
+          return {
+            platform: "REELS",
+            videoId: code,
+            embedUrl: `https://www.instagram.com/${kind}/${code}/embed/`,
+            thumbnailUrl: null,
+          };
+        }
       }
       return { ...defaultMeta, platform: "REELS" };
     }

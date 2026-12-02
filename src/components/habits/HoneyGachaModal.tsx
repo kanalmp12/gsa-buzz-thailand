@@ -1,30 +1,69 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import Link from "next/link";
+import { M3eBottomSheet } from "@m3e/react/bottom-sheet";
+import type { M3eBottomSheetElement } from "@m3e/web/bottom-sheet";
+import { M3eShape, type ShapeName } from "@m3e/react/shape";
 import {
+  ArrowRight,
+  ChevronDown,
   Crown,
   Flame,
-  Hexagon,
   Share2,
-  Sparkles,
   Ticket,
+  Trophy,
   X,
   Zap,
 } from "lucide-react";
 import { useLocale } from "@/components/i18n/LocaleContext";
 import { HoneyIcon } from "@/components/icons/PlatformIcons";
+import {
+  getSegPos,
+  M3eShapeMedallion,
+} from "@/components/profile/M3eExpressivePrimitives";
+import { UserAvatar } from "@/components/shared/UserAvatar";
 import { useAppShell } from "@/components/shell/AppShellContext";
 import {
   GACHA_PRIZES,
-  spinHoneyGacha,
   type GachaPrizeDef,
   type GachaSpinResult,
-} from "@/lib/local-backup";
+} from "@/lib/reward-model";
+import { runRewardAction } from "@/lib/rewards-client";
 import { formatUniversityCompact } from "@/lib/universities";
 
 export interface HoneyGachaModalProps {
   open: boolean;
   onClose: () => void;
+}
+
+const SPIN_SHAPES: ShapeName[] = [
+  "sunny",
+  "12-sided-cookie",
+  "soft-burst",
+  "8-leaf-clover",
+  "very-sunny",
+];
+
+function getStageShape(
+  isSpinning: boolean,
+  reelIndex: number,
+  prize: GachaPrizeDef | null,
+): ShapeName {
+  if (isSpinning) {
+    return SPIN_SHAPES[reelIndex % SPIN_SHAPES.length];
+  }
+  if (!prize) return "6-sided-cookie";
+  switch (prize.rarity) {
+    case "LEGENDARY":
+      return "very-sunny";
+    case "RARE":
+      return "12-sided-cookie";
+    case "UNCOMMON":
+      return "8-leaf-clover";
+    default:
+      return "4-leaf-clover";
+  }
 }
 
 function PrizeIcon({
@@ -36,13 +75,21 @@ function PrizeIcon({
 }) {
   switch (prizeId) {
     case "legendary_badge":
-      return <Crown className={`${className} stroke-[1.9]`} aria-hidden="true" />;
+      return (
+        <Crown className={`${className} stroke-[1.9]`} aria-hidden="true" />
+      );
     case "vip_pin_5":
-      return <Ticket className={`${className} stroke-[1.9]`} aria-hidden="true" />;
+      return (
+        <Ticket className={`${className} stroke-[1.9]`} aria-hidden="true" />
+      );
     case "boost_2x":
-      return <Flame className={`${className} stroke-[1.9]`} aria-hidden="true" />;
+      return (
+        <Flame className={`${className} stroke-[1.9]`} aria-hidden="true" />
+      );
     case "pts_50":
-      return <Sparkles className={`${className} stroke-[1.9]`} aria-hidden="true" />;
+      return (
+        <Trophy className={`${className} stroke-[1.9]`} aria-hidden="true" />
+      );
     default:
       return <Zap className={`${className} stroke-[1.9]`} aria-hidden="true" />;
   }
@@ -52,23 +99,23 @@ function getRarityPill(rarity: GachaPrizeDef["rarity"], isTh: boolean) {
   switch (rarity) {
     case "LEGENDARY":
       return {
-        label: isTh ? "ตำนาน 10%" : "Legendary 10%",
-        cls: "bg-[#0F172A] text-[#FBBC04] border-[#FBBC04]/70",
+        label: isTh ? "ตำนาน" : "Legendary",
+        cls: "bg-[#FBBC04] text-[#2B1D00]",
       };
     case "RARE":
       return {
         label: isTh ? "หายาก" : "Rare",
-        cls: "bg-[#FEF7E0] text-[#9A4A00] border-[#FBBC04]/50",
+        cls: "bg-honey-container text-on-honey-container",
       };
     case "UNCOMMON":
       return {
-        label: isTh ? "พิเศษ 25%" : "Uncommon 25%",
-        cls: "bg-[#E8F0FE] text-[#174EA6] border-[#1A73E8]/30",
+        label: isTh ? "พิเศษ" : "Uncommon",
+        cls: "bg-primary-container text-on-primary-container",
       };
     default:
       return {
-        label: isTh ? "ทั่วไป 40%" : "Common 40%",
-        cls: "bg-[#F1F5F9] text-[#475569] border-[#E2E8F0]",
+        label: isTh ? "ทั่วไป" : "Common",
+        cls: "bg-surface-container-high text-on-surface-variant",
       };
   }
 }
@@ -79,9 +126,9 @@ export function HoneyGachaModal({ open, onClose }: HoneyGachaModalProps) {
   const {
     profile,
     wallet,
-    setWallet,
     habitState,
-    refreshHabitState,
+    applyRewardStatus,
+    refreshAppData,
     openStoryModal,
     showToast,
   } = useAppShell();
@@ -89,9 +136,13 @@ export function HoneyGachaModal({ open, onClose }: HoneyGachaModalProps) {
   const [isSpinning, setIsSpinning] = useState(false);
   const [reelIndex, setReelIndex] = useState(0);
   const [lastResult, setLastResult] = useState<GachaSpinResult | null>(null);
+  const sheetRef = useRef<M3eBottomSheetElement | null>(null);
   const timerRef = useRef<number | null>(null);
+  const spinRequestRef = useRef<string | null>(null);
+  const sheetOpenRef = useRef(open);
 
   useEffect(() => {
+    sheetOpenRef.current = open;
     if (!open) {
       if (timerRef.current) {
         window.clearInterval(timerRef.current);
@@ -101,36 +152,67 @@ export function HoneyGachaModal({ open, onClose }: HoneyGachaModalProps) {
     }
   }, [open]);
 
-  if (!open) return null;
-
   const hasFreeSpin = habitState.freeGachaSpins > 0;
   const canAfford = hasFreeSpin || wallet.honey_spendable >= 2;
+  const honeyDeficit = Math.max(1, 2 - wallet.honey_spendable);
   const activePrize = isSpinning
     ? GACHA_PRIZES[reelIndex % GACHA_PRIZES.length]
     : (lastResult?.prize ?? null);
+  const stageShape = getStageShape(isSpinning, reelIndex, activePrize);
 
-  const handleSpin = () => {
-    if (isSpinning || !canAfford) return;
-
-    const outcome = spinHoneyGacha(
-      profile.uid,
-      profile.nickname ?? profile.email.split("@")[0] ?? "Ambassador",
-      profile.university,
-      wallet.honey_spendable,
-    );
-
-    if (!outcome.ok || !outcome.prize) {
-      showToast(
-        isTh
-          ? "ต้องมี 2 Honey หรือทำภารกิจรายวันครบ 3 ข้อเพื่อรับสิทธิ์สุ่มฟรี"
-          : "Need 2 Honey or complete 3 Daily Quests for a Free Spin",
-        "warning",
-      );
-      return;
+  const stageMedallionStyle: { container: string; color: string } = (() => {
+    if (!activePrize || isSpinning) {
+      return { container: "#FBBC04", color: "#2B1D00" };
     }
+    if (activePrize.rarity === "LEGENDARY" || activePrize.rarity === "RARE") {
+      return { container: "#FBBC04", color: "#2B1D00" };
+    }
+    if (activePrize.rarity === "UNCOMMON") {
+      return {
+        container: "var(--md-sys-color-primary-container)",
+        color: "var(--md-sys-color-on-primary-container)",
+      };
+    }
+    return {
+      container: "var(--md-sys-color-surface-container-high)",
+      color: "var(--md-sys-color-on-surface)",
+    };
+  })();
 
+  const handleSpin = async () => {
+    if (isSpinning || !canAfford) return;
     setIsSpinning(true);
     setLastResult(null);
+
+    const requestId = spinRequestRef.current ?? crypto.randomUUID();
+    spinRequestRef.current = requestId;
+    let result;
+    try {
+      result = await runRewardAction("spin", requestId);
+    } catch (error) {
+      if (error instanceof Error && error.message === "INSUFFICIENT_FUNDS") spinRequestRef.current = null;
+      showToast(isTh ? "สุ่มไม่สำเร็จ กรุณาลองอีกครั้ง" : "Could not spin. Try again.", "error");
+      setIsSpinning(false);
+      return;
+    }
+    spinRequestRef.current = null;
+    applyRewardStatus(result);
+    refreshAppData();
+    const prize = GACHA_PRIZES.find((item) => item.id === result.prizeId);
+    if (!prize || !sheetOpenRef.current) {
+      setIsSpinning(false);
+      return;
+    }
+    const golden = result.badgeId === "gacha_golden_bee";
+    const outcome: GachaSpinResult = {
+      ok: true, prize, usedFreeSpin: result.usedFreeSpin,
+      honeyCost: result.honeyCost, pointsAwarded: result.pointsAwarded, ticker: [],
+      ...(result.badgeId ? {
+        unlockedBadgeId: result.badgeId,
+        unlockedBadgeNameTh: golden ? "ผึ้งทองคำ" : "เทพเจ้าแห่งดวง",
+        unlockedBadgeNameEn: golden ? "Golden Bee" : "God of Luck",
+      } : {}),
+    };
 
     let step = 0;
     const targetIdx = Math.max(
@@ -150,15 +232,6 @@ export function HoneyGachaModal({ open, onClose }: HoneyGachaModalProps) {
         setIsSpinning(false);
         setLastResult(outcome);
 
-        // Sync wallet & habit state immediately
-        setWallet((prev) => ({
-          ...prev,
-          honey_spendable: Math.max(0, prev.honey_spendable - outcome.honeyCost),
-          weekly_buzz_more: prev.weekly_buzz_more + outcome.pointsAwarded,
-          season_buzz_more: prev.season_buzz_more + outcome.pointsAwarded,
-        }));
-        refreshHabitState();
-
         const prizeTitle =
           outcome.unlockedBadgeNameTh && isTh
             ? `ตราตำนาน: ${outcome.unlockedBadgeNameTh} (+40 pts)`
@@ -172,7 +245,8 @@ export function HoneyGachaModal({ open, onClose }: HoneyGachaModalProps) {
           isTh
             ? `เปิดกาชารังผึ้งได้ ${prizeTitle}`
             : `Honey Gacha reward: ${prizeTitle}`,
-          outcome.prize?.rarity === "LEGENDARY" || outcome.prize?.rarity === "RARE"
+          outcome.prize?.rarity === "LEGENDARY" ||
+            outcome.prize?.rarity === "RARE"
             ? "success"
             : "info",
         );
@@ -181,314 +255,404 @@ export function HoneyGachaModal({ open, onClose }: HoneyGachaModalProps) {
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={isTh ? "กาชารังผึ้ง (Honey Gacha)" : "Honey Gacha"}
-      onClick={onClose}
-      className="fixed inset-0 z-50 flex items-end justify-center bg-[#0F172A]/60 p-0 backdrop-blur-xs sm:items-center sm:p-4"
+    <M3eBottomSheet
+      ref={sheetRef}
+      open={open}
+      modal
+      handle
+      hideable
+      detents={["fit", "full"]}
+      aria-labelledby="honey-gacha-title"
+      className="honey-gacha-sheet"
+      onClosed={onClose}
     >
+      {/* Clean M3E Header — Zero Subtitle Slop */}
       <div
-        onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border border-[#E2E8F0] bg-[#FFFFFF] shadow-2xl sm:rounded-3xl"
+        slot="header"
+        className="flex min-w-0 items-center justify-between gap-3"
       >
-        {/* Quiet Header */}
-        <div className="flex items-center justify-between gap-3 border-b border-[#E2E8F0] px-5 py-4">
-          <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FEF7E0] text-[#9A4A00] ring-1 ring-[#FBBC04]/50">
-              <Hexagon className="h-5 w-5 stroke-[1.9]" aria-hidden="true" />
-            </span>
-            <div>
-              <h2 className="thai-safe text-base font-semibold text-[#0F172A]">
-                {isTh ? "กาชารังผึ้ง" : "Honey Gacha"}
-              </h2>
-              <p className="thai-safe text-xs text-[#64748B]">
-                {isTh
-                  ? "ใช้ 2 Honey หรือสิทธิ์สุ่มฟรีจากภารกิจรายวัน"
-                  : "2 Honey per spin or 1 Free Daily Quest spin"}
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={isTh ? "ปิด" : "Close"}
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] transition-colors hover:bg-[#F1F5F9] hover:text-[#0F172A]"
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <M3eShapeMedallion
+            shape="sunny"
+            hoverShape="very-sunny"
+            size={40}
+            containerColor="#FBBC04"
+            color="#2B1D00"
           >
-            <X className="h-4 w-4 stroke-[1.75]" aria-hidden="true" />
-          </button>
+            <HoneyIcon monochrome className="h-5 w-5" />
+          </M3eShapeMedallion>
+          <h2
+            id="honey-gacha-title"
+            className="thai-safe truncate text-base font-bold text-on-surface"
+          >
+            {isTh ? "กาชารังผึ้ง" : "Honey Gacha"}
+          </h2>
         </div>
 
-        {/* Body */}
-        <div className="flex flex-col gap-4 overflow-y-auto p-5">
-          {/* Balance & Inventory Row */}
-          <div className="grid grid-cols-2 gap-2.5">
-            <div className="flex items-center justify-between rounded-xl border border-[#FBBC04]/45 bg-[#FEF7E0] px-3.5 py-2.5">
-              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#9A4A00]">
-                <HoneyIcon className="h-4 w-4" />
-                <span>Honey</span>
-              </span>
-              <span className="tabular-nums text-sm font-semibold text-[#451A03]">
-                {wallet.honey_spendable}
-              </span>
-            </div>
-            <div className="flex items-center justify-between rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5">
-              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#475569]">
-                <Ticket className="h-4 w-4 text-[#1A73E8] stroke-[1.75]" aria-hidden="true" />
-                <span>{isTh ? "สิทธิ์ฟรี" : "Free Spins"}</span>
-              </span>
-              <span className="tabular-nums text-sm font-semibold text-[#0F172A]">
-                {habitState.freeGachaSpins}
-              </span>
-            </div>
+        <button
+          type="button"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={() => {
+            sheetRef.current?.hide();
+            onClose();
+          }}
+          aria-label={isTh ? "ปิด" : "Close"}
+          className="handle-touch m3e-morph-pill flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface-container-high text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
+        >
+          <X className="pointer-events-none h-4 w-4 stroke-[2.1]" aria-hidden="true" />
+        </button>
+      </div>
+
+      {/* Body */}
+      <div className="flex max-h-[min(80dvh,740px)] flex-col gap-3.5 overflow-y-auto pt-0 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]">
+        {/* 2-Up Borderless Balance Pills */}
+        <div className="grid grid-cols-2 gap-2.5">
+          <div className="flex items-center justify-between rounded-[20px] bg-honey-container/80 px-4 py-2.5">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-on-honey-container">
+              <HoneyIcon className="h-4 w-4" />
+              <span>Honey</span>
+            </span>
+            <span className="tabular-nums text-base font-extrabold text-on-honey-container">
+              {wallet.honey_spendable}
+            </span>
           </div>
 
-          {/* Active Buffs Inventory (only shown when > 0) */}
-          {habitState.gachaBoostRemaining > 0 ||
-          habitState.gachaVipFreeTickets > 0 ? (
-            <div className="flex flex-wrap items-center gap-2">
-              {habitState.gachaBoostRemaining > 0 ? (
-                <span className="tabular-nums inline-flex items-center gap-1.5 rounded-lg border border-[#FBBC04]/50 bg-[#FFFBEB] px-2.5 py-1 text-xs font-semibold text-[#9A4A00]">
-                  <Flame className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
-                  <span>
-                    {isTh
-                      ? `บูสต์ x2 คงเหลือ ${habitState.gachaBoostRemaining} คลิป`
-                      : `2x Boost: ${habitState.gachaBoostRemaining} clips left`}
-                  </span>
-                </span>
-              ) : null}
-              {habitState.gachaVipFreeTickets > 0 ? (
-                <span className="tabular-nums inline-flex items-center gap-1.5 rounded-lg border border-[#1A73E8]/30 bg-[#E8F0FE] px-2.5 py-1 text-xs font-semibold text-[#174EA6]">
-                  <Ticket className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
-                  <span>
-                    {isTh
-                      ? `บัตรปักหมุด VIP (5 Buzz) ×${habitState.gachaVipFreeTickets}`
-                      : `Free 5-Buzz VIP Pin ×${habitState.gachaVipFreeTickets}`}
-                  </span>
-                </span>
-              ) : null}
-            </div>
-          ) : null}
-
-          {/* Focal Honeycomb Capsule Stage — The Single Bright Moment */}
           <div
-            className={`flex min-h-[156px] flex-col items-center justify-center gap-3 rounded-2xl border p-5 text-center transition-colors duration-200 ${
-              activePrize?.rarity === "LEGENDARY" && !isSpinning
-                ? "border-[#FBBC04] bg-[#0F172A] text-white"
-                : activePrize?.rarity === "RARE" && !isSpinning
-                  ? "border-[#FBBC04] bg-[#FFFBEB] text-[#0F172A]"
-                  : "border-[#E2E8F0] bg-[#F8FAFC] text-[#0F172A]"
+            className={`flex items-center justify-between rounded-[20px] px-4 py-2.5 ${
+              hasFreeSpin
+                ? "bg-[#FBBC04]/22 ring-inset ring-1 ring-[#FBBC04]/60 text-on-surface"
+                : "bg-surface-container-low text-on-surface-variant"
             }`}
           >
-            {activePrize ? (
-              <>
-                <span
-                  className={`flex h-12 w-12 items-center justify-center rounded-2xl border transition-transform duration-150 ${
-                    isSpinning ? "scale-95" : "scale-100"
-                  } ${
-                    activePrize.rarity === "LEGENDARY"
-                      ? "border-[#FBBC04] bg-[#FBBC04] text-[#451A03]"
-                      : activePrize.rarity === "RARE"
-                        ? "border-[#FBBC04]/60 bg-[#FEF7E0] text-[#9A4A00]"
-                        : "border-[#CBD5E1] bg-white text-[#1A73E8]"
-                  }`}
-                >
-                  <PrizeIcon prizeId={activePrize.id} className="h-6 w-6" />
-                </span>
-
-                <div className="space-y-1">
-                  <p
-                    className={`thai-safe text-base font-semibold ${
-                      activePrize.rarity === "LEGENDARY" && !isSpinning
-                        ? "text-[#FBBC04]"
-                        : "text-[#0F172A]"
-                    }`}
-                  >
-                    {!isSpinning && lastResult?.unlockedBadgeNameTh && isTh
-                      ? `ตราตำนาน: ${lastResult.unlockedBadgeNameTh} (+40 pts)`
-                      : !isSpinning && lastResult?.unlockedBadgeNameEn && !isTh
-                        ? `Legendary Badge: ${lastResult.unlockedBadgeNameEn} (+40 pts)`
-                        : isTh
-                          ? activePrize.titleTh
-                          : activePrize.titleEn}
-                  </p>
-                  <p
-                    className={`thai-safe text-xs ${
-                      activePrize.rarity === "LEGENDARY" && !isSpinning
-                        ? "text-[#CBD5E1]"
-                        : "text-[#64748B]"
-                    }`}
-                  >
-                    {isSpinning
-                      ? isTh
-                        ? "กำลังหมุนรังผึ้ง..."
-                        : "Spinning honeycomb capsule..."
-                      : isTh
-                        ? activePrize.subtitleTh
-                        : activePrize.subtitleEn}
-                  </p>
-                </div>
-
-                {!isSpinning &&
-                lastResult?.prize &&
-                (lastResult.prize.rarity === "RARE" ||
-                  lastResult.prize.rarity === "LEGENDARY") ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const headline =
-                        lastResult.unlockedBadgeNameTh && isTh
-                          ? lastResult.unlockedBadgeNameTh
-                          : lastResult.unlockedBadgeNameEn && !isTh
-                            ? lastResult.unlockedBadgeNameEn
-                            : isTh
-                              ? lastResult.prize!.titleTh
-                              : lastResult.prize!.titleEn;
-                      onClose();
-                      openStoryModal({
-                        kind: "GACHA",
-                        eyebrow:
-                          lastResult.prize!.rarity === "LEGENDARY"
-                            ? "LEGENDARY HONEY GACHA PULL"
-                            : "RARE HONEY GACHA PULL",
-                        headline,
-                        subline: isTh
-                          ? lastResult.prize!.subtitleTh
-                          : lastResult.prize!.subtitleEn,
-                        name:
-                          profile.nickname ||
-                          profile.email.split("@")[0] ||
-                          "GSA Ambassador",
-                        university: profile.university || "GSA Thailand",
-                        gsaId: profile.gsa_id,
-                        avatarUrl: profile.avatar_url,
-                        streakCount: habitState.streakCount,
-                        secondaryMetric:
-                          lastResult.pointsAwarded > 0
-                            ? `+${lastResult.pointsAwarded} University Pts`
-                            : undefined,
-                      });
-                    }}
-                    className={`thai-safe mt-1 inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-4 text-xs font-semibold transition-colors ${
-                      lastResult.prize.rarity === "LEGENDARY"
-                        ? "bg-white text-[#111315] hover:bg-[#FAF9F6]"
-                        : "bg-[#111315] text-white hover:bg-[#1E293B]"
-                    }`}
-                  >
-                    <Share2 className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
-                    <span>{isTh ? "แชร์ลง IG Story" : "Share to IG Story"}</span>
-                  </button>
-                ) : null}
-              </>
-            ) : (
-              <>
-                <span className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[#FBBC04]/50 bg-[#FEF7E0] text-[#9A4A00]">
-                  <Hexagon className="h-6 w-6 stroke-[1.75]" aria-hidden="true" />
-                </span>
-                <div className="space-y-1">
-                  <p className="thai-safe text-sm font-semibold text-[#0F172A]">
-                    {isTh
-                      ? "พร้อมเปิดกาชารังผึ้งลุ้นรางวัลช่วยมหาลัย"
-                      : "Spin the honeycomb capsule for campus rewards"}
-                  </p>
-                  <p className="thai-safe text-xs text-[#64748B]">
-                    {isTh
-                      ? "ลุ้นแต้ม +50 pts, บูสต์ x2, บัตรปักหมุด VIP ฟรี หรือตราตำนาน"
-                      : "Win +50 pts, 2x Boost, Free VIP Pin, or Exclusive Legend Badges"}
-                  </p>
-                </div>
-              </>
-            )}
+            <span className="thai-safe inline-flex items-center gap-1.5 text-xs font-bold">
+              <Ticket className="h-4 w-4 stroke-[2]" aria-hidden="true" />
+              <span>{isTh ? "สิทธิ์ฟรี" : "Free Spins"}</span>
+            </span>
+            <span className="tabular-nums text-base font-extrabold text-on-surface">
+              {habitState.freeGachaSpins}
+            </span>
           </div>
+        </div>
 
-          {/* Primary Spin Action */}
+        {/* Active Buffs Pills (only shown when > 0) */}
+        {habitState.gachaBoostRemaining > 0 ||
+        habitState.gachaVipFreeTickets > 0 ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {habitState.gachaBoostRemaining > 0 ? (
+              <span className="tabular-nums inline-flex items-center gap-1.5 rounded-full bg-honey-subtle px-3 py-1 text-xs font-bold text-tertiary">
+                <Flame className="h-3.5 w-3.5 stroke-[2.2]" aria-hidden="true" />
+                <span>
+                  {isTh
+                    ? `บูสต์ x2 คงเหลือ ${habitState.gachaBoostRemaining} คลิป`
+                    : `2x Boost: ${habitState.gachaBoostRemaining} left`}
+                </span>
+              </span>
+            ) : null}
+            {habitState.gachaVipFreeTickets > 0 ? (
+              <span className="tabular-nums inline-flex items-center gap-1.5 rounded-full bg-primary-container px-3 py-1 text-xs font-bold text-on-primary-container">
+                <Ticket
+                  className="h-3.5 w-3.5 stroke-[2.2]"
+                  aria-hidden="true"
+                />
+                <span>
+                  {isTh
+                    ? `บัตร VIP (5 Buzz) ×${habitState.gachaVipFreeTickets}`
+                    : `VIP Pin ×${habitState.gachaVipFreeTickets}`}
+                </span>
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+
+        {/* Focal M3E Shape-Morphing Honeycomb Stage */}
+        <div
+          className={`flex min-h-[192px] flex-col items-center justify-center gap-3 rounded-[28px] p-6 text-center transition-colors duration-200 ${
+            activePrize?.rarity === "LEGENDARY" && !isSpinning
+              ? "bg-honey-container text-on-honey-container"
+              : activePrize?.rarity === "RARE" && !isSpinning
+                ? "bg-honey-subtle text-on-surface"
+                : "bg-surface-container-low text-on-surface"
+          }`}
+        >
+          <span
+            className={`m3e-shape-host relative inline-flex shrink-0 items-center justify-center transition-transform duration-150 ${
+              isSpinning ? "scale-95" : "scale-100"
+            }`}
+            style={{ width: "84px", height: "84px" }}
+            aria-hidden="true"
+          >
+            <M3eShape
+              name={stageShape}
+              className="block h-full w-full"
+              style={
+                {
+                  "--m3e-shape-size": "84px",
+                  "--m3e-shape-container-color": stageMedallionStyle.container,
+                  color: stageMedallionStyle.color,
+                } as CSSProperties
+              }
+            >
+              <span
+                className="absolute inset-0 flex items-center justify-center"
+                style={{ color: stageMedallionStyle.color }}
+              >
+                {activePrize ? (
+                  <PrizeIcon prizeId={activePrize.id} className="h-8 w-8" />
+                ) : (
+                  <HoneyIcon monochrome className="h-8 w-8" />
+                )}
+              </span>
+            </M3eShape>
+          </span>
+
+          {activePrize ? (
+            <>
+              {!isSpinning ? (
+                <span
+                  className={`thai-safe rounded-full px-3 py-0.5 text-[11px] font-bold ${getRarityPill(activePrize.rarity, isTh).cls}`}
+                >
+                  {getRarityPill(activePrize.rarity, isTh).label}
+                </span>
+              ) : null}
+
+              <div className="space-y-0.5">
+                <p className="thai-safe text-base font-bold text-on-surface">
+                  {!isSpinning && lastResult?.unlockedBadgeNameTh && isTh
+                    ? `ตราตำนาน: ${lastResult.unlockedBadgeNameTh} (+40 pts)`
+                    : !isSpinning && lastResult?.unlockedBadgeNameEn && !isTh
+                      ? `Legendary Badge: ${lastResult.unlockedBadgeNameEn} (+40 pts)`
+                      : isTh
+                        ? activePrize.titleTh
+                        : activePrize.titleEn}
+                </p>
+                <p className="thai-safe text-xs font-medium text-on-surface-variant">
+                  {isSpinning
+                    ? isTh
+                      ? "กำลังสุ่ม..."
+                      : "Spinning..."
+                    : isTh
+                      ? activePrize.subtitleTh
+                      : activePrize.subtitleEn}
+                </p>
+              </div>
+
+              {!isSpinning &&
+              lastResult?.prize &&
+              (lastResult.prize.rarity === "RARE" ||
+                lastResult.prize.rarity === "LEGENDARY") ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const headline =
+                      lastResult.unlockedBadgeNameTh && isTh
+                        ? lastResult.unlockedBadgeNameTh
+                        : lastResult.unlockedBadgeNameEn && !isTh
+                          ? lastResult.unlockedBadgeNameEn
+                          : isTh
+                            ? lastResult.prize!.titleTh
+                            : lastResult.prize!.titleEn;
+                    onClose();
+                    openStoryModal({
+                      kind: "GACHA",
+                      eyebrow:
+                        lastResult.prize!.rarity === "LEGENDARY"
+                          ? "LEGENDARY HONEY GACHA PULL"
+                          : "RARE HONEY GACHA PULL",
+                      headline,
+                      subline: isTh
+                        ? lastResult.prize!.subtitleTh
+                        : lastResult.prize!.subtitleEn,
+                      name:
+                        profile.nickname ||
+                        profile.email.split("@")[0] ||
+                        "GSA Ambassador",
+                      university: profile.university || "GSA Thailand",
+                      gsaId: profile.gsa_id,
+                      avatarUrl: profile.avatar_url,
+                      streakCount: habitState.streakCount,
+                      secondaryMetric:
+                        lastResult.pointsAwarded > 0
+                          ? `+${lastResult.pointsAwarded} University Pts`
+                          : undefined,
+                    });
+                  }}
+                  className="m3e-morph-pill thai-safe mt-1 inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-inverse-surface px-4 text-xs font-bold text-inverse-on-surface hover:opacity-90"
+                >
+                  <Share2 className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+                  <span>{isTh ? "แชร์ลง IG Story" : "Share to IG Story"}</span>
+                </button>
+              ) : null}
+            </>
+          ) : (
+            <div className="flex flex-col items-center gap-2">
+              <p className="thai-safe text-base font-bold text-on-surface">
+                {hasFreeSpin
+                  ? isTh
+                    ? "พร้อมสุ่มฟรี!"
+                    : "Free spin ready!"
+                  : canAfford
+                    ? isTh
+                      ? "แตะเพื่อเปิดกาชา"
+                      : "Ready to spin"
+                    : isTh
+                      ? "Honey ยังไม่พอ"
+                      : "Not enough Honey"}
+              </p>
+              <span
+                className={`thai-safe rounded-full px-3 py-1 text-xs font-bold ${
+                  hasFreeSpin
+                    ? "bg-[#FBBC04] text-[#2B1D00]"
+                    : canAfford
+                      ? "bg-surface-container-lowest text-on-surface"
+                      : "bg-surface-container-high text-on-surface-variant"
+                }`}
+              >
+                {hasFreeSpin
+                  ? isTh
+                    ? "ใช้ 1 สิทธิ์ฟรี"
+                    : "Uses 1 Free Spin"
+                  : canAfford
+                    ? isTh
+                      ? "2 Honey / ครั้ง"
+                      : "2 Honey / spin"
+                    : isTh
+                      ? `ขาดอีก ${honeyDeficit} Honey`
+                      : `Need ${honeyDeficit} more Honey`}
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* Unmistakable Primary Action CTA */}
+        {!canAfford && !isSpinning ? (
+          <Link
+            href="/hub/tools"
+            onClick={() => {
+              sheetRef.current?.hide();
+              onClose();
+            }}
+            className="buzz-btn-honey m3e-morph-pill thai-safe inline-flex min-h-[54px] w-full items-center justify-center gap-2 rounded-full px-5 text-sm font-bold shadow-xs"
+          >
+            <span>
+              {isTh
+                ? `ไปศูนย์ภารกิจ · ขาดอีก ${honeyDeficit} Honey`
+                : `Mission Center · Need ${honeyDeficit} Honey`}
+            </span>
+            <ArrowRight className="h-4 w-4 stroke-[2.2]" aria-hidden="true" />
+          </Link>
+        ) : (
           <button
             type="button"
-            disabled={isSpinning || !canAfford}
+            disabled={isSpinning}
             onClick={handleSpin}
-            className="taste-btn thai-safe inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#FBBC04] px-5 text-sm font-semibold text-[#451A03] transition-colors hover:bg-[#F5B400] disabled:cursor-not-allowed disabled:bg-[#F1F5F9] disabled:text-[#94A3B8]"
+            className="buzz-btn-honey m3e-morph-pill thai-safe inline-flex min-h-[54px] w-full items-center justify-center gap-2 rounded-full px-5 text-sm font-bold shadow-xs"
           >
-            <Sparkles className="h-4 w-4 stroke-[2]" aria-hidden="true" />
+            {hasFreeSpin ? (
+              <Ticket className="h-4 w-4 stroke-[2.2]" aria-hidden="true" />
+            ) : (
+              <HoneyIcon monochrome className="h-4 w-4" />
+            )}
             <span>
               {isSpinning
                 ? isTh
-                  ? "กำลังสุ่ม..."
+                  ? "กำลังเปิดกาชา..."
                   : "Spinning..."
                 : hasFreeSpin
                   ? isTh
-                    ? `สุ่มกาชาฟรี (เหลือ ${habitState.freeGachaSpins} สิทธิ์)`
-                    : `Use Free Spin (${habitState.freeGachaSpins} left)`
+                    ? `สุ่มฟรีเลย (${habitState.freeGachaSpins})`
+                    : `Spin Free (${habitState.freeGachaSpins})`
                   : isTh
-                    ? "สุ่มกาชารังผึ้ง (ใช้ 2 Honey)"
-                    : "Spin Honey Gacha (2 Honey)"}
+                    ? "สุ่มเลย · 2 Honey"
+                    : "Spin · 2 Honey"}
             </span>
           </button>
+        )}
 
-          {/* Drop Rate Table (Transparent Odds) */}
-          <div className="flex flex-col gap-2 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
-            <span className="thai-safe text-xs font-semibold text-[#475569]">
-              {isTh ? "รายการรางวัล & โอกาสออก" : "Prize pool & drop rates"}
+        {/* Collapsible Prize Pool & Drop Rates (M3E Segmented Tiles) */}
+        <details className="m3e-details-expand group rounded-[24px] bg-surface-container-low">
+          <summary className="flex min-h-[48px] cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 [&::-webkit-details-marker]:hidden">
+            <div className="flex items-center gap-2">
+              <span className="thai-safe text-xs font-bold text-on-surface">
+                {isTh ? "รางวัล & โอกาสออก" : "Prizes & drop rates"}
+              </span>
+              <span className="tabular-nums rounded-full bg-surface-container-lowest px-2 py-0.5 text-[11px] font-bold text-on-surface-variant">
+                {GACHA_PRIZES.length}
+              </span>
+            </div>
+            <ChevronDown
+              className="h-4 w-4 shrink-0 text-on-surface-variant transition-transform duration-200 group-open:rotate-180"
+              aria-hidden="true"
+            />
+          </summary>
+
+          <ul className="flex flex-col gap-[3px] px-2.5 pb-3 pt-0.5" role="list">
+            {GACHA_PRIZES.map((prize, idx) => {
+              const pill = getRarityPill(prize.rarity, isTh);
+              return (
+                <li
+                  key={prize.id}
+                  data-seg-pos={getSegPos(idx, GACHA_PRIZES.length)}
+                  className="m3e-segmented-tile flex items-center justify-between gap-2 bg-surface-container-lowest px-3.5 py-2.5 text-xs"
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-surface-container-low text-on-surface-variant">
+                      <PrizeIcon prizeId={prize.id} className="h-3.5 w-3.5" />
+                    </span>
+                    <span className="thai-safe truncate font-bold text-on-surface">
+                      {isTh ? prize.titleTh : prize.titleEn}
+                    </span>
+                  </div>
+                  <span
+                    className={`tabular-nums shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${pill.cls}`}
+                  >
+                    {prize.weight}%
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </details>
+
+        {/* Recent Rare Pulls with Real UserAvatars */}
+        {habitState.recentTicker.length > 0 ? (
+          <div className="flex flex-col gap-2 rounded-[24px] bg-surface-container-low p-3.5 text-xs">
+            <span className="thai-safe px-1 text-[11px] font-bold text-on-surface-variant">
+              {isTh ? "สุ่มได้ล่าสุด" : "Recent rare pulls"}
             </span>
-            <ul className="flex flex-col gap-1.5" role="list">
-              {GACHA_PRIZES.map((prize) => {
-                const pill = getRarityPill(prize.rarity, isTh);
+            <div className="flex flex-col gap-2">
+              {habitState.recentTicker.slice(0, 3).map((entry) => {
+                const uniShort =
+                  formatUniversityCompact(entry.university, locale) ||
+                  entry.university;
                 return (
-                  <li
-                    key={prize.id}
-                    className="flex items-center justify-between gap-2 rounded-xl bg-white px-3 py-2 text-xs ring-1 ring-[#E2E8F0]"
+                  <div
+                    key={entry.id}
+                    className="flex items-center justify-between gap-2 rounded-[16px] bg-surface-container-lowest px-3 py-2"
                   >
                     <div className="flex min-w-0 items-center gap-2">
-                      <span className="text-[#475569]">
-                        <PrizeIcon prizeId={prize.id} className="h-4 w-4" />
-                      </span>
-                      <span className="thai-safe truncate font-medium text-[#0F172A]">
-                        {isTh ? prize.titleTh : prize.titleEn}
-                      </span>
+                      <UserAvatar name={entry.nickname} size="xs" />
+                      <div className="min-w-0">
+                        <p className="thai-safe truncate text-xs font-bold text-on-surface">
+                          {entry.nickname}
+                          {uniShort ? (
+                            <span className="font-normal text-on-surface-variant">
+                              {" "}
+                              · {uniShort}
+                            </span>
+                          ) : null}
+                        </p>
+                      </div>
                     </div>
-                    <span
-                      className={`tabular-nums shrink-0 rounded-md border px-2 py-0.5 text-[11px] font-medium ${pill.cls}`}
-                    >
-                      {prize.weight}%
+                    <span className="thai-safe shrink-0 rounded-full bg-honey-container px-2.5 py-0.5 text-[11px] font-bold text-on-honey-container">
+                      {isTh ? entry.prizeLabelTh : entry.prizeLabelEn}
                     </span>
-                  </li>
+                  </div>
                 );
               })}
-            </ul>
-          </div>
-
-          {/* Subtle Live Rare Pull Ticker */}
-          {habitState.recentTicker.length > 0 ? (
-            <div className="flex flex-col gap-1.5 rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-xs">
-              <span className="thai-safe text-[11px] font-medium text-[#64748B]">
-                {isTh ? "บันทึกการสุ่มระดับหายากล่าสุด" : "Recent rare pulls"}
-              </span>
-              <div className="flex flex-col gap-1">
-                {habitState.recentTicker.slice(0, 3).map((entry) => {
-                  const uniShort =
-                    formatUniversityCompact(entry.university, locale) ||
-                    entry.university;
-                  return (
-                    <p
-                      key={entry.id}
-                      className="thai-safe truncate text-xs text-[#0F172A]"
-                    >
-                      <span className="font-semibold">{entry.nickname}</span>
-                      {uniShort ? (
-                        <span className="text-[#64748B]"> ({uniShort})</span>
-                      ) : null}{" "}
-                      {isTh ? "สุ่มได้" : "pulled"}{" "}
-                      <span className="font-semibold text-[#9A4A00]">
-                        {isTh ? entry.prizeLabelTh : entry.prizeLabelEn}
-                      </span>
-                    </p>
-                  );
-                })}
-              </div>
             </div>
-          ) : null}
-        </div>
+          </div>
+        ) : null}
       </div>
-    </div>
+    </M3eBottomSheet>
   );
 }

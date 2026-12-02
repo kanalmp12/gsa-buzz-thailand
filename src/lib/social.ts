@@ -138,6 +138,7 @@ export function sanitizeSocialLinks(
         continue;
       }
       const rec = raw as Partial<SocialLinkItem>;
+      if ((rec as { platform?: unknown }).platform === "_gsa_meta") continue;
       const plat = (rec.platform ?? "other") as SocialPlatform;
       const candidate = rec.url?.trim() || rec.handle?.trim() || "";
       const normalized = normalizeSocialLink(plat, candidate);

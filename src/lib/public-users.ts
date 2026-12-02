@@ -1,9 +1,11 @@
 import type { SupabaseClient, User } from "@supabase/supabase-js";
+import { extractGsaUserMeta } from "@/lib/gsa-meta";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export interface PublicUsersSnapshot {
   rows: Array<Record<string, unknown>>;
   avatarByUid: Record<string, string | null>;
+  frameByUid: Record<string, string>;
 }
 
 export function extractGoogleAvatarUrl(user: User | null | undefined): string | null {
@@ -114,11 +116,24 @@ export async function fetchAllPublicUsers(
           ? prev.avatar_url.trim()
           : null;
 
+    const prevHasFrame =
+      extractGsaUserMeta(prev.social_links).equippedFrame !== "none";
+    const rowHasFrame =
+      extractGsaUserMeta(row.social_links).equippedFrame !== "none";
+    const mergedSocialLinks = rowHasFrame
+      ? row.social_links
+      : prevHasFrame
+        ? prev.social_links
+        : Array.isArray(row.social_links) && row.social_links.length > 0
+          ? row.social_links
+          : prev.social_links ?? row.social_links ?? null;
+
     mergedByUid.set(uid, {
       ...prev,
       ...row,
       uid,
       avatar_url: nextAvatar,
+      social_links: mergedSocialLinks,
       nickname: row.nickname || prev.nickname,
       gsa_id: row.gsa_id || prev.gsa_id,
       university: row.university || prev.university,
@@ -132,6 +147,7 @@ export async function fetchAllPublicUsers(
 
   const rows = Array.from(mergedByUid.values());
   const avatarByUid: Record<string, string | null> = {};
+  const frameByUid: Record<string, string> = {};
   for (const r of rows) {
     const uid = String(r.uid ?? "");
     if (!uid) continue;
@@ -139,7 +155,8 @@ export async function fetchAllPublicUsers(
       typeof r.avatar_url === "string" && r.avatar_url.trim().length > 0
         ? r.avatar_url.trim()
         : null;
+    frameByUid[uid] = extractGsaUserMeta(r.social_links).equippedFrame ?? "none";
   }
 
-  return { rows, avatarByUid };
+  return { rows, avatarByUid, frameByUid };
 }

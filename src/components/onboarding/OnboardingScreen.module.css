@@ -1,0 +1,113 @@
+.page {
+  --setup-green: light-dark(#c5ecd0, #214b35);
+  --setup-on-green: light-dark(#123d28, #daf8e1);
+  display: grid;
+  min-block-size: 100dvh;
+  background: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+  overflow-x: clip;
+}
+.rail, .desktopToolbarLabel { display: none; }
+.formPane { display: flex; flex-direction: column; min-inline-size: 0; }
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-block-size: 4.5rem;
+  padding: max(0.75rem, env(safe-area-inset-top)) clamp(1rem, 4vw, 2rem) 0.75rem;
+}
+.toolbarActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex: 1;
+  margin-inline-start: auto;
+}
+.signOut {
+  --m3e-button-container-height: 3rem;
+  --m3e-button-leading-space: 0.625rem;
+  --m3e-button-trailing-space: 0.625rem;
+}
+.formLayout {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1rem;
+  inline-size: min(100%, 45rem);
+  margin-inline: auto;
+  padding: clamp(0.5rem, 2vw, 2rem) clamp(1rem, 4vw, 2rem) max(1rem, env(safe-area-inset-bottom));
+}
+.progress {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.8rem 1rem;
+  border-radius: 1.25rem;
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+  font-size: 0.875rem;
+  font-weight: 750;
+  --m3e-progress-indicator-color: var(--md-sys-color-on-primary-container);
+  --m3e-progress-indicator-track-color: color-mix(in srgb, currentColor 28%, transparent);
+}
+.progress > :global(m3e-linear-progress-indicator) { inline-size: 100%; }
+.stepBody {
+  min-inline-size: 0;
+  padding: clamp(1.05rem, 3vw, 2rem);
+  border-radius: clamp(1.5rem, 4vw, 2.25rem);
+  background: var(--md-sys-color-surface-container-lowest);
+  animation: slide-in 180ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+.stepBody[data-direction="back"] { --step-offset: -1rem; }
+@keyframes slide-in { from { transform: translateX(var(--step-offset, 1rem)); } to { transform: translateX(0); } }
+@media (prefers-reduced-motion: reduce) { .stepBody { animation: none; } }
+.title { font-size: clamp(1.65rem, 1.1rem + 2.6vw, 3.25rem); font-weight: 800; line-height: 1.25; text-wrap: balance; }
+.subtitle { margin-block-start: 0.55rem; color: var(--md-sys-color-on-surface-variant); line-height: 1.55; }
+.universityResults { max-block-size: min(40dvh, 22rem); overflow-y: auto; margin-block-start: 0.75rem; padding: 0.125rem; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-block-start: auto; }
+.secondary {
+  display: inline-flex;
+  min-block-size: 3rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding-inline: 1rem;
+  border-radius: 2rem;
+  background: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-on-surface);
+  font-weight: 650;
+}
+.secondary:hover { background: var(--md-sys-color-surface-container-highest); }
+.secondary:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.secondary:disabled { opacity: 0.55; }
+.continue { flex: 1 0 100%; }
+@media (min-width: 48rem) {
+  .page { grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr); }
+  .rail {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: clamp(1.5rem, 4vh, 3rem);
+    padding: clamp(1.5rem, 4vw, 4rem);
+    border-radius: 0 2.75rem 2.75rem 0;
+    background: var(--setup-green);
+    color: var(--setup-on-green);
+  }
+  .railIntro h2 { font-size: clamp(1.8rem, 1rem + 2.5vw, 3.5rem); font-weight: 800; line-height: 1.24; margin-block: 0.35rem 0.65rem; }
+  .railIntro p, .railNote { font-size: 0.875rem; line-height: 1.55; }
+  .stepList { display: grid; gap: 0.4rem; inline-size: 100%; }
+  .stepList button { display: flex; align-items: center; gap: 0.65rem; inline-size: 100%; min-block-size: 3.25rem; padding: 0.4rem 0.55rem; border-radius: 1rem; text-align: start; }
+  .stepList li[data-state="current"] button { background: var(--setup-on-green); color: var(--setup-green); }
+  .stepList li[data-state="done"] button:hover { background: color-mix(in srgb, var(--setup-on-green) 12%, transparent); }
+  .stepList button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+  .stepNumber { flex: none; display: grid; place-items: center; inline-size: 2rem; aspect-ratio: 1; border-radius: 50%; background: color-mix(in srgb, currentColor 16%, transparent); font-weight: 750; }
+  .stepText { display: grid; min-inline-size: 0; gap: 0.15rem; overflow-wrap: anywhere; }
+  .stepText small { font-size: 0.75rem; }
+  .railNote { margin-block-start: auto; }
+  .toolbarActions { flex: 0 1 auto; }
+  .desktopToolbarLabel { display: inline; font-weight: 750; }
+  .continue { flex: 0 1 auto; margin-inline-start: auto; min-inline-size: 12rem; }
+}

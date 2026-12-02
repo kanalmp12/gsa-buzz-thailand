@@ -9,10 +9,10 @@ export function BuzzThemeProvider({ children }: { children: ReactNode }) {
 
   return (
     <M3eTheme
-      color="#1A73E8"
+      color="#FBBC04"
       scheme={resolvedTheme}
       contrast="standard"
-      variant="tonal-spot"
+      variant="fidelity"
       motion="expressive"
       density={0}
     >

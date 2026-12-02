@@ -160,9 +160,9 @@ export function getWaveMeta(wave: WaveNumber, locale: Locale = "th"): WaveMeta {
         rangeLabel: "0–4 Buzz",
         nextThreshold: 5,
         progressBase: 0,
-        badgeBg: "#E8F0FE",
-        badgeText: "#174EA6",
-        borderTint: "rgba(26, 115, 232, 0.22)",
+        badgeBg: "var(--md-sys-color-primary-container)",
+        badgeText: "var(--md-sys-color-on-primary-container)",
+        borderTint: "color-mix(in srgb, var(--md-sys-color-primary) 22%, transparent)",
       };
     case 2:
       return {
@@ -172,9 +172,9 @@ export function getWaveMeta(wave: WaveNumber, locale: Locale = "th"): WaveMeta {
         rangeLabel: "5–14 Buzz",
         nextThreshold: 15,
         progressBase: 5,
-        badgeBg: "#E6F4EA",
-        badgeText: "#188038",
-        borderTint: "rgba(24, 128, 56, 0.22)",
+        badgeBg: "var(--md-sys-color-secondary-container)",
+        badgeText: "var(--md-sys-color-secondary)",
+        borderTint: "color-mix(in srgb, var(--md-sys-color-secondary) 22%, transparent)",
       };
     case 3:
       return {
@@ -184,9 +184,9 @@ export function getWaveMeta(wave: WaveNumber, locale: Locale = "th"): WaveMeta {
         rangeLabel: "15–29 Buzz",
         nextThreshold: 30,
         progressBase: 15,
-        badgeBg: "#FCE8E6",
-        badgeText: "#B3261E",
-        borderTint: "rgba(217, 48, 37, 0.22)",
+        badgeBg: "var(--md-sys-color-error-container)",
+        badgeText: "var(--md-sys-color-error)",
+        borderTint: "color-mix(in srgb, var(--md-sys-color-error) 22%, transparent)",
       };
     case 4:
       return {
@@ -196,9 +196,9 @@ export function getWaveMeta(wave: WaveNumber, locale: Locale = "th"): WaveMeta {
         rangeLabel: "30+ Buzz",
         nextThreshold: null,
         progressBase: 30,
-        badgeBg: "#FEF7E0",
-        badgeText: "#8A5300",
-        borderTint: "rgba(251, 188, 4, 0.45)",
+        badgeBg: "var(--md-sys-color-tertiary-container)",
+        badgeText: "var(--md-sys-color-on-tertiary-container)",
+        borderTint: "color-mix(in srgb, var(--md-sys-color-tertiary) 45%, transparent)",
       };
   }
 }
@@ -386,6 +386,29 @@ export function detectPlatform(raw: string): PlatformType {
     return "OTHER";
   } catch {
     return "OTHER";
+  }
+}
+
+export function detectKnownPlatform(
+  raw: string,
+): Exclude<PlatformType, "OTHER"> | null {
+  const trimmed = raw.trim().toLowerCase();
+  if (!trimmed) return null;
+  try {
+    const normalized = /^https?:\/\//i.test(trimmed)
+      ? trimmed
+      : `https://${trimmed}`;
+    const host = new URL(normalized).hostname.toLowerCase();
+    if (host.includes("tiktok.com")) return "TIKTOK";
+    if (host.includes("instagram.com") || host.includes("instagr.am")) {
+      return "REELS";
+    }
+    if (host.includes("youtube.com") || host.includes("youtu.be")) {
+      return "SHORTS";
+    }
+    return null;
+  } catch {
+    return null;
   }
 }
 

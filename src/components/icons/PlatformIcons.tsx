@@ -37,7 +37,7 @@ export function PlatformIcon({
       return (
         <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
           <path
-            fill="#1A1A18"
+            fill="currentColor"
             d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-2.88 2.5 2.89 2.89 0 0 1-2.89-2.89 2.89 2.89 0 0 1 2.89-2.89c.28 0 .54.04.79.1V9.01a6.33 6.33 0 0 0-.79-.05A6.34 6.34 0 0 0 3.15 15.3a6.34 6.34 0 0 0 6.34 6.34 6.34 6.34 0 0 0 6.34-6.34V8.76a8.26 8.26 0 0 0 4.77 1.52V6.84a4.84 4.84 0 0 1-1.01-.15Z"
           />
         </svg>
@@ -80,7 +80,7 @@ export function PlatformIcon({
       return (
         <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
           <path
-            fill="#1A1A18"
+            fill="currentColor"
             d="M18.24 2.25h3.31l-7.23 8.26 8.5 11.24h-6.66l-5.21-6.82-5.97 6.82H1.67l7.73-8.84L1.25 2.25h6.83l4.71 6.23 5.45-6.23Zm-1.16 17.52h1.83L7.08 4.13H5.12l11.96 15.64Z"
           />
         </svg>
@@ -95,7 +95,7 @@ export function PlatformIcon({
         </svg>
       );
     default:
-      return <Globe className={`${className} text-[#575752] stroke-[1.5]`} aria-hidden="true" />;
+      return <Globe className={`${className} text-on-surface-variant stroke-[1.5]`} aria-hidden="true" />;
   }
 }
 
@@ -126,15 +126,15 @@ export function SocialLinkIconRow({
             aria-label={`${label} ${item.handle}`}
             className={
               showText
-                ? "inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[rgba(26,26,24,0.1)] bg-[#F7F7F5] px-2.5 text-xs font-medium text-[#1A1A18] transition-colors hover:bg-[#EFEFEA]"
-                : "inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[rgba(26,26,24,0.1)] bg-[#F7F7F5] text-[#1A1A18] transition-colors hover:bg-[#EFEFEA]"
+                ? "inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-outline-variant bg-surface-container-low px-2.5 text-xs font-medium text-on-surface transition-colors hover:bg-surface-container"
+                : "inline-flex h-9 w-9 items-center justify-center rounded-lg border border-outline-variant bg-surface-container-low text-on-surface transition-colors hover:bg-surface-container"
             }
           >
             <PlatformIcon platform={item.platform} className="h-4 w-4 shrink-0" />
             {showText ? (
               <>
                 <span className="max-w-[120px] truncate">{item.handle}</span>
-                <ExternalLink className="h-3.5 w-3.5 text-[#7A7A74] stroke-[1.5]" aria-hidden="true" />
+                <ExternalLink className="h-3.5 w-3.5 text-muted stroke-[1.5]" aria-hidden="true" />
               </>
             ) : null}
           </a>
@@ -145,12 +145,14 @@ export function SocialLinkIconRow({
 }
 
 /**
- * Clean hexagonal Honey comb/drop mark replacing raw 🍯 emoji
+ * Clean hexagonal Honey comb/drop mark replacing raw honey emoji
  */
 export function HoneyIcon({
   className = "h-3.5 w-3.5 shrink-0",
+  monochrome = false,
 }: {
   className?: string;
+  monochrome?: boolean;
 }) {
   return (
     <svg
@@ -161,27 +163,30 @@ export function HoneyIcon({
     >
       <path
         d="M12 2.25 19.79 6.75v9L12 20.25 4.21 15.75v-9L12 2.25Z"
-        fill="#FBBC04"
-        stroke="#B45309"
+        fill={monochrome ? "currentColor" : "#FBBC04"}
+        fillOpacity={monochrome ? 0.22 : 1}
+        stroke={monochrome ? "currentColor" : "#B45309"}
         strokeWidth="1.75"
         strokeLinejoin="round"
       />
       <path
         d="M12 6.5 16 8.8v4.6L12 15.7 8 13.4V8.8L12 6.5Z"
-        fill="#FEF7E0"
-        fillOpacity="0.65"
+        fill={monochrome ? "currentColor" : "#FEF7E0"}
+        fillOpacity={monochrome ? 1 : 0.65}
       />
     </svg>
   );
 }
 
 /**
- * Clean Buzz energy lightning bolt replacing raw ⚡ emoji
+ * Clean Buzz energy lightning bolt replacing raw bolt emoji
  */
 export function BuzzBoltIcon({
   className = "h-3.5 w-3.5 shrink-0",
+  monochrome = false,
 }: {
   className?: string;
+  monochrome?: boolean;
 }) {
   return (
     <svg
@@ -192,8 +197,8 @@ export function BuzzBoltIcon({
     >
       <path
         d="M13.5 2.5 5 13.5h6.2l-1.2 8 9-11h-6.2l.7-8Z"
-        fill="#1A73E8"
-        stroke="#174EA6"
+        fill={monochrome ? "currentColor" : "#1A73E8"}
+        stroke={monochrome ? "currentColor" : "#174EA6"}
         strokeWidth="1.5"
         strokeLinejoin="round"
       />

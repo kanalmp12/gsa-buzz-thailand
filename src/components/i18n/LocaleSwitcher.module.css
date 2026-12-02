@@ -1,0 +1,28 @@
+.group {
+  flex: none;
+  --m3e-connected-button-group-spacing: 0.125rem;
+  --m3e-button-container-height: 3rem;
+  --m3e-button-leading-space: 0.75rem;
+  --m3e-button-trailing-space: 0.75rem;
+  --m3e-button-selected-container-color: var(--md-sys-color-primary);
+  --m3e-button-selected-label-text-color: var(--md-sys-color-on-primary);
+  --m3e-button-selected-icon-color: var(--md-sys-color-on-primary);
+  --m3e-button-unselected-container-color: var(--md-sys-color-surface-container-high);
+  --m3e-button-unselected-label-text-color: var(--md-sys-color-on-surface-variant);
+}
+
+.option {
+  min-inline-size: 7rem;
+}
+
+.group[data-compact] {
+  --m3e-button-leading-space: 0.4rem;
+  --m3e-button-trailing-space: 0.4rem;
+  --m3e-button-icon-size: 0.875rem;
+  --m3e-button-icon-label-space: 0.25rem;
+}
+
+.group[data-compact] .option {
+  inline-size: 3.5rem;
+  min-inline-size: 3.5rem;
+}

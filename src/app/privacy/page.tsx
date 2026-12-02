@@ -65,7 +65,7 @@ export default async function PrivacyPage() {
   const c = copy[locale];
 
   return (
-    <div className="min-h-dvh bg-[#F7F7F5] px-4 py-10 text-[#1A1A18] md:px-8">
+    <div className="min-h-dvh bg-surface-container-low px-4 py-10 text-on-surface md:px-8">
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
         <div className="flex items-center justify-between gap-3">
           <Link
@@ -78,23 +78,23 @@ export default async function PrivacyPage() {
           <ThemeToggleCompact />
         </div>
 
-        <article className="rounded-2xl border border-[rgba(26,26,24,0.08)] bg-white p-6 md:p-8">
-          <div className="mb-3 inline-flex items-center gap-2 text-xs font-medium text-[#575752]">
-            <ShieldCheck className="h-4 w-4 text-[#1A73E8] stroke-[1.5]" aria-hidden="true" />
+        <article className="rounded-2xl border border-outline-variant bg-surface-container-lowest p-6 md:p-8">
+          <div className="mb-3 inline-flex items-center gap-2 text-xs font-medium text-on-surface-variant">
+            <ShieldCheck className="h-4 w-4 text-primary stroke-[1.5]" aria-hidden="true" />
             <span className="thai-safe">{c.eyebrow}</span>
           </div>
 
-          <h1 className="thai-safe text-2xl font-semibold tracking-tight text-[#1A1A18]">
+          <h1 className="thai-safe text-2xl font-semibold tracking-tight text-on-surface">
             {c.title}
           </h1>
-          <p className="thai-safe mt-2 text-xs text-[#7A7A74]">
+          <p className="thai-safe mt-2 text-xs text-muted">
             {c.updated}
           </p>
 
-          <div className="thai-safe mt-6 space-y-5 text-sm leading-relaxed text-[#575752]">
+          <div className="thai-safe mt-6 space-y-5 text-sm leading-relaxed text-on-surface-variant">
             {c.sections.map((section) => (
               <section key={section.heading}>
-                <h2 className="text-base font-medium text-[#1A1A18]">
+                <h2 className="text-base font-medium text-on-surface">
                   {section.heading}
                 </h2>
                 <p className="mt-2">{section.body}</p>

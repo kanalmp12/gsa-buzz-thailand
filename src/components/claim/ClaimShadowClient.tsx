@@ -19,11 +19,7 @@ import { PlatformIcon } from "@/components/icons/PlatformIcons";
 import { ThemeToggleCompact } from "@/components/shell/ThemeContext";
 import { UserAvatar } from "@/components/shared/UserAvatar";
 import { platformLabel } from "@/lib/buzz";
-import {
-  claimShadowClipsForUser,
-  getShadowClipsBySlug,
-  setPendingShadowClaimSlug,
-} from "@/lib/local-backup";
+import { toast } from "@yusufceng1z/ding-react";
 import { buildShadowCopyComment } from "@/lib/shadow-codec";
 import { getVideoEmbedMeta, type VideoEmbedMeta } from "@/lib/video-embed";
 import type { ShadowBoostClip } from "@/types/buzz";
@@ -45,7 +41,6 @@ export function ClaimShadowClient({
   serverClips,
   currentUser,
 }: ClaimShadowClientProps) {
-  const [localClips, setLocalClips] = useState<ShadowBoostClip[]>([]);
   const [claimedResult, setClaimedResult] = useState<{
     count: number;
     buzzes: number;
@@ -54,32 +49,7 @@ export function ClaimShadowClient({
   const [copiedComment, setCopiedComment] = useState(false);
   const [resolvedEmbed, setResolvedEmbed] = useState<VideoEmbedMeta | null>(null);
 
-  useEffect(() => {
-    setLocalClips(getShadowClipsBySlug(slug));
-  }, [slug]);
-
-  const mergedClips = useMemo(() => {
-    const byId = new Map<string, ShadowBoostClip>();
-    for (const c of serverClips) byId.set(c.clip_id, c);
-    for (const c of localClips) {
-      const existing = byId.get(c.clip_id);
-      if (!existing) {
-        byId.set(c.clip_id, c);
-      } else {
-        byId.set(c.clip_id, {
-          ...existing,
-          buzz_count: Math.max(existing.buzz_count, c.buzz_count),
-          comments:
-            c.comments.length >= existing.comments.length
-              ? c.comments
-              : existing.comments,
-          claimed_by_uid: existing.claimed_by_uid || c.claimed_by_uid,
-        });
-      }
-    }
-    return Array.from(byId.values());
-  }, [serverClips, localClips]);
-
+  const mergedClips = serverClips;
   const primaryClip = mergedClips[0] ?? null;
   const totalBuzzes = mergedClips.reduce(
     (sum, c) => sum + Math.max(1, c.buzz_count || 0),
@@ -124,7 +94,6 @@ export function ClaimShadowClient({
   const handleClaimNow = async () => {
     if (!currentUser) {
       setSigningIn(true);
-      setPendingShadowClaimSlug(slug);
       try {
         const supabase = createClient();
         const origin = window.location.origin;
@@ -140,12 +109,21 @@ export function ClaimShadowClient({
       return;
     }
 
-    const res = claimShadowClipsForUser(currentUser.uid, currentUser, slug);
-    setClaimedResult({
-      count: Math.max(1, res.claimedClips.length || mergedClips.length),
-      buzzes: Math.max(totalBuzzes, res.totalBuzzesTransferred),
-    });
-    setLocalClips(getShadowClipsBySlug(slug));
+    setSigningIn(true);
+    try {
+      const response = await fetch("/api/shadow-boost/claim", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ slug }),
+      });
+      const result = await response.json() as { count?: number; buzzes?: number };
+      if (!response.ok || !result.count) throw new Error("Unconfirmed claim");
+      setClaimedResult({ count: result.count, buzzes: result.buzzes ?? 0 });
+    } catch {
+      toast.error("ไม่สามารถรับสิทธิ์คลิปได้ กรุณาตรวจสอบว่ารหัส GSA ตรงกับผู้รับ");
+    } finally {
+      setSigningIn(false);
+    }
   };
 
   const handleCopyInviteComment = async () => {

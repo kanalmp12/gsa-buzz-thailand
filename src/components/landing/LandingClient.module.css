@@ -1,0 +1,69 @@
+.page {
+  --landing-blue: light-dark(#dce6ff, #253c63);
+  --landing-on-blue: light-dark(#142e52, #e3edff);
+  --landing-green: light-dark(#c5ecd0, #244a35);
+  --landing-on-green: light-dark(#153f28, #d9f5df);
+  min-block-size: 100dvh;
+  background: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+}
+.header, .content, .footer { max-inline-size: 79rem; margin-inline: auto; padding-inline: clamp(1rem, 4vw, 2rem); }
+.header, .footer, .headerActions, .footer nav { display: flex; align-items: center; gap: 1rem; }
+.header, .footer { justify-content: space-between; min-block-size: 4.5rem; }
+.header a, .footer a { display: inline-flex; align-items: center; min-block-size: 3rem; font-weight: 650; }
+.header a:hover, .footer a:hover { text-decoration: underline; }
+.howLink { display: none !important; }
+.content { container: landing / inline-size; display: grid; gap: 0.625rem; }
+.hero { display: grid; gap: 0.5rem; }
+.intro, .art { min-inline-size: 0; display: grid; align-content: center; padding: clamp(1.25rem, 4.25cqi, 3.25rem); }
+.intro {
+  gap: 1rem;
+  border-radius: 2rem 2rem 1rem 1rem;
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+}
+.cohort { font-size: 0.875rem; font-weight: 750; }
+.intro h1 { max-inline-size: 15ch; font-size: clamp(2.25rem, 1.45rem + 4.2cqi, 4.75rem); font-weight: 850; line-height: 1.22; text-wrap: balance; }
+.lede { max-inline-size: 42ch; font-size: clamp(0.9375rem, 0.8rem + 0.55cqi, 1.25rem); line-height: 1.6; }
+.invite { font-size: 0.875rem; font-weight: 750; overflow-wrap: anywhere; }
+.signIn { display: grid; justify-items: start; gap: 0.65rem; margin-block-start: 0.25rem; }
+.signIn p { font-size: 0.8125rem; }
+.googleButton {
+  display: inline-flex;
+  min-block-size: 3.5rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  padding: 0.6rem clamp(0.85rem, 2cqi, 1.4rem);
+  border-radius: 2rem;
+  background: var(--md-sys-color-surface-container-lowest);
+  color: var(--md-sys-color-on-surface);
+  font-weight: 750;
+}
+.googleButton:hover { background: var(--md-sys-color-surface-container-low); }
+.googleButton:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.googleButton:disabled { opacity: 0.6; }
+.art { gap: 0.5rem; justify-items: center; border-radius: 1rem 1rem 2rem 2rem; background: var(--landing-blue); color: var(--landing-on-blue); padding-block: 0.75rem 1rem; }
+.art svg:first-child { max-inline-size: 24rem; }
+.time { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.85rem; border-radius: 2rem; background: var(--landing-on-blue); color: var(--landing-blue); font-size: 0.8125rem; font-weight: 750; }
+.activity, .steps { display: grid; gap: 0.5rem; }
+.activity { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.activity > div { display: grid; gap: 0.25rem; padding: clamp(0.65rem, 2cqi, 1.375rem); border-radius: 1.125rem; background: var(--landing-green); color: var(--landing-on-green); }
+.activity dt { font-size: 0.75rem; }
+.activity dd { grid-row: 1; font-size: clamp(1.2rem, 0.65rem + 2.6cqi, 2.75rem); font-weight: 800; line-height: 1.15; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.how { display: grid; gap: 0.75rem; padding-block: clamp(1.5rem, 4cqi, 3rem); scroll-margin-block-start: 1rem; }
+.how h2 { font-size: clamp(1.5rem, 1.05rem + 1.6cqi, 2.5rem); font-weight: 800; line-height: 1.3; }
+.steps li { display: grid; align-content: start; gap: 0.5rem; border-radius: 1.5rem; padding: clamp(1rem, 2.25cqi, 1.75rem); background: var(--md-sys-color-surface-container-lowest); }
+.steps li h3 { font-size: 1.125rem; font-weight: 750; }
+.steps li p { font-size: 0.875rem; line-height: 1.55; color: var(--md-sys-color-on-surface-variant); }
+.stepIcon { display: grid; place-items: center; inline-size: 3rem; aspect-ratio: 1; border-radius: 1rem 1rem 1rem 0.4rem; background: var(--landing-blue); color: var(--landing-on-blue); }
+.steps li:nth-child(2) .stepIcon { background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); }
+.steps li:nth-child(3) .stepIcon { background: var(--landing-green); color: var(--landing-on-green); }
+.footer { flex-wrap: wrap; padding-block: 0.75rem; font-size: 0.875rem; }
+@media (min-width: 36rem) { .howLink { display: inline-flex !important; } }
+@container landing (min-width: 47rem) {
+  .hero { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
+  .intro { border-radius: 2.75rem 1rem 1rem 2.75rem; }
+  .art { border-radius: 1rem 2.75rem 2.75rem 1rem; }
+  .steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

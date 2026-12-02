@@ -3,16 +3,13 @@ import { createClient } from "@/lib/supabase/server";
 import { getBangkokWeekId } from "@/lib/buzz";
 import { fetchAllPublicUsers } from "@/lib/public-users";
 import { extractGsaUserMeta } from "@/lib/gsa-meta";
-import { computeUnifiedScoringSnapshot } from "@/lib/scoring";
 import { InboxLoader } from "@/components/inbox/InboxLoader";
 import type {
   HoneyRewardType,
-  LeaderboardEntry,
   PlatformType,
   ReceivedCheerItem,
   SupportKudosItem,
   SupportSource,
-  UniversityRankingEntry,
 } from "@/types/buzz";
 
 export const dynamic = "force-dynamic";
@@ -33,6 +30,7 @@ interface RawSupportRow {
   honey_awarded?: number | null;
   is_flagged_fake?: boolean | null;
   rewarded_at?: string | null;
+  creator_read_at?: string | null;
   created_at: string;
   clips:
     | {
@@ -67,61 +65,15 @@ export default async function InboxPage() {
   const currentWeekId = getBangkokWeekId();
 
   let rawRows: RawSupportRow[] = [];
-  let avatarByUid: Record<string, string | null> = {};
-  let topBosses: LeaderboardEntry[] = [];
-  let topUniversities: UniversityRankingEntry[] = [];
-  let receivedCheers: ReceivedCheerItem[] = [];
-
   try {
-    const [extendedRes, publicUsers, scoringSnap] = await Promise.all([
-      supabase
-        .from("supports")
-        .select(
-          "support_id, clip_id, supporter_uid, supporter_name, supporter_gsa_id, supporter_university, creator_uid, week_id, kudos_message, source, watch_duration_sec, reward_type, honey_awarded, is_flagged_fake, rewarded_at, created_at, clips:clip_id(mission_number, platform, video_url, help_prompt, best_feedback_remaining, helpful_tip_remaining)",
-        )
-        .eq("creator_uid", user.id)
-        .order("created_at", { ascending: false })
-        .limit(60),
-      fetchAllPublicUsers(supabase).catch(() => ({
-        rows: [] as Array<Record<string, unknown>>,
-        avatarByUid: {} as Record<string, string | null>,
-        frameByUid: {} as Record<string, string>,
-      })),
-      computeUnifiedScoringSnapshot(supabase, user.id).catch(() => null),
-    ]);
-
-    avatarByUid = publicUsers.avatarByUid;
-    if (scoringSnap) {
-      topBosses = scoringSnap.topBosses;
-      topUniversities = scoringSnap.topUniversities;
-    }
-
-    // Collect every peer cheer directed at the current user across all accounts (last 7 days)
-    const cheersList: ReceivedCheerItem[] = [];
-    for (const row of publicUsers.rows) {
-      const senderUid = String(row.uid ?? "");
-      if (!senderUid || senderUid === user.id) continue;
-      const meta = extractGsaUserMeta(row.social_links);
-      for (const dayEntry of meta.cheersSent ?? []) {
-        if (dayEntry.uids.includes(user.id)) {
-          cheersList.push({
-            id: `cheer-${senderUid}-${dayEntry.date}`,
-            sender_uid: senderUid,
-            sender_name: String(row.nickname ?? "GSA Friend"),
-            sender_gsa_id: String(row.gsa_id ?? ""),
-            sender_university: String(row.university ?? ""),
-            sender_avatar_url:
-              typeof row.avatar_url === "string" ? row.avatar_url : null,
-            sender_frame: meta.equippedFrame ?? "none",
-            bangkok_date: dayEntry.date,
-            points_awarded: 3,
-          });
-        }
-      }
-    }
-    receivedCheers = cheersList
-      .sort((a, b) => b.bangkok_date.localeCompare(a.bangkok_date))
-      .slice(0, 30);
+    const extendedRes = await supabase
+      .from("supports")
+      .select(
+        "support_id, clip_id, supporter_uid, supporter_name, supporter_gsa_id, supporter_university, creator_uid, week_id, kudos_message, source, watch_duration_sec, reward_type, honey_awarded, is_flagged_fake, rewarded_at, creator_read_at, created_at, clips:clip_id(mission_number, platform, video_url, help_prompt, best_feedback_remaining, helpful_tip_remaining)",
+      )
+      .eq("creator_uid", user.id)
+      .order("created_at", { ascending: false })
+      .limit(60);
 
     if (extendedRes.error) {
       const legacyRes = await supabase
@@ -140,16 +92,52 @@ export default async function InboxPage() {
     rawRows = [];
   }
 
+  let avatarByUid: Record<string, string | null> = {};
+  let frameByUid: Record<string, string> = {};
+  let publicUserRows: Array<Record<string, unknown>> = [];
+  try {
+    const publicUsers = await fetchAllPublicUsers(supabase);
+    avatarByUid = publicUsers.avatarByUid;
+    frameByUid = publicUsers.frameByUid;
+    publicUserRows = publicUsers.rows;
+  } catch {
+    // Graceful fallback to initials
+  }
+
+  const receivedCheers: ReceivedCheerItem[] = [];
+  for (const row of publicUserRows) {
+    const senderUid = String(row.uid ?? "");
+    if (!senderUid || senderUid === user.id) continue;
+    const senderMeta = extractGsaUserMeta(row.social_links);
+    for (const day of senderMeta.cheersSent ?? []) {
+      if (!day.uids.includes(user.id)) continue;
+      receivedCheers.push({
+        id: `cheer-${senderUid}-${day.date}`,
+        sender_uid: senderUid,
+        sender_name: String(row.nickname ?? "GSA Friend"),
+        sender_gsa_id: String(row.gsa_id ?? ""),
+        sender_university: String(row.university ?? ""),
+        sender_avatar_url: typeof row.avatar_url === "string" ? row.avatar_url : null,
+        sender_frame: senderMeta.equippedFrame ?? frameByUid[senderUid] ?? "none",
+        bangkok_date: day.date,
+        points_awarded: 3,
+      });
+    }
+  }
+  receivedCheers.sort((a, b) => b.bangkok_date.localeCompare(a.bangkok_date));
+
   const kudosItems: SupportKudosItem[] = rawRows.map((row) => {
     const joinedClip = Array.isArray(row.clips) ? row.clips[0] : row.clips;
     return {
       support_id: row.support_id,
+      creator_read_at: row.creator_read_at ?? null,
       clip_id: row.clip_id,
       supporter_uid: row.supporter_uid,
       supporter_name: row.supporter_name,
       supporter_gsa_id: row.supporter_gsa_id,
       supporter_university: row.supporter_university ?? null,
       supporter_avatar_url: avatarByUid[row.supporter_uid] ?? null,
+      supporter_frame: frameByUid[row.supporter_uid] ?? "none",
       creator_uid: row.creator_uid,
       week_id: row.week_id,
       kudos_message: row.kudos_message,
@@ -173,9 +161,7 @@ export default async function InboxPage() {
     <InboxLoader
       kudosItems={kudosItems}
       currentWeekId={currentWeekId}
-      topBosses={topBosses}
-      topUniversities={topUniversities}
-      receivedCheers={receivedCheers}
+      receivedCheers={receivedCheers.slice(0, 30)}
     />
   );
 }

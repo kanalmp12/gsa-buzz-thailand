@@ -9,12 +9,16 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { Check } from "lucide-react";
+import { M3eButton } from "@m3e/react/button";
+import { M3eButtonGroup } from "@m3e/react/button-group";
 import {
   LOCALE_COOKIE,
   messages,
   type AppMessages,
   type Locale,
 } from "@/lib/i18n";
+import styles from "./LocaleSwitcher.module.css";
 
 interface LocaleContextValue {
   locale: Locale;
@@ -70,43 +74,50 @@ export function useLocale(): LocaleContextValue {
   return ctx;
 }
 
+const languageOptions = [
+  { id: "th", label: "ภาษาไทย", shortLabel: "TH" },
+  { id: "en", label: "English", shortLabel: "EN" },
+] as const;
+
 export function LocaleSwitcher({ compact = false }: { compact?: boolean }) {
   const { locale, setLocale } = useLocale();
 
   return (
-    <div
-      role="group"
-      aria-label="Language"
-      className="inline-flex items-center rounded-lg border border-[rgba(26,26,24,0.1)] bg-[#F1F1EE] p-0.5"
+    <M3eButtonGroup
+      variant="connected"
+      size="small"
+      aria-label={locale === "th" ? "เลือกภาษา" : "Language"}
+      className={styles.group}
+      data-compact={compact || undefined}
+      onKeyDown={(event) => {
+        if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
+        event.preventDefault();
+        const next = locale === "th" ? "en" : "th";
+        setLocale(next);
+        event.currentTarget.querySelector<HTMLElement>(`[lang="${next}"]`)?.focus();
+      }}
     >
-      <button
-        type="button"
-        onClick={() => setLocale("th")}
-        aria-pressed={locale === "th"}
-        className={`min-h-[32px] rounded-md font-medium transition-colors ${
-          compact ? "px-2 text-xs" : "px-2.5 text-xs"
-        } ${
-          locale === "th"
-            ? "bg-white text-[#1A1A18] shadow-2xs"
-            : "text-[#575752] hover:text-[#1A1A18]"
-        }`}
-      >
-        TH
-      </button>
-      <button
-        type="button"
-        onClick={() => setLocale("en")}
-        aria-pressed={locale === "en"}
-        className={`min-h-[32px] rounded-md font-medium transition-colors ${
-          compact ? "px-2 text-xs" : "px-2.5 text-xs"
-        } ${
-          locale === "en"
-            ? "bg-white text-[#1A1A18] shadow-2xs"
-            : "text-[#575752] hover:text-[#1A1A18]"
-        }`}
-      >
-        EN
-      </button>
-    </div>
+      {languageOptions.map(({ id, label, shortLabel }) => (
+        <M3eButton
+          key={id}
+          className={styles.option}
+          type="button"
+          variant="tonal"
+          size="small"
+          toggle
+          selected={locale === id}
+          tabIndex={locale === id ? 0 : -1}
+          lang={id}
+          aria-label={label}
+          onBeforeInput={(event) => {
+            if (locale === id) event.preventDefault();
+          }}
+          onChange={() => setLocale(id)}
+        >
+          <Check slot="selected-icon" aria-hidden="true" />
+          {compact ? shortLabel : label}
+        </M3eButton>
+      ))}
+    </M3eButtonGroup>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { M3eLinearProgressIndicator } from "@m3e/react/progress-indicator";
 import {
   Check,
   CheckCircle2,
@@ -9,21 +10,22 @@ import {
   Flame,
   Gift,
   Hexagon,
-  Sparkles,
 } from "lucide-react";
+import { M3eShapeMedallion } from "@/components/profile/M3eExpressivePrimitives";
+import { UserAvatar } from "@/components/shared/UserAvatar";
 import { useLocale } from "@/components/i18n/LocaleContext";
 import { useAppShell } from "@/components/shell/AppShellContext";
-import { queueDailyQuestBoxGift } from "@/lib/local-backup";
+import { runRewardAction } from "@/lib/rewards-client";
 import { formatUniversityCompact } from "@/lib/universities";
 
-export function DailyQuestsBar() {
+export function DailyQuestsBar({ compact = false }: { compact?: boolean }) {
   const { locale } = useLocale();
   const isTh = locale === "th";
   const {
     profile,
+    equippedFrame,
     habitState,
-    refreshHabitState,
-    refreshPendingGifts,
+    applyRewardStatus,
     openGiftBoxModal,
     performCheckIn,
     openGachaModal,
@@ -34,17 +36,23 @@ export function DailyQuestsBar() {
     () => !habitState.dailyBoxClaimed,
   );
 
-  const handleClaimDailyBox = () => {
-    if (!habitState.allQuestsDone || habitState.dailyBoxClaimed) return;
-    const res = queueDailyQuestBoxGift(profile.uid);
+  const [isQueuing, setIsQueuing] = useState(false);
+  const handleClaimDailyBox = async () => {
+    if (isQueuing || !habitState.allQuestsDone || habitState.dailyBoxClaimed) return;
+    setIsQueuing(true);
+    const res = await runRewardAction("daily_quest").catch(() => null);
+    setIsQueuing(false);
+    if (!res) {
+      showToast(isTh ? "ส่งรางวัลเข้ากล่องไม่สำเร็จ" : "Could not queue the daily reward.", "error");
+      return;
+    }
+    applyRewardStatus(res);
     if (!res.queued) return;
 
-    refreshHabitState();
-    refreshPendingGifts();
     showToast(
       isTh
-        ? `ส่งรางวัลภารกิจรายวัน (+${res.points} แต้ม + ${res.freeSpins} สุ่มฟรี) เข้ากล่องรางวัล 24 ชม. แล้ว!`
-        : `Daily Box (+${res.points} pts + ${res.freeSpins} Free Spin) sent to your 24h Gift Vault!`,
+        ? `ส่งรางวัลภารกิจรายวัน (+${res.points} แต้ม + 1 สุ่มฟรี) เข้ากล่องรางวัล 24 ชม. แล้ว!`
+        : `Daily Box (+${res.points} pts + 1 Free Spin) sent to your 24h Gift Vault!`,
       "success",
       {
         action: {
@@ -61,39 +69,49 @@ export function DailyQuestsBar() {
   return (
     <section
       aria-label={isTh ? "ภารกิจรายวัน" : "Daily Quests"}
-      className="flex flex-col gap-2.5 rounded-2xl border border-[#E2E8F0] bg-white p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
+      className={`flex flex-col gap-3 bg-surface-container-lowest text-on-surface ${
+        compact ? "rounded-[24px] p-3.5" : "rounded-[28px] p-4 sm:p-5"
+      }`}
     >
       {/* Top Compact Summary Row */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
         <button
           type="button"
           onClick={() => setExpanded((prev) => !prev)}
           aria-expanded={expanded}
-          className="flex min-h-[32px] items-center gap-2 text-left"
+          className="flex min-h-[40px] items-center gap-2.5 text-left"
         >
-          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#FEF7E0] text-[#9A4A00]">
-            <Gift className="h-4 w-4 stroke-[1.75]" aria-hidden="true" />
-          </span>
-          <span className="thai-safe text-sm font-semibold text-[#0F172A]">
-            {isTh ? "ภารกิจรายวัน" : "Daily Quests"}
-          </span>
-          <span className="tabular-nums rounded-md bg-[#F1F5F9] px-2 py-0.5 text-xs font-medium text-[#475569]">
-            {habitState.completedQuestCount}/{habitState.quests.length}
-          </span>
-          {habitState.gachaBoostRemaining > 0 ? (
-            <span className="tabular-nums inline-flex items-center gap-1 rounded-md border border-[#FBBC04]/50 bg-[#FFFBEB] px-2 py-0.5 text-[11px] font-semibold text-[#9A4A00]">
-              <Flame className="h-3 w-3 stroke-[2]" aria-hidden="true" />
-              <span>
-                {isTh
-                  ? `บูสต์ x2 (${habitState.gachaBoostRemaining})`
-                  : `2x (${habitState.gachaBoostRemaining})`}
-              </span>
+          <M3eShapeMedallion
+            shape="6-sided-cookie"
+            hoverShape="12-sided-cookie"
+            size={40}
+            containerColor="#FBBC04"
+            color="#2B1D00"
+          >
+            <Gift className="h-[18px] w-[18px] stroke-[2.1]" aria-hidden="true" />
+          </M3eShapeMedallion>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="thai-safe text-sm font-bold text-on-surface">
+              {isTh ? "ภารกิจรายวัน" : "Daily Quests"}
             </span>
-          ) : null}
+            <span className="tabular-nums rounded-full bg-surface-container-low px-2.5 py-0.5 text-xs font-bold text-on-surface-variant">
+              {habitState.completedQuestCount}/{habitState.quests.length}
+            </span>
+            {habitState.gachaBoostRemaining > 0 ? (
+              <span className="tabular-nums inline-flex items-center gap-1 rounded-full bg-primary-container px-2.5 py-0.5 text-[11px] font-bold text-on-primary-container">
+                <Flame className="h-3 w-3 stroke-[2.2]" aria-hidden="true" />
+                <span>
+                  {isTh
+                    ? `บูสต์ x2 (${habitState.gachaBoostRemaining})`
+                    : `2x (${habitState.gachaBoostRemaining})`}
+                </span>
+              </span>
+            ) : null}
+          </div>
           {expanded ? (
-            <ChevronUp className="h-4 w-4 text-[#64748B]" aria-hidden="true" />
+            <ChevronUp className="h-4 w-4 text-on-surface-variant" aria-hidden="true" />
           ) : (
-            <ChevronDown className="h-4 w-4 text-[#64748B]" aria-hidden="true" />
+            <ChevronDown className="h-4 w-4 text-on-surface-variant" aria-hidden="true" />
           )}
         </button>
 
@@ -102,9 +120,10 @@ export function DailyQuestsBar() {
             <button
               type="button"
               onClick={handleClaimDailyBox}
-              className="taste-btn thai-safe inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[#FBBC04] px-3.5 text-xs font-semibold text-[#451A03] transition-colors hover:bg-[#F5B400]"
+              disabled={isQueuing}
+              className="buzz-btn-honey m3e-morph-pill thai-safe inline-flex min-h-10 items-center gap-1.5 rounded-full px-4 text-xs font-bold shadow-xs"
             >
-              <Gift className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+              <Gift className="h-3.5 w-3.5 stroke-[2.2]" aria-hidden="true" />
               <span>
                 {isTh
                   ? "รับกล่องรายวัน (+30 pts + 1 กาชาฟรี)"
@@ -112,7 +131,7 @@ export function DailyQuestsBar() {
               </span>
             </button>
           ) : habitState.dailyBoxClaimed ? (
-            <span className="thai-safe inline-flex min-h-[32px] items-center gap-1.5 rounded-xl bg-[#E6F4EA] px-3 text-xs font-medium text-[#137333]">
+            <span className="thai-safe inline-flex min-h-9 items-center gap-1.5 rounded-full bg-secondary-container px-3 text-xs font-semibold text-on-secondary-container">
               <CheckCircle2 className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
               <span>{isTh ? "รับกล่องรายวันแล้ว" : "Daily Box claimed"}</span>
             </span>
@@ -121,9 +140,13 @@ export function DailyQuestsBar() {
           <button
             type="button"
             onClick={openGachaModal}
-            className="taste-btn thai-safe inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-semibold text-[#0F172A] transition-colors hover:border-[#CBD5E1] hover:bg-[#F1F5F9]"
+            className={`m3e-morph-pill thai-safe inline-flex min-h-10 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold ${
+              habitState.freeGachaSpins > 0
+                ? "bg-primary-container text-on-primary-container shadow-xs hover:bg-[#FBBC04] hover:text-[#2B1D00]"
+                : "bg-surface-container-low text-on-surface hover:bg-primary-container hover:text-on-primary-container"
+            }`}
           >
-            <Hexagon className="h-3.5 w-3.5 text-[#9A4A00] stroke-[2]" aria-hidden="true" />
+            <Hexagon className="h-3.5 w-3.5 stroke-[2.1]" aria-hidden="true" />
             <span>
               {habitState.freeGachaSpins > 0
                 ? isTh
@@ -139,46 +162,63 @@ export function DailyQuestsBar() {
 
       {/* Collapsible 3 Micro-Quests Row */}
       {expanded ? (
-        <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-3">
+        <div
+          className={
+            compact
+              ? "grid grid-cols-1 gap-2 pt-0.5"
+              : "grid grid-cols-1 gap-2.5 pt-0.5 sm:grid-cols-3"
+          }
+        >
           {habitState.quests.map((q) => (
             <div
               key={q.id}
-              className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-xs transition-colors ${
+              className={`flex flex-col gap-2.5 rounded-[20px] px-3.5 py-3 text-xs transition-colors ${
                 q.done
-                  ? "border-[#34A853]/30 bg-[#F4FBF6] text-[#137333]"
-                  : "border-[#E2E8F0] bg-[#F8FAFC] text-[#0F172A]"
+                  ? "bg-secondary-container text-on-secondary-container"
+                  : "bg-surface-container-low text-on-surface"
               }`}
             >
-              <div className="flex min-w-0 items-center gap-2">
-                <span
-                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${
-                    q.done
-                      ? "bg-[#188038] text-white"
-                      : "border border-[#CBD5E1] bg-white text-[#94A3B8]"
-                  }`}
-                >
-                  {q.done ? (
-                    <Check className="h-3 w-3 stroke-[2.4]" aria-hidden="true" />
-                  ) : null}
-                </span>
-                <span className="thai-safe truncate font-medium">
-                  {isTh ? q.titleTh : q.titleEn}
-                </span>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  <span
+                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${
+                      q.done
+                        ? "bg-secondary text-on-secondary"
+                        : "bg-surface-container-lowest text-on-surface-variant"
+                    }`}
+                  >
+                    {q.done ? (
+                      <Check className="h-3 w-3 stroke-[2.5]" aria-hidden="true" />
+                    ) : null}
+                  </span>
+                  <span className="thai-safe truncate font-semibold">
+                    {isTh ? q.titleTh : q.titleEn}
+                  </span>
+                </div>
+
+                {q.id === "checkin" && !q.done ? (
+                  <button
+                    type="button"
+                    onClick={performCheckIn}
+                    className="buzz-btn-honey m3e-morph-pill thai-safe shrink-0 rounded-full px-3 py-1 text-[11px] font-bold shadow-xs"
+                  >
+                    {isTh ? `เช็กอิน +${habitState.nextCheckInReward}` : `Check in +${habitState.nextCheckInReward}`}
+                  </button>
+                ) : (
+                  <span className="tabular-nums shrink-0 font-bold">
+                    {q.progress}/{q.target}
+                  </span>
+                )}
               </div>
 
-              {q.id === "checkin" && !q.done ? (
-                <button
-                  type="button"
-                  onClick={performCheckIn}
-                  className="thai-safe shrink-0 rounded-lg bg-[#0F172A] px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-[#1E293B]"
-                >
-                  {isTh ? `เช็กอิน +${habitState.nextCheckInReward}` : `Check in +${habitState.nextCheckInReward}`}
-                </button>
-              ) : (
-                <span className="tabular-nums shrink-0 font-semibold">
-                  {q.progress}/{q.target}
-                </span>
-              )}
+              <M3eLinearProgressIndicator
+                mode="determinate"
+                variant={q.done ? "flat" : "wavy"}
+                value={Math.min(q.progress, q.target)}
+                max={q.target}
+                className={q.done ? "progress-indicator-success" : "progress-indicator-primary"}
+                aria-label={`${isTh ? q.titleTh : q.titleEn}: ${q.progress} / ${q.target}`}
+              />
             </div>
           ))}
         </div>
@@ -186,18 +226,33 @@ export function DailyQuestsBar() {
 
       {/* Subtle Live Gacha Rare Pull Ticker */}
       {latestRarePull ? (
-        <div className="flex items-center justify-between gap-2 border-t border-[#F1F5F9] pt-2 text-[11px] text-[#64748B]">
-          <p className="thai-safe inline-flex min-w-0 items-center gap-1.5 truncate">
-            <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#9A4A00] stroke-[1.75]" aria-hidden="true" />
+        <div className="flex items-center justify-between gap-2 rounded-2xl bg-surface-container-low px-3 py-2 text-[11px] text-on-surface-variant">
+          <p className="thai-safe inline-flex min-w-0 items-center gap-2 truncate">
+            <UserAvatar
+              src={
+                profile.nickname &&
+                latestRarePull.nickname === profile.nickname
+                  ? profile.avatar_url
+                  : null
+              }
+              name={latestRarePull.nickname}
+              size="xs"
+              frame={
+                profile.nickname &&
+                latestRarePull.nickname === profile.nickname
+                  ? equippedFrame
+                  : null
+              }
+            />
             <span className="truncate">
-              <strong className="font-semibold text-[#0F172A]">
+              <strong className="font-semibold text-on-surface">
                 {latestRarePull.nickname}
               </strong>
               {latestRarePull.university
                 ? ` (${formatUniversityCompact(latestRarePull.university, locale) || latestRarePull.university})`
                 : ""}{" "}
               {isTh ? "เพิ่งสุ่มกาชาได้" : "just pulled"}{" "}
-              <strong className="font-semibold text-[#9A4A00]">
+              <strong className="font-semibold text-on-primary-container">
                 {isTh ? latestRarePull.prizeLabelTh : latestRarePull.prizeLabelEn}
               </strong>
             </span>
@@ -205,7 +260,7 @@ export function DailyQuestsBar() {
           <button
             type="button"
             onClick={openGachaModal}
-            className="thai-safe shrink-0 font-medium text-[#1A73E8] hover:underline"
+            className="m3e-morph-pill thai-safe shrink-0 rounded-full bg-surface-container-lowest px-2.5 py-1 text-[11px] font-bold text-on-surface hover:bg-primary-container hover:text-on-primary-container"
           >
             {isTh ? "สุ่มบ้าง" : "Spin"}
           </button>

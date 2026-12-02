@@ -1,7 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import Link from "next/link";
+import { M3eLinearProgressIndicator } from "@m3e/react/progress-indicator";
+import { M3eShape, type ShapeName } from "@m3e/react/shape";
 import {
   ArrowUpRight,
   Building2,
@@ -13,14 +23,19 @@ import {
   Search,
   Share2,
   Shuffle,
+  Target,
   Trophy,
   User,
   Users,
   X,
 } from "lucide-react";
 import { useLocale } from "@/components/i18n/LocaleContext";
-import { useAppShell } from "@/components/shell/AppShellContext";
+import {
+  getSegPos,
+  M3eShapeMedallion,
+} from "@/components/profile/M3eExpressivePrimitives";
 import { FrameFlairBadge, UserAvatar } from "@/components/shared/UserAvatar";
+import { useAppShell } from "@/components/shell/AppShellContext";
 import { sanitizeAvatarFrameId } from "@/lib/avatar-frames";
 import {
   MYSTERY_DEX_CHAPTERS,
@@ -123,15 +138,22 @@ type FeedTab = "recent" | "scouts";
 
 const PAGE_BATCH_SIZE = 100;
 
+const ROULETTE_SHAPES: ShapeName[] = [
+  "sunny",
+  "12-sided-cookie",
+  "soft-burst",
+  "8-leaf-clover",
+];
+
 const COHORT_STRETCH_GOALS = [
   {
     target: 100,
-    rewardTh: "กรอบ Batch 2 Century + 20 Honey ทุกคน",
-    rewardEn: "Batch 2 Century frame + 20 Honey for all",
+    rewardTh: "กรอบ Century + 20 Honey ทุกคน",
+    rewardEn: "Century frame + 20 Honey for all",
   },
   {
     target: 200,
-    rewardTh: "อีเวนต์แต้ม x2 ตลอดสุดสัปดาห์",
+    rewardTh: "แต้ม x2 ตลอดสุดสัปดาห์",
     rewardEn: "2x points weekend event",
   },
   {
@@ -214,7 +236,7 @@ function StatusDot({ state }: { state: "sealed" | "wanted" | "unlocked" }) {
     return (
       <span
         aria-hidden="true"
-        className="inline-block h-2 w-2 shrink-0 rounded-full bg-[#188038] dark:bg-[#4ADE80]"
+        className="inline-block h-2 w-2 shrink-0 rounded-full bg-secondary"
       />
     );
   }
@@ -229,7 +251,7 @@ function StatusDot({ state }: { state: "sealed" | "wanted" | "unlocked" }) {
   return (
     <span
       aria-hidden="true"
-      className="inline-block h-2 w-2 shrink-0 rounded-full border border-current opacity-45"
+      className="inline-block h-2 w-2 shrink-0 rounded-full bg-on-surface-variant/35"
     />
   );
 }
@@ -263,6 +285,7 @@ export function MysteryDexClient({
     () => dailyWantedIds[0] ?? slots.find((s) => !s.isUnlocked)?.gsaId ?? "",
   );
   const [isRolling, setIsRolling] = useState(false);
+  const [rollShapeStep, setRollShapeStep] = useState(0);
   const rollTimerRef = useRef<number | null>(null);
 
   // Native <dialog> Poster & Hunt Studio state
@@ -298,10 +321,6 @@ export function MysteryDexClient({
   );
   const lockedCount = lockedSlots.length;
   const nextMilestone = getNextCohortMilestone(unlockedCount, totalCount);
-  const milestonePct = Math.min(
-    100,
-    Math.max(4, Math.round((unlockedCount / Math.max(1, nextMilestone)) * 100)),
-  );
   const totalPct =
     totalCount > 0 ? Math.round((unlockedCount / totalCount) * 100) : 0;
 
@@ -575,7 +594,7 @@ export function MysteryDexClient({
     }
   }, []);
 
-  // Mechanical Mystery Target Roulette — rolls real sealed codes to eliminate choice paralysis
+  // Mechanical Mystery Target Roulette — rolls real sealed codes + M3E shape morphing
   const handleRollMysteryTarget = useCallback(
     (openModalOnLand = false) => {
       if (lockedSlots.length === 0 || isRolling) return;
@@ -609,6 +628,7 @@ export function MysteryDexClient({
 
       const tick = () => {
         current += 1;
+        setRollShapeStep((s) => s + 1);
         if (current >= steps) {
           setFeaturedTargetId(finalChoice.gsaId);
           setIsRolling(false);
@@ -847,15 +867,25 @@ export function MysteryDexClient({
   };
 
   const latestUnlock = recentUnlocks[0] ?? null;
+  const rouletteShape: ShapeName = isRolling
+    ? ROULETTE_SHAPES[rollShapeStep % ROULETTE_SHAPES.length]
+    : featuredTargetSlot?.isDailyWanted
+      ? "12-sided-cookie"
+      : "6-sided-cookie";
+
+  const recentFeedSlice = recentUnlocks.slice(0, 6);
+  const topScoutsSlice = topScouts.slice(0, 6);
 
   return (
-    <div className="flex flex-col gap-10 pb-14">
-      {/* STAGE 1: Editorial Scarcity Hero + Live Interactive Collector Card Stage */}
-      <section className="gsa-dex-hero-enter gsa-dex-stage relative overflow-hidden rounded-3xl border p-6 sm:p-8">
-        <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
-          {/* Left Column: Real Presence + Clear Scarcity Headline + 2 Actions + Batch Stretch Goals */}
-          <div className="flex flex-col gap-6 lg:col-span-7">
-            {/* Live Cohort Presence Face Stack */}
+    <div className="flex flex-col gap-6 pb-14 sm:gap-8">
+      {/* =================================================================
+          STAGE 1: M3 Expressive Hero + Interactive Target Roulette
+         ================================================================= */}
+      <section className="gsa-dex-hero-enter gsa-dex-stage relative overflow-hidden rounded-[32px] bg-surface-container-lowest p-5 sm:p-8">
+        <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-12 lg:gap-8">
+          {/* Left Column */}
+          <div className="flex flex-col gap-5 lg:col-span-7">
+            {/* Live Cohort Face Stack + Tonal Seat Pill */}
             <div className="flex flex-wrap items-center gap-3">
               {recentUnlocks.length > 0 ? (
                 <div className="flex items-center -space-x-2">
@@ -866,76 +896,100 @@ export function MysteryDexClient({
                       name={member.nickname}
                       size="xs"
                       frame={sanitizeAvatarFrameId(member.avatarFrame)}
-                      className="ring-2 ring-white"
+                      className="ring-2 ring-surface-container-lowest"
                     />
                   ))}
                 </div>
               ) : null}
-              <p className="thai-safe tabular-nums text-xs font-medium text-[#475569]">
-                {isTh
-                  ? `เข้าสมุดรุ่นแล้ว ${unlockedCount.toLocaleString()} / ${totalCount.toLocaleString()} คน · เหลืออีก ${lockedCount.toLocaleString()} ที่นั่ง`
-                  : `${unlockedCount.toLocaleString()} / ${totalCount.toLocaleString()} unlocked · ${lockedCount.toLocaleString()} seats left`}
-              </p>
+              <span className="thai-safe tabular-nums inline-flex items-center gap-2 rounded-full bg-surface-container-low px-3.5 py-1.5 text-xs font-bold text-on-surface-variant">
+                <span>
+                  {unlockedCount.toLocaleString()}/{totalCount.toLocaleString()}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  {isTh
+                    ? `เหลือ ${lockedCount.toLocaleString()} ที่นั่ง`
+                    : `${lockedCount.toLocaleString()} seats left`}
+                </span>
+              </span>
             </div>
 
-            <div>
-              <h1 className="thai-safe text-2xl font-semibold leading-[1.18] text-[#0F172A] sm:text-4xl">
-                {isTh
-                  ? `ตามหาอีก ${lockedCount.toLocaleString()} คนในรุ่นให้ครบสมุด`
-                  : `Find the remaining ${lockedCount.toLocaleString()} Batch 2 peers`}
-              </h1>
-              <p className="thai-safe mt-3 max-w-xl text-sm leading-relaxed text-[#475569] sm:text-base">
-                {isTh
-                  ? `โควต้ารุ่น Batch 2 มีแค่ ${totalCount} ที่นั่ง ใครตามเพื่อนเข้ามาก่อนรับ +${SCOUT_UNLOCK_POINTS} แต้มถาวรทันที (ไม่ติดเพดาน) ทั้งคะแนนส่วนตัวและคะแนนรวมมหาลัย`
-                  : `Batch 2 is capped at ${totalCount} seats. Every peer who unlocks through your link awards +${SCOUT_UNLOCK_POINTS} permanent league and campus points.`}
-              </p>
+            {/* Expressive Medallion + Display Headline */}
+            <div className="flex items-start gap-4">
+              <M3eShapeMedallion
+                shape="12-sided-cookie"
+                hoverShape="very-sunny"
+                size={52}
+                containerColor="#FBBC04"
+                color="#2B1D00"
+              >
+                <Radar className="h-6 w-6 stroke-[2]" aria-hidden="true" />
+              </M3eShapeMedallion>
+
+              <div className="min-w-0 flex-1">
+                <h1 className="thai-safe text-2xl font-extrabold leading-[1.15] text-on-surface sm:text-4xl">
+                  {isTh
+                    ? `ตามหาอีก ${lockedCount.toLocaleString()} คนในรุ่นให้ครบสมุด`
+                    : `Find the remaining ${lockedCount.toLocaleString()} Batch 2 peers`}
+                </h1>
+                <p className="thai-safe mt-2 max-w-xl text-sm font-medium text-on-surface-variant">
+                  {isTh
+                    ? `เพื่อนเปิดช่องผ่านลิงก์คุณ รับทันที +${SCOUT_UNLOCK_POINTS} แต้มถาวรทั้งคุณและมหาลัย`
+                    : `Earn +${SCOUT_UNLOCK_POINTS} permanent league & campus points for every peer who joins via your link.`}
+                </p>
+              </div>
             </div>
 
-            {/* Primary & Secondary Actions (Verb + Object) */}
-            <div className="flex flex-wrap items-center gap-3">
+            {/* Primary & Secondary Actions */}
+            <div className="flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
                 onClick={() => handleRollMysteryTarget(true)}
                 disabled={lockedCount === 0}
-                className="taste-btn thai-safe inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl bg-[#1A73E8] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#1557B0] disabled:opacity-50"
+                className="buzz-btn-honey m3e-morph-pill thai-safe inline-flex min-h-[48px] cursor-pointer items-center gap-2 rounded-full px-6 text-sm font-bold shadow-xs disabled:opacity-50"
               >
-                <Shuffle className="h-4 w-4 stroke-[1.75]" aria-hidden="true" />
+                <Shuffle className="h-4 w-4 stroke-[2.2]" aria-hidden="true" />
                 <span>
-                  {isTh ? "สุ่มรหัสตามหาเลย" : "Roll a mystery target"}
+                  {isTh ? "สุ่มรหัสตามหาเลย" : "Roll mystery target"}
                 </span>
               </button>
 
               <button
                 type="button"
                 onClick={handleShareDexStory}
-                className="taste-btn thai-safe inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-[#CBD5E1] bg-white px-5 text-sm font-medium text-[#0F172A] transition-colors hover:bg-[#F8FAFC]"
+                className="m3e-morph-pill thai-safe inline-flex min-h-[48px] cursor-pointer items-center gap-2 rounded-full bg-surface-container-low px-5 text-sm font-bold text-on-surface hover:bg-surface-container"
               >
-                <Share2 className="h-4 w-4 stroke-[1.75] text-[#475569]" aria-hidden="true" />
+                <Share2
+                  className="h-4 w-4 stroke-[2] text-on-surface-variant"
+                  aria-hidden="true"
+                />
                 <span>
-                  {isTh ? "แชร์ยอดรุ่นลงสตอรี่" : "Share album to Story"}
+                  {isTh ? "แชร์ยอดรุ่นลงสตอรี่" : "Share to Story"}
                 </span>
               </button>
             </div>
 
-            {/* Cohort Progress Bar + Community Stretch Goals (100 / 200 / 300) */}
-            <div className="flex flex-col gap-3 border-t border-[#E2E8F0] pt-5">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <span className="thai-safe text-xs font-semibold text-[#0F172A]">
+            {/* Cohort Progress + M3E Wavy Progress + 3 Tonal Stretch Goal Tiles */}
+            <div className="flex flex-col gap-3 rounded-[24px] bg-surface-container-low p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="thai-safe text-xs font-bold text-on-surface">
                   {isTh
-                    ? `รางวัลปลดล็อกทั้งรุ่น · เป้าถัดไป ${nextMilestone} คน`
-                    : `Cohort stretch goals · Next at ${nextMilestone} seats`}
+                    ? `เป้าปลดล็อกทั้งรุ่น · ถัดไป ${nextMilestone} คน`
+                    : `Cohort stretch goals · Next ${nextMilestone}`}
                 </span>
-                <span className="font-mono tabular-nums text-xs text-[#64748B]">
+                <span className="tabular-nums rounded-full bg-surface-container-lowest px-2.5 py-0.5 text-xs font-bold text-on-surface-variant">
                   {unlockedCount}/{nextMilestone} ({totalPct}%)
                 </span>
               </div>
 
-              <div className="h-2 w-full overflow-hidden rounded-full bg-[#F1F5F9]">
-                <div
-                  className="h-full rounded-full bg-[#1A73E8] transition-[width] duration-300"
-                  style={{ width: `${milestonePct}%` }}
-                />
-              </div>
+              <M3eLinearProgressIndicator
+                mode="determinate"
+                variant="wavy"
+                value={unlockedCount}
+                max={Math.max(1, nextMilestone)}
+                className="progress-indicator-primary w-full"
+                aria-label={`${unlockedCount} / ${nextMilestone}`}
+              />
 
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                 {COHORT_STRETCH_GOALS.map((goal) => {
@@ -943,19 +997,19 @@ export function MysteryDexClient({
                   return (
                     <div
                       key={goal.target}
-                      className={`flex flex-col gap-1 rounded-xl border px-3 py-2.5 ${
+                      className={`flex flex-col gap-1 rounded-[18px] px-3.5 py-2.5 ${
                         reached
-                          ? "border-[#188038]/35 bg-[#E6F4EA]"
-                          : "border-[#E2E8F0] bg-[#F8FAFC]"
+                          ? "bg-secondary-container text-on-secondary-container"
+                          : "bg-surface-container-lowest text-on-surface"
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono tabular-nums text-xs font-semibold text-[#0F172A]">
+                        <span className="tabular-nums text-xs font-extrabold">
                           {goal.target} {isTh ? "คน" : "seats"}
                         </span>
                         <StatusDot state={reached ? "unlocked" : "sealed"} />
                       </div>
-                      <p className="thai-safe text-xs leading-snug text-[#475569]">
+                      <p className="thai-safe text-xs opacity-80">
                         {isTh ? goal.rewardTh : goal.rewardEn}
                       </p>
                     </div>
@@ -965,36 +1019,18 @@ export function MysteryDexClient({
             </div>
           </div>
 
-          {/* Right Column: Interactive Collector Showcase (Real Active Target + Latest Unlock + Your Card) */}
+          {/* Right Column: Inverse Surface Roulette Dossier + 2 Bento Tiles */}
           <div className="flex flex-col gap-3 lg:col-span-5">
             {featuredTargetSlot ? (
-              <div className="gsa-dex-dossier relative flex flex-col justify-between gap-5 overflow-hidden rounded-2xl border p-6">
-                {/* Precision corner hairlines */}
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute left-3 top-3 h-3 w-3 border-l border-t border-white/25"
-                />
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute right-3 top-3 h-3 w-3 border-r border-t border-white/25"
-                />
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute bottom-3 left-3 h-3 w-3 border-b border-l border-white/25"
-                />
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute bottom-3 right-3 h-3 w-3 border-b border-r border-white/25"
-                />
-
+              <div className="gsa-dex-dossier relative flex flex-col justify-between gap-5 overflow-hidden rounded-[28px] bg-inverse-surface p-6 text-inverse-on-surface">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-2 font-mono tabular-nums text-xs text-slate-300">
+                  <span className="inline-flex items-center gap-2 text-xs font-bold text-inverse-on-surface/80">
                     <StatusDot
                       state={
                         featuredTargetSlot.isDailyWanted ? "wanted" : "sealed"
                       }
                     />
-                    <span>
+                    <span className="thai-safe">
                       {featuredTargetSlot.isDailyWanted
                         ? isTh
                           ? "เป้ารายวันวันนี้"
@@ -1004,7 +1040,7 @@ export function MysteryDexClient({
                           : "Active target"}
                     </span>
                   </span>
-                  <span className="font-mono tabular-nums rounded-md bg-[#FBBC04]/15 px-2 py-0.5 text-xs font-semibold text-[#FBBC04]">
+                  <span className="tabular-nums rounded-full bg-[#FBBC04] px-2.5 py-0.5 text-xs font-extrabold text-[#2B1D00]">
                     +
                     {featuredTargetSlot.isDailyWanted
                       ? SCOUT_DAILY_BOUNTY_TOTAL
@@ -1013,21 +1049,43 @@ export function MysteryDexClient({
                   </span>
                 </div>
 
-                <div className="flex flex-col items-center py-3 text-center">
-                  <div className="flex h-16 w-16 items-center justify-center rounded-full border border-dashed border-white/25 bg-white/5 text-slate-300">
-                    <User className="h-7 w-7 stroke-[1.5]" aria-hidden="true" />
-                  </div>
-                  <p className="font-mono tabular-nums mt-4 text-3xl font-semibold tracking-wide text-white">
+                <div className="flex flex-col items-center py-2 text-center">
+                  <span
+                    className="m3e-shape-host relative inline-flex shrink-0 items-center justify-center"
+                    style={{ width: "76px", height: "76px" }}
+                    aria-hidden="true"
+                  >
+                    <M3eShape
+                      name={rouletteShape}
+                      className="block h-full w-full"
+                      style={
+                        {
+                          "--m3e-shape-size": "76px",
+                          "--m3e-shape-container-color": "#FBBC04",
+                          color: "#2B1D00",
+                        } as CSSProperties
+                      }
+                    >
+                      <span
+                        className="absolute inset-0 flex items-center justify-center"
+                        style={{ color: "#2B1D00" }}
+                      >
+                        <User className="h-7 w-7 stroke-[2]" aria-hidden="true" />
+                      </span>
+                    </M3eShape>
+                  </span>
+
+                  <p className="font-mono tabular-nums mt-3 text-3xl font-extrabold tracking-wide text-inverse-on-surface">
                     {featuredTargetSlot.gsaId}
                   </p>
-                  <p className="thai-safe mt-1 text-xs text-slate-400">
+                  <p className="thai-safe mt-1 text-xs font-medium text-inverse-on-surface/75">
                     {isRolling
                       ? isTh
                         ? "กำลังสุ่มรหัสที่ยังว่าง..."
                         : "Rolling sealed seats..."
                       : isTh
-                        ? "ยังไม่ทราบตัวตน · ส่งใบประกาศตามหาลงกลุ่มรุ่นได้เลย"
-                        : "Identity hidden · Drop the wanted card in OpenChat"}
+                        ? "สร้างใบประกาศตามหาลงกลุ่มรุ่นได้เลย"
+                        : "Drop this wanted card in OpenChat"}
                   </p>
                 </div>
 
@@ -1038,25 +1096,25 @@ export function MysteryDexClient({
                       setInviteTone("group");
                       setSelectedSlot(featuredTargetSlot);
                     }}
-                    className="thai-safe inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#FBBC04] px-4 text-xs font-semibold text-[#1F1604] transition-colors hover:bg-[#F5B400]"
+                    className="buzz-btn-honey m3e-morph-pill thai-safe inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-full px-4 text-xs font-bold shadow-xs"
                   >
-                    <span>{isTh ? "เปิดใบประกาศตามหา" : "Open wanted card"}</span>
-                    <ArrowUpRight className="h-4 w-4 stroke-[1.75]" aria-hidden="true" />
+                    <span>{isTh ? "เปิดใบประกาศ" : "Open poster"}</span>
+                    <ArrowUpRight className="h-4 w-4 stroke-[2.2]" aria-hidden="true" />
                   </button>
                   <button
                     type="button"
                     onClick={() => handleRollMysteryTarget(false)}
                     disabled={isRolling || lockedCount <= 1}
-                    className="thai-safe inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-4 text-xs font-medium text-white transition-colors hover:bg-white/10 disabled:opacity-45"
+                    className="m3e-morph-pill thai-safe inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-full bg-inverse-on-surface/12 px-4 text-xs font-bold text-inverse-on-surface hover:bg-inverse-on-surface/20 disabled:opacity-45"
                   >
-                    <Shuffle className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
-                    <span>{isTh ? "สุ่มรหัสอื่น" : "Roll another"}</span>
+                    <Shuffle className="h-4 w-4 stroke-[2]" aria-hidden="true" />
+                    <span>{isTh ? "สุ่มรหัสอื่น" : "Roll again"}</span>
                   </button>
                 </div>
               </div>
             ) : null}
 
-            {/* Two Real Companion Preview Cards (Latest Unlocked + Your Scout Card) */}
+            {/* 2 Companion Bento Tiles */}
             <div className="grid grid-cols-2 gap-3">
               {latestUnlock ? (
                 <button
@@ -1065,9 +1123,9 @@ export function MysteryDexClient({
                     const matched = slotById.get(latestUnlock.gsaId);
                     if (matched) setSelectedSlot(matched);
                   }}
-                  className="gsa-dex-unlocked-card flex min-h-[104px] cursor-pointer flex-col justify-between rounded-2xl border p-4 text-left"
+                  className="m3e-morph-tile flex min-h-[104px] cursor-pointer flex-col justify-between rounded-[24px] bg-surface-container-low p-4 text-left hover:bg-surface-container"
                 >
-                  <div className="flex items-center justify-between gap-1 text-xs text-[#64748B]">
+                  <div className="flex items-center justify-between gap-1 text-xs font-bold text-on-surface-variant">
                     <span className="thai-safe truncate">
                       {isTh ? "เปิดล่าสุด" : "Latest unlock"}
                     </span>
@@ -1081,10 +1139,10 @@ export function MysteryDexClient({
                       frame={sanitizeAvatarFrameId(latestUnlock.avatarFrame)}
                     />
                     <div className="min-w-0">
-                      <p className="thai-safe truncate text-xs font-semibold text-[#0F172A]">
+                      <p className="thai-safe truncate text-xs font-bold text-on-surface">
                         {latestUnlock.nickname}
                       </p>
-                      <p className="font-mono tabular-nums truncate text-[11px] text-[#64748B]">
+                      <p className="font-mono tabular-nums truncate text-[11px] text-on-surface-variant">
                         {latestUnlock.gsaId}
                       </p>
                     </div>
@@ -1092,31 +1150,27 @@ export function MysteryDexClient({
                 </button>
               ) : null}
 
-              <div className="flex min-h-[104px] flex-col justify-between rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
-                <div className="flex items-center justify-between gap-1 text-xs text-[#64748B]">
-                  <span className="thai-safe">
-                    {isTh ? "สถิตินักตามหาของคุณ" : "Your scout score"}
-                  </span>
-                </div>
-                <div className="mt-2 flex items-baseline justify-between gap-2">
-                  <div>
-                    <p className="font-mono tabular-nums text-xl font-semibold text-[#1A73E8]">
-                      +{myScoutPoints.toLocaleString()}
-                    </p>
-                    <p className="thai-safe text-[11px] text-[#64748B]">
-                      {isTh
-                        ? `ชวนแล้ว ${myRecruitCount} คน${
-                            myChainSecondGenCount > 0
-                              ? ` · ขยายต่อ +${myChainSecondGenCount}`
-                              : ""
-                          }`
-                        : `${myRecruitCount} direct${
-                            myChainSecondGenCount > 0
-                              ? ` · +${myChainSecondGenCount} chain`
-                              : ""
-                          }`}
-                    </p>
-                  </div>
+              <div className="flex min-h-[104px] flex-col justify-between rounded-[24px] bg-primary-container/65 p-4 text-on-primary-container">
+                <span className="thai-safe text-xs font-bold">
+                  {isTh ? "คะแนนตามหารุ่น" : "Your scout score"}
+                </span>
+                <div className="mt-2">
+                  <p className="font-mono tabular-nums text-2xl font-extrabold">
+                    +{myScoutPoints.toLocaleString()}
+                  </p>
+                  <p className="thai-safe text-[11px] font-medium opacity-80">
+                    {isTh
+                      ? `ชวนตรง ${myRecruitCount} คน${
+                          myChainSecondGenCount > 0
+                            ? ` · ต่อ ${myChainSecondGenCount}`
+                            : ""
+                        }`
+                      : `${myRecruitCount} direct${
+                          myChainSecondGenCount > 0
+                            ? ` · +${myChainSecondGenCount} chain`
+                            : ""
+                        }`}
+                  </p>
                 </div>
               </div>
             </div>
@@ -1124,27 +1178,35 @@ export function MysteryDexClient({
         </div>
       </section>
 
-      {/* STAGE 2: Today's 3 Shared Daily Wanted Dossiers (+50 pts) */}
+      {/* =================================================================
+          STAGE 2: Today's 3 Shared Daily Wanted (+50 pts)
+         ================================================================= */}
       <section className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-end justify-between gap-2">
-          <div>
-            <h2 className="thai-safe text-lg font-semibold text-[#0F172A]">
-              {isTh
-                ? `ประกาศตามหาด่วนวันนี้ · 3 รหัส (+${SCOUT_DAILY_BOUNTY_TOTAL} แต้ม)`
-                : `Today's 3 wanted codes (+${SCOUT_DAILY_BOUNTY_TOTAL} pts)`}
-            </h2>
-            <p className="thai-safe mt-1 text-sm text-[#475569]">
-              {isTh
-                ? "ทุกคนทั้งประเทศเห็น 3 รหัสเดียวกันในวันนี้ ใครส่งลิงก์ให้เจ้าของรหัสเข้ามาก่อนรับโบนัส +50 แต้มทันที"
-                : "Everyone across Thailand hunts the same 3 codes today. First scout to unlock each wins +50 pts."}
-            </p>
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+          <div className="flex items-center gap-3">
+            <M3eShapeMedallion
+              shape="sunny"
+              size={36}
+              containerColor="#FBBC04"
+              color="#2B1D00"
+            >
+              <Target className="h-4 w-4 stroke-[2.2]" aria-hidden="true" />
+            </M3eShapeMedallion>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="thai-safe text-lg font-extrabold text-on-surface">
+                {isTh ? "เป้ารายวันวันนี้" : "Today's 3 wanted codes"}
+              </h2>
+              <span className="tabular-nums rounded-full bg-[#FBBC04] px-2.5 py-0.5 text-xs font-extrabold text-[#2B1D00]">
+                +{SCOUT_DAILY_BOUNTY_TOTAL} pts
+              </span>
+            </div>
           </div>
-          <span className="font-mono tabular-nums text-xs text-[#64748B]">
+          <span className="font-mono tabular-nums rounded-full bg-surface-container-low px-3 py-1 text-xs font-bold text-on-surface-variant">
             {bangkokDate}
           </span>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
           {dailyWantedSlots.map((slot) => {
             if (slot.isUnlocked) {
               return (
@@ -1152,15 +1214,15 @@ export function MysteryDexClient({
                   key={slot.gsaId}
                   type="button"
                   onClick={() => setSelectedSlot(slot)}
-                  className="gsa-dex-unlocked-card flex min-h-[144px] cursor-pointer flex-col justify-between rounded-2xl border border-[#188038]/40 p-5 text-left"
+                  className="m3e-morph-tile flex min-h-[144px] cursor-pointer flex-col justify-between rounded-[26px] bg-secondary-container/75 p-5 text-left text-on-secondary-container hover:bg-secondary-container"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 font-mono tabular-nums text-xs font-medium text-[#188038]">
+                    <span className="inline-flex items-center gap-1.5 font-mono tabular-nums text-xs font-bold">
                       <StatusDot state="unlocked" />
                       <span>{slot.gsaId}</span>
                     </span>
-                    <span className="thai-safe rounded-md bg-[#E6F4EA] px-2 py-0.5 text-xs font-medium text-[#137333]">
-                      {isTh ? "เจอตัวแล้ว" : "Found"}
+                    <span className="thai-safe rounded-full bg-secondary px-2.5 py-0.5 text-[11px] font-bold text-on-secondary">
+                      {isTh ? "เจอแล้ว" : "Found"}
                     </span>
                   </div>
 
@@ -1173,14 +1235,14 @@ export function MysteryDexClient({
                       seatNumber={slot.foundingSeatNumber}
                     />
                     <div className="min-w-0">
-                      <p className="thai-safe truncate text-sm font-semibold text-[#0F172A]">
+                      <p className="thai-safe truncate text-sm font-bold">
                         {slot.nickname}
                       </p>
-                      <p className="thai-safe truncate text-xs text-[#64748B]">
+                      <p className="thai-safe truncate text-xs opacity-80">
                         {slot.discoveredByNickname
                           ? isTh
-                            ? `ปลดล็อกโดย ${slot.discoveredByNickname}`
-                            : `Found by ${slot.discoveredByNickname}`
+                            ? `โดย ${slot.discoveredByNickname}`
+                            : `By ${slot.discoveredByNickname}`
                           : formatUniversityCompact(slot.university ?? "", locale) ||
                             slot.university ||
                             "GSA Batch 2"}
@@ -1199,37 +1261,42 @@ export function MysteryDexClient({
                   setInviteTone("group");
                   setSelectedSlot(slot);
                 }}
-                className="gsa-dex-dossier flex min-h-[144px] cursor-pointer flex-col justify-between rounded-2xl border p-5 text-left"
+                className="m3e-morph-tile flex min-h-[144px] cursor-pointer flex-col justify-between rounded-[26px] bg-surface-container-lowest p-5 text-left ring-inset ring-2 ring-[#FBBC04] hover:bg-surface-container-low"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-2 font-mono tabular-nums text-xs text-slate-400">
+                  <span className="inline-flex items-center gap-2 font-mono tabular-nums text-xs font-bold text-on-surface-variant">
                     <StatusDot state="wanted" />
                     <span>#{slot.slotNumber}</span>
                   </span>
-                  <span className="font-mono tabular-nums text-xs font-semibold text-[#FBBC04]">
+                  <span className="tabular-nums rounded-full bg-honey-container px-2.5 py-0.5 text-xs font-extrabold text-on-honey-container">
                     +{SCOUT_DAILY_BOUNTY_TOTAL} pts
                   </span>
                 </div>
 
                 <div className="my-3 flex items-center justify-between gap-3">
                   <div>
-                    <p className="font-mono tabular-nums text-xl font-semibold text-white">
+                    <p className="font-mono tabular-nums text-xl font-extrabold text-on-surface">
                       {slot.gsaId}
                     </p>
-                    <p className="thai-safe mt-0.5 text-xs text-slate-400">
-                      {isTh ? "ยังไม่ทราบตัวตน" : "Identity sealed"}
+                    <p className="thai-safe mt-0.5 text-xs font-medium text-on-surface-variant">
+                      {isTh ? "ยังไม่เปิดช่อง" : "Identity sealed"}
                     </p>
                   </div>
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-dashed border-white/25 bg-white/5 text-slate-300">
-                    <User className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
-                  </span>
+                  <M3eShapeMedallion
+                    shape="12-sided-cookie"
+                    size={42}
+                    containerColor="#FBBC04"
+                    color="#2B1D00"
+                  >
+                    <User className="h-4 w-4 stroke-[2]" aria-hidden="true" />
+                  </M3eShapeMedallion>
                 </div>
 
-                <div className="flex items-center justify-between border-t border-white/10 pt-3 text-xs font-medium text-slate-200">
+                <div className="flex items-center justify-between text-xs font-bold text-primary">
                   <span className="thai-safe">
-                    {isTh ? "สร้างใบประกาศและลิงก์ตามหา" : "Create wanted card & link"}
+                    {isTh ? "เปิดใบประกาศ & ลิงก์" : "Create wanted card"}
                   </span>
-                  <ArrowUpRight className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
+                  <ArrowUpRight className="h-4 w-4 stroke-[2]" aria-hidden="true" />
                 </div>
               </button>
             );
@@ -1237,45 +1304,44 @@ export function MysteryDexClient({
         </div>
       </section>
 
-      {/* STAGE 3: Conversation Starters — Recruitment Chain Tree + Live Campus Roll Call */}
+      {/* =================================================================
+          STAGE 3: Split Bento — Live Feed / Top Scouts + Campus Roll Call
+         ================================================================= */}
       <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        {/* Left (7 cols): Live Discovery Feed, Top Scouts & Your Recruitment Chain */}
-        <div className="flex flex-col gap-5 rounded-2xl border border-[#E2E8F0] bg-white p-6 lg:col-span-7">
+        {/* Left (7 cols): Live Discovery Feed, Top Scouts & Recruitment Chain */}
+        <div className="flex flex-col gap-4 rounded-[28px] bg-surface-container-lowest p-5 sm:p-6 lg:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="thai-safe text-base font-semibold text-[#0F172A]">
-                {isTh ? "ความเคลื่อนไหวและสายตามหารุ่น" : "Live discoveries and scout chain"}
-              </h2>
-              <p className="thai-safe mt-0.5 text-xs text-[#64748B]">
-                {isTh
-                  ? "ชวนเพื่อนเข้ามาเป็นทอดๆ ครบ 2 คนปลดล็อกกรอบ Squad Recruiter ทันที"
-                  : "Recruit peers in a chain — 2 verified unlocks earn the Squad Recruiter frame."}
-              </p>
-            </div>
+            <h2 className="thai-safe text-base font-extrabold text-on-surface">
+              {isTh ? "ความเคลื่อนไหวรุ่น" : "Live cohort feed"}
+            </h2>
 
             <div
-              className="flex items-center gap-1 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-1"
-              role="group"
+              className="flex items-center gap-1 rounded-full bg-surface-container p-1"
+              role="tablist"
               aria-label="Discovery view"
             >
               <button
                 type="button"
+                role="tab"
+                aria-selected={feedTab === "recent"}
                 onClick={() => setFeedTab("recent")}
-                className={`thai-safe min-h-[34px] cursor-pointer rounded-lg px-3 text-xs font-medium transition-colors ${
+                className={`m3e-morph-pill thai-safe min-h-[36px] cursor-pointer rounded-full px-3.5 text-xs font-bold ${
                   feedTab === "recent"
-                    ? "bg-white text-[#0F172A] shadow-xs"
-                    : "text-[#475569] hover:text-[#0F172A]"
+                    ? "bg-[#FBBC04] text-[#2B1D00] shadow-xs"
+                    : "text-on-surface-variant hover:text-on-surface"
                 }`}
               >
                 {isTh ? "เปิดช่องล่าสุด" : "Recent unlocks"}
               </button>
               <button
                 type="button"
+                role="tab"
+                aria-selected={feedTab === "scouts"}
                 onClick={() => setFeedTab("scouts")}
-                className={`thai-safe min-h-[34px] cursor-pointer rounded-lg px-3 text-xs font-medium transition-colors ${
+                className={`m3e-morph-pill thai-safe min-h-[36px] cursor-pointer rounded-full px-3.5 text-xs font-bold ${
                   feedTab === "scouts"
-                    ? "bg-white text-[#0F172A] shadow-xs"
-                    : "text-[#475569] hover:text-[#0F172A]"
+                    ? "bg-[#FBBC04] text-[#2B1D00] shadow-xs"
+                    : "text-on-surface-variant hover:text-on-surface"
                 }`}
               >
                 {isTh ? `ยอดนักตามหา (${topScouts.length})` : `Top scouts (${topScouts.length})`}
@@ -1283,30 +1349,33 @@ export function MysteryDexClient({
             </div>
           </div>
 
-          {/* Personal Chain Ripple Strip (Gen 1 -> Gen 2) */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3.5">
+          {/* Personal Chain Ripple Strip */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[22px] bg-surface-container-low px-4 py-3.5">
             <div className="flex min-w-0 items-center gap-3">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#E8F0FE] text-[#1A73E8]">
-                <GitBranch className="h-4 w-4 stroke-[1.75]" aria-hidden="true" />
-              </span>
+              <M3eShapeMedallion
+                shape="4-leaf-clover"
+                size={38}
+                containerColor="#FBBC04"
+                color="#2B1D00"
+              >
+                <GitBranch className="h-4 w-4 stroke-[2]" aria-hidden="true" />
+              </M3eShapeMedallion>
               <div className="min-w-0">
-                <p className="thai-safe text-xs font-semibold text-[#0F172A]">
+                <p className="thai-safe text-xs font-bold text-on-surface">
                   {myDirectRecruits.length > 0
                     ? isTh
-                      ? `สายชวนของคุณ: ชวนตรง ${myDirectRecruits.length} คน · เพื่อนชวนต่ออีก ${myChainSecondGenCount} คน`
-                      : `Your chain: ${myDirectRecruits.length} direct · ${myChainSecondGenCount} second-gen`
+                      ? `สายชวนของคุณ: ตรง ${myDirectRecruits.length} · ต่อ ${myChainSecondGenCount}`
+                      : `Your chain: ${myDirectRecruits.length} direct · ${myChainSecondGenCount} gen-2`
                     : isTh
-                      ? "สายชวนของคุณยังไม่เริ่ม (0/2 คนสู่กรอบ Squad Recruiter)"
-                      : "Start your chain (0/2 unlocks for Squad Recruiter frame)"}
+                      ? "สายชวน 0/2 สู่กรอบ Squad Recruiter"
+                      : "0/2 recruits for Squad Recruiter frame"}
                 </p>
-                <p className="thai-safe mt-0.5 text-xs text-[#64748B]">
+                <p className="thai-safe mt-0.5 truncate text-xs text-on-surface-variant">
                   {myDirectRecruits.length > 0
-                    ? isTh
-                      ? `สมาชิกในสาย: ${myDirectRecruits.map((r) => r.nickname).slice(0, 4).join(", ")}`
-                      : `Chain peers: ${myDirectRecruits.map((r) => r.nickname).slice(0, 4).join(", ")}`
+                    ? myDirectRecruits.map((r) => r.nickname).slice(0, 4).join(", ")
                     : isTh
-                      ? "กดสุ่มรหัสหรือแตะช่องเงาด้านล่าง เพื่อสร้างใบประกาศตามหาลงกลุ่มรุ่น"
-                      : "Roll a code or tap any sealed slot below to drop a wanted card."}
+                      ? "ส่งลิงก์หรือสุ่มรหัสให้เพื่อนเข้าสมุดรุ่น"
+                      : "Share a wanted link to start your chain"}
                 </p>
               </div>
             </div>
@@ -1320,17 +1389,17 @@ export function MysteryDexClient({
                     name={r.nickname}
                     size="xs"
                     frame={sanitizeAvatarFrameId(r.avatarFrame)}
-                    className="ring-2 ring-white"
+                    className="ring-2 ring-surface-container-low"
                   />
                 ))}
               </div>
             ) : null}
           </div>
 
-          {/* Tab Content: Recent Unlocks vs Top Scouts */}
+          {/* Segmented Tab Panels */}
           {feedTab === "recent" ? (
-            <ul className="divide-y divide-[#F1F5F9]" role="list">
-              {recentUnlocks.slice(0, 6).map((item) => {
+            <ul className="flex flex-col gap-[3px]" role="list">
+              {recentFeedSlice.map((item, idx) => {
                 const shortUni =
                   formatUniversityCompact(item.university, locale) ||
                   item.university;
@@ -1338,11 +1407,13 @@ export function MysteryDexClient({
                   <li key={item.gsaId}>
                     <button
                       type="button"
+                      data-seg-pos={getSegPos(idx, recentFeedSlice.length)}
+                      data-seg-interactive="true"
                       onClick={() => {
                         const matched = slotById.get(item.gsaId);
                         if (matched) setSelectedSlot(matched);
                       }}
-                      className="flex min-h-[56px] w-full cursor-pointer items-center justify-between gap-3 py-2.5 text-left transition-colors hover:bg-[#F8FAFC]"
+                      className="m3e-segmented-tile flex min-h-[60px] w-full cursor-pointer items-center justify-between gap-3 bg-surface-container-low px-4 py-2.5 text-left hover:bg-surface-container"
                     >
                       <div className="flex min-w-0 items-center gap-3">
                         <UserAvatar
@@ -1354,31 +1425,31 @@ export function MysteryDexClient({
                         />
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="thai-safe truncate text-sm font-medium text-[#0F172A]">
+                            <span className="thai-safe truncate text-sm font-bold text-on-surface">
                               {item.nickname}
                             </span>
-                            <span className="font-mono tabular-nums text-xs text-[#64748B]">
+                            <span className="font-mono tabular-nums text-xs text-on-surface-variant">
                               {item.gsaId}
                             </span>
                           </div>
-                          <p className="thai-safe truncate text-xs text-[#64748B]">
+                          <p className="thai-safe truncate text-xs text-on-surface-variant">
                             {shortUni}
                             {item.discoveredByNickname
                               ? isTh
-                                ? ` · ตามเจอโดย ${item.discoveredByNickname}`
-                                : ` · found by ${item.discoveredByNickname}`
+                                ? ` · โดย ${item.discoveredByNickname}`
+                                : ` · by ${item.discoveredByNickname}`
                               : ""}
                           </p>
                         </div>
                       </div>
 
                       {item.discoveredByNickname ? (
-                        <span className="font-mono tabular-nums shrink-0 rounded-md bg-[#E8F0FE] px-2 py-0.5 text-xs font-medium text-[#174EA6]">
+                        <span className="tabular-nums shrink-0 rounded-full bg-honey-container px-2.5 py-0.5 text-xs font-bold text-on-honey-container">
                           +{item.isBountyUnlock ? SCOUT_DAILY_BOUNTY_TOTAL : SCOUT_UNLOCK_POINTS}
                         </span>
                       ) : (
-                        <span className="thai-safe shrink-0 text-xs text-[#64748B]">
-                          {isTh ? "เปิดช่องแล้ว" : "Joined"}
+                        <span className="thai-safe shrink-0 rounded-full bg-surface-container-lowest px-2.5 py-0.5 text-xs font-medium text-on-surface-variant">
+                          {isTh ? "เปิดแล้ว" : "Joined"}
                         </span>
                       )}
                     </button>
@@ -1386,31 +1457,34 @@ export function MysteryDexClient({
                 );
               })}
             </ul>
-          ) : topScouts.length === 0 ? (
-            <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] px-4 py-8 text-center">
-              <Trophy className="h-5 w-5 stroke-[1.5] text-[#64748B]" aria-hidden="true" />
-              <p className="thai-safe text-sm font-medium text-[#0F172A]">
-                {isTh ? "อันดับ #1 ยอดนักตามหายังว่างอยู่" : "The #1 Top Scout spot is open"}
+          ) : topScoutsSlice.length === 0 ? (
+            <div className="flex flex-col items-center justify-center gap-2 rounded-[22px] bg-surface-container-low px-4 py-8 text-center">
+              <Trophy className="h-5 w-5 stroke-[1.75] text-on-surface-variant" aria-hidden="true" />
+              <p className="thai-safe text-sm font-bold text-on-surface">
+                {isTh ? "อันดับ #1 ยอดนักตามหายังว่าง" : "#1 Top Scout spot is open"}
               </p>
-              <p className="thai-safe max-w-sm text-xs text-[#64748B]">
+              <p className="thai-safe max-w-sm text-xs text-on-surface-variant">
                 {isTh
-                  ? "ชวนเพื่อนในรุ่น 1 คนเข้ามาเปิดช่องผ่านลิงก์ของคุณเพื่อขึ้นนำตารางทันที"
-                  : "Recruit the first verified peer via your link to take #1."}
+                  ? "ชวนเพื่อน 1 คนผ่านลิงก์ของคุณเพื่อขึ้นนำตาราง"
+                  : "Recruit 1 peer via your link to take #1."}
               </p>
             </div>
           ) : (
-            <ul className="divide-y divide-[#F1F5F9]" role="list">
-              {topScouts.slice(0, 6).map((s) => {
+            <ul className="flex flex-col gap-[3px]" role="list">
+              {topScoutsSlice.map((s, idx) => {
                 const isMe = s.uid === profile.uid;
                 return (
                   <li
                     key={s.uid}
-                    className={`flex min-h-[56px] items-center justify-between gap-3 py-2.5 ${
-                      isMe ? "rounded-lg bg-[#EFF6FF] px-2.5" : ""
+                    data-seg-pos={getSegPos(idx, topScoutsSlice.length)}
+                    className={`m3e-segmented-tile flex min-h-[60px] items-center justify-between gap-3 px-4 py-2.5 ${
+                      isMe
+                        ? "bg-primary-container/70 text-on-primary-container"
+                        : "bg-surface-container-low text-on-surface"
                     }`}
                   >
                     <div className="flex min-w-0 items-center gap-3">
-                      <span className="font-mono tabular-nums w-6 text-xs font-semibold text-[#64748B]">
+                      <span className="font-mono tabular-nums w-6 text-xs font-extrabold opacity-75">
                         #{s.rank}
                       </span>
                       <UserAvatar
@@ -1425,17 +1499,17 @@ export function MysteryDexClient({
                         seatNumber={s.foundingSeatNumber}
                       />
                       <div className="min-w-0">
-                        <p className="thai-safe truncate text-sm font-medium text-[#0F172A]">
+                        <p className="thai-safe truncate text-sm font-bold">
                           {s.nickname}
                         </p>
-                        <p className="thai-safe truncate text-xs text-[#64748B]">
+                        <p className="thai-safe truncate text-xs opacity-75">
                           {formatUniversityCompact(s.university, locale) ||
                             s.university}
                         </p>
                       </div>
                     </div>
-                    <span className="font-mono tabular-nums shrink-0 text-xs font-semibold text-[#1A73E8]">
-                      {s.recruitCount} {isTh ? "คน" : "found"} · +{s.pointsEarned} pts
+                    <span className="tabular-nums shrink-0 rounded-full bg-[#FBBC04] px-2.5 py-0.5 text-xs font-extrabold text-[#2B1D00]">
+                      {s.recruitCount} · +{s.pointsEarned}
                     </span>
                   </li>
                 );
@@ -1444,21 +1518,30 @@ export function MysteryDexClient({
           )}
         </div>
 
-        {/* Right (5 cols): Campus Roll Call & Call Out 0-Member Universities */}
-        <div className="flex flex-col justify-between gap-5 rounded-2xl border border-[#E2E8F0] bg-white p-6 lg:col-span-5">
+        {/* Right (5 cols): Campus Roll Call & 0-Member Callout */}
+        <div className="flex flex-col justify-between gap-5 rounded-[28px] bg-surface-container-lowest p-5 sm:p-6 lg:col-span-5">
           <div className="flex flex-col gap-4">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h2 className="thai-safe text-base font-semibold text-[#0F172A]">
-                  {isTh ? "เช็คชื่อมหาลัยในรุ่น" : "Campus roll call"}
-                </h2>
-                <p className="thai-safe mt-0.5 text-xs text-[#64748B]">
-                  {isTh
-                    ? `เปิดตี้แล้ว ${activeCampuses.length} สถาบัน · โพสต์ถามหามหาลัยที่ยัง 0 คนลงกลุ่มรุ่นได้เลย`
-                    : `${activeCampuses.length} campuses active — call out missing campuses in OpenChat.`}
-                </p>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-3">
+                <M3eShapeMedallion
+                  shape="6-sided-cookie"
+                  size={36}
+                  containerColor="var(--md-sys-color-primary-container)"
+                  color="var(--md-sys-color-on-primary-container)"
+                >
+                  <Building2 className="h-4 w-4 stroke-[2]" aria-hidden="true" />
+                </M3eShapeMedallion>
+                <div>
+                  <h2 className="thai-safe text-base font-extrabold text-on-surface">
+                    {isTh ? "เช็คชื่อมหาลัย" : "Campus roll call"}
+                  </h2>
+                  <p className="thai-safe text-xs font-medium text-on-surface-variant">
+                    {isTh
+                      ? `${activeCampuses.length} สถาบันที่เปิดตี้แล้ว`
+                      : `${activeCampuses.length} active campuses`}
+                  </p>
+                </div>
               </div>
-              <Building2 className="h-4 w-4 shrink-0 stroke-[1.5] text-[#64748B]" aria-hidden="true" />
             </div>
 
             {/* Active Campuses Chip Cloud */}
@@ -1466,26 +1549,24 @@ export function MysteryDexClient({
               {activeCampuses.slice(0, 8).map((c) => (
                 <span
                   key={c.label}
-                  className="thai-safe inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 text-xs font-medium text-[#0F172A]"
+                  className="thai-safe inline-flex items-center gap-1.5 rounded-full bg-surface-container-low px-3 py-1.5 text-xs font-bold text-on-surface"
                 >
                   <span>{c.abbr}</span>
-                  <span className="font-mono tabular-nums text-[#1A73E8]">
+                  <span className="tabular-nums rounded-full bg-surface-container-lowest px-1.5 py-0.2 text-[11px] font-extrabold text-primary">
                     {c.count}
                   </span>
                 </span>
               ))}
             </div>
 
-            {/* Missing Major Campuses (0 Members Yet — Conversation Igniter!) */}
+            {/* Missing Major Campuses (0 Members Yet) */}
             {unclaimedMajorCampuses.length > 0 ? (
-              <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
+              <div className="rounded-[22px] bg-surface-container-low p-4">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="thai-safe text-xs font-semibold text-[#0F172A]">
-                    {isTh
-                      ? "มหาลัยดังที่ยัง 0 คนในสมุดรุ่น"
-                      : "Campuses with 0 members yet"}
+                  <span className="thai-safe text-xs font-bold text-on-surface">
+                    {isTh ? "มหาลัยที่ยัง 0 คน" : "0-member campuses"}
                   </span>
-                  <span className="font-mono tabular-nums text-xs text-[#C5221F]">
+                  <span className="tabular-nums rounded-full bg-error-container px-2.5 py-0.5 text-[11px] font-bold text-on-error-container">
                     0 {isTh ? "คน" : "active"}
                   </span>
                 </div>
@@ -1493,7 +1574,7 @@ export function MysteryDexClient({
                   {unclaimedMajorCampuses.slice(0, 8).map((u) => (
                     <span
                       key={u.abbrEn}
-                      className="thai-safe rounded-md border border-dashed border-[#CBD5E1] bg-white px-2 py-0.5 text-xs text-[#475569]"
+                      className="thai-safe rounded-full bg-surface-container-lowest px-2.5 py-1 text-xs font-medium text-on-surface-variant"
                     >
                       {isTh ? u.abbrTh : u.abbrEn}
                     </span>
@@ -1504,22 +1585,22 @@ export function MysteryDexClient({
 
             {/* Campus SOS Live Standing */}
             {campusSos ? (
-              <div className="rounded-xl border border-[#1A73E8]/25 bg-[#E8F0FE] p-4">
-                <div className="flex items-center justify-between gap-2 text-xs font-semibold text-[#174EA6]">
+              <div className="rounded-[22px] bg-primary-container/65 p-4 text-on-primary-container">
+                <div className="flex items-center justify-between gap-2 text-xs font-bold">
                   <span className="thai-safe">{compactMyUni}</span>
                   <span className="font-mono tabular-nums">
                     #{campusSos.rank} · {campusSos.contributors}{" "}
                     {isTh ? "คน" : "active"}
                   </span>
                 </div>
-                <p className="thai-safe mt-1 text-xs leading-relaxed text-[#174EA6]/90">
+                <p className="thai-safe mt-1 text-xs font-medium opacity-85">
                   {campusSos.rank === 1
                     ? isTh
-                      ? "ม.ของคุณนำอันดับ #1 อยู่ ชวนเพื่อนม.เดียวกันมาปิดเกมทิ้งห่าง"
-                      : "Your campus holds #1 — invite teammates to secure the lead."
+                      ? "ม.ของคุณนำอันดับ #1 ชวนเพื่อนมาเพิ่มระยะห่างได้เลย"
+                      : "Holding #1 — invite campus peers to extend the lead."
                     : isTh
-                      ? `ตามอันดับ #1 อยู่ ${campusSos.gapToFirst.toLocaleString()} แต้ม ชวนเพื่อนม.เดียวกันเข้ามาเสริมทัพรับแต้มทันที`
-                      : `Trailing #1 by ${campusSos.gapToFirst.toLocaleString()} pts — rally campus teammates now.`}
+                      ? `ตามอันดับ #1 อยู่ ${campusSos.gapToFirst.toLocaleString()} แต้ม ชวนเพื่อนมหาลัยมาเสริมทัพ`
+                      : `Trailing #1 by ${campusSos.gapToFirst.toLocaleString()} pts — rally campus teammates.`}
                 </p>
               </div>
             ) : null}
@@ -1538,17 +1619,17 @@ export function MysteryDexClient({
                 command: "--copy",
                 commandfor: campusChallengeCopyId,
               } as Record<string, string>)}
-              className="taste-btn thai-safe inline-flex min-h-[44px] w-full cursor-pointer items-center justify-between gap-2 rounded-xl bg-[#0F172A] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#1E293B]"
+              className="buzz-btn-honey m3e-morph-pill thai-safe inline-flex min-h-[46px] w-full cursor-pointer items-center justify-between gap-2 rounded-full px-5 text-xs font-bold shadow-xs"
             >
               <span>
                 {isTh
-                  ? "คัดลอกโพสต์ท้าทายมหาลัยที่ยัง 0 คน"
+                  ? "คัดลอกโพสต์ท้าทายมหาลัย 0 คน"
                   : "Copy 0-member campus challenge"}
               </span>
               {copyFeedback?.id === campusChallengeCopyId && copyFeedback.ok ? (
-                <Check className="h-4 w-4 shrink-0 stroke-[1.75]" aria-hidden="true" />
+                <Check className="h-4 w-4 shrink-0 stroke-[2.2]" aria-hidden="true" />
               ) : (
-                <Copy className="h-4 w-4 shrink-0 stroke-[1.75]" aria-hidden="true" />
+                <Copy className="h-4 w-4 shrink-0 stroke-[2]" aria-hidden="true" />
               )}
             </button>
 
@@ -1558,21 +1639,27 @@ export function MysteryDexClient({
                 command: "--copy",
                 commandfor: campusSosCopyId,
               } as Record<string, string>)}
-              className="taste-btn thai-safe inline-flex min-h-[44px] w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-[#CBD5E1] bg-white px-4 text-xs font-medium text-[#0F172A] transition-colors hover:bg-[#F8FAFC]"
+              className="m3e-morph-pill thai-safe inline-flex min-h-[46px] w-full cursor-pointer items-center justify-between gap-2 rounded-full bg-surface-container-low px-5 text-xs font-bold text-on-surface hover:bg-surface-container"
             >
               <span>
                 {isTh
-                  ? `ขอเสริมทัพกลุ่ม ${compactMyUni || "มหาลัยตัวเอง"}`
-                  : `Copy ${compactMyUni || "campus"} SOS invite`}
+                  ? `คัดลอกชวนเพื่อน ${compactMyUni || "มหาลัย"}`
+                  : `Copy ${compactMyUni || "campus"} invite`}
               </span>
               {copyFeedback?.id === campusSosCopyId && copyFeedback.ok ? (
-                <Check className="h-4 w-4 shrink-0 stroke-[1.75] text-[#188038]" aria-hidden="true" />
+                <Check
+                  className="h-4 w-4 shrink-0 stroke-[2.2] text-secondary"
+                  aria-hidden="true"
+                />
               ) : (
-                <Copy className="h-4 w-4 shrink-0 stroke-[1.75] text-[#64748B]" aria-hidden="true" />
+                <Copy
+                  className="h-4 w-4 shrink-0 stroke-[2] text-on-surface-variant"
+                  aria-hidden="true"
+                />
               )}
             </button>
 
-            <div className="flex min-h-[18px] items-center justify-end">
+            <div className="flex min-h-[18px] items-center justify-end px-1">
               <span
                 role="status"
                 data-visible={
@@ -1581,7 +1668,7 @@ export function MysteryDexClient({
                     ? "true"
                     : "false"
                 }
-                className="gsa-copy-tip thai-safe text-xs font-medium text-[#188038]"
+                className="gsa-copy-tip thai-safe text-xs font-bold text-secondary"
               >
                 {copyFeedback?.id === campusChallengeCopyId ||
                 copyFeedback?.id === campusSosCopyId
@@ -1593,88 +1680,87 @@ export function MysteryDexClient({
         </div>
       </section>
 
-      {/* STAGE 4: Complete 553-Seat Collectible Album Grid */}
-      <section className="flex flex-col gap-5 rounded-3xl border border-[#E2E8F0] bg-white p-5 sm:p-6">
+      {/* =================================================================
+          STAGE 4: Complete Batch 2 Collector Album
+         ================================================================= */}
+      <section className="flex flex-col gap-5 rounded-[32px] bg-surface-container-lowest p-5 sm:p-6">
         <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="thai-safe text-lg font-semibold text-[#0F172A]">
+              <h2 className="thai-safe text-lg font-extrabold text-on-surface">
                 {isTh ? "สมุดสะสมรุ่นครบทุกที่นั่ง" : "Complete Batch 2 album"}
               </h2>
-              <p className="thai-safe mt-0.5 text-xs text-[#64748B]">
+              <p className="thai-safe mt-0.5 text-xs font-medium text-on-surface-variant">
                 {isTh
-                  ? "แตะที่ช่องเงาเพื่อออกใบประกาศตามหาและส่งลิงก์ให้เจ้าของรหัส"
-                  : "Tap any sealed sleeve to generate a wanted poster and invite link."}
+                  ? "แตะที่ช่องเงาเพื่อออกใบประกาศและลิงก์ตามหา"
+                  : "Tap any sealed card to create a wanted poster & link."}
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative min-w-[210px] flex-1 sm:flex-none">
-                <Search
-                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 stroke-[1.5] text-[#64748B]"
-                  aria-hidden="true"
-                />
-                <input
-                  type="search"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder={isTh ? "ค้นหาเลข 4 หลัก หรือชื่อ" : "Search 4 digits or name"}
-                  className="thai-safe min-h-[44px] w-full rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] pl-9 pr-3 text-sm text-[#0F172A] placeholder:text-[#64748B] focus:border-[#1A73E8] focus:bg-white focus:outline-none"
-                />
-              </div>
+            <div className="relative min-w-[220px] flex-1 sm:max-w-xs">
+              <Search
+                className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 stroke-[2] text-on-surface-variant"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={isTh ? "ค้นหาเลข 4 หลัก หรือชื่อ" : "Search 4 digits or name"}
+                className="thai-safe min-h-[48px] w-full rounded-full bg-surface-container-low pl-10 pr-4 text-sm text-on-surface outline-none transition-colors placeholder:text-disabled-content focus:bg-surface-container-lowest focus:ring-inset focus:ring-2 focus:ring-[#FBBC04]"
+              />
             </div>
           </div>
 
-          {/* Filter Tabs */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div
-              className="flex flex-wrap items-center gap-1.5"
-              role="group"
-              aria-label="Filter cohort album"
-            >
-              {(
-                [
-                  {
-                    key: "all" as const,
-                    label: isTh ? `ทั้งหมด (${totalCount})` : `All (${totalCount})`,
-                  },
-                  {
-                    key: "locked" as const,
-                    label: isTh ? `ยังเป็นเงา (${lockedCount})` : `Sealed (${lockedCount})`,
-                  },
-                  {
-                    key: "unlocked" as const,
-                    label: isTh ? `เปิดแล้ว (${unlockedCount})` : `Unlocked (${unlockedCount})`,
-                  },
-                  ...(mySlotNum
-                    ? [
-                        {
-                          key: "neighbors" as const,
-                          label: isTh
-                            ? `เลขใกล้คุณ ±8 (${neighborLockedCount})`
-                            : `Nearby ±8 (${neighborLockedCount})`,
-                        },
-                      ]
-                    : []),
-                ]
-              ).map((tab) => {
-                const active = statusFilter === tab.key;
-                return (
-                  <button
-                    key={tab.key}
-                    type="button"
-                    onClick={() => setStatusFilter(tab.key)}
-                    className={`thai-safe tabular-nums min-h-[40px] cursor-pointer rounded-xl px-3.5 text-xs font-medium transition-colors ${
-                      active
-                        ? "bg-[#0F172A] text-white"
-                        : "border border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:bg-[#F1F5F9]"
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                );
-              })}
-            </div>
+          {/* Single-row scrollable M3E Filter Pills */}
+          <div
+            className="flex flex-nowrap items-center gap-2 overflow-x-auto pb-1"
+            role="group"
+            aria-label="Filter cohort album"
+          >
+            {(
+              [
+                {
+                  key: "all" as const,
+                  label: isTh ? `ทั้งหมด (${totalCount})` : `All (${totalCount})`,
+                },
+                {
+                  key: "locked" as const,
+                  label: isTh ? `ยังเป็นเงา (${lockedCount})` : `Sealed (${lockedCount})`,
+                },
+                {
+                  key: "unlocked" as const,
+                  label: isTh ? `เปิดแล้ว (${unlockedCount})` : `Unlocked (${unlockedCount})`,
+                },
+                ...(mySlotNum
+                  ? [
+                      {
+                        key: "neighbors" as const,
+                        label: isTh
+                          ? `เลขใกล้คุณ ±8 (${neighborLockedCount})`
+                          : `Nearby ±8 (${neighborLockedCount})`,
+                      },
+                    ]
+                  : []),
+              ]
+            ).map((tab) => {
+              const active = statusFilter === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setStatusFilter(tab.key)}
+                  className={`m3e-morph-pill thai-safe tabular-nums shrink-0 whitespace-nowrap min-h-[42px] cursor-pointer rounded-full px-4 text-xs font-bold ${
+                    active
+                      ? "bg-[#FBBC04] text-[#2B1D00] shadow-xs"
+                      : "bg-surface-container-low text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
           </div>
 
           {/* Chapter Progress Selector (100 seats per page) */}
@@ -1683,14 +1769,14 @@ export function MysteryDexClient({
               <button
                 type="button"
                 onClick={() => setSelectedChapter("all")}
-                className={`thai-safe flex min-h-[48px] cursor-pointer flex-col justify-center rounded-xl border px-3 py-2 text-left text-xs font-medium transition-colors ${
+                className={`m3e-morph-tile thai-safe flex min-h-[52px] cursor-pointer flex-col justify-center rounded-[18px] px-3.5 py-2 text-left text-xs font-bold ${
                   selectedChapter === "all"
-                    ? "border-[#1A73E8] bg-[#E8F0FE] text-[#174EA6]"
-                    : "border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:bg-[#F1F5F9]"
+                    ? "bg-primary-container text-on-primary-container ring-inset ring-2 ring-[#FBBC04]"
+                    : "bg-surface-container-low text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
                 }`}
               >
                 <span>{isTh ? "ทุกช่วงรหัส" : "All chapters"}</span>
-                <span className="font-mono tabular-nums text-[11px] opacity-75">
+                <span className="font-mono tabular-nums text-[11px] opacity-80">
                   {unlockedCount}/{totalCount}
                 </span>
               </button>
@@ -1701,21 +1787,21 @@ export function MysteryDexClient({
                     key={ch.id}
                     type="button"
                     onClick={() => setSelectedChapter(ch.id)}
-                    className={`flex min-h-[48px] cursor-pointer flex-col justify-between gap-1.5 rounded-xl border px-3 py-2 text-left transition-colors ${
+                    className={`m3e-morph-tile flex min-h-[52px] cursor-pointer flex-col justify-between gap-1.5 rounded-[18px] px-3.5 py-2 text-left ${
                       active
-                        ? "border-[#1A73E8] bg-[#E8F0FE] text-[#174EA6]"
-                        : "border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:bg-[#F1F5F9]"
+                        ? "bg-primary-container text-on-primary-container ring-inset ring-2 ring-[#FBBC04]"
+                        : "bg-surface-container-low text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-1 font-mono tabular-nums text-[11px] font-semibold">
+                    <div className="flex items-center justify-between gap-1 font-mono tabular-nums text-[11px] font-bold">
                       <span>{ch.label}</span>
-                      <span className="opacity-75">
+                      <span className="opacity-80">
                         {ch.unlocked}/{ch.total}
                       </span>
                     </div>
-                    <div className="h-1 w-full overflow-hidden rounded-full bg-black/10 dark:bg-white/15">
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-on-surface/12">
                       <div
-                        className="h-full rounded-full bg-[#1A73E8]"
+                        className="h-full rounded-full bg-[#FBBC04]"
                         style={{ width: `${Math.max(ch.unlocked > 0 ? 6 : 0, ch.pct)}%` }}
                       />
                     </div>
@@ -1724,8 +1810,8 @@ export function MysteryDexClient({
               })}
             </div>
           ) : (
-            <div className="flex items-center gap-2 rounded-xl border border-[#1A73E8]/25 bg-[#E8F0FE] px-4 py-3 text-xs text-[#174EA6]">
-              <Radar className="h-4 w-4 shrink-0 stroke-[1.75]" aria-hidden="true" />
+            <div className="flex items-center gap-2 rounded-[20px] bg-primary-container/65 px-4 py-3 text-xs font-bold text-on-primary-container">
+              <Radar className="h-4 w-4 shrink-0 stroke-[2]" aria-hidden="true" />
               <span className="thai-safe">
                 {isTh
                   ? `เพื่อนเลขรหัสใกล้กับ ${myGsaId} (±8 ลำดับ) ที่มักลงทะเบียนช่วงเดียวกัน`
@@ -1735,14 +1821,14 @@ export function MysteryDexClient({
           )}
         </div>
 
-        {/* Collectible Sleeve Grid */}
+        {/* Collectible Sleeve Grid (lightweight M3E tiles + content-visibility) */}
         {visibleSlots.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-2 py-14 text-center">
-            <Users className="h-5 w-5 stroke-[1.5] text-[#64748B]" aria-hidden="true" />
-            <p className="thai-safe text-sm font-medium text-[#0F172A]">
+            <Users className="h-6 w-6 stroke-[1.75] text-on-surface-variant" aria-hidden="true" />
+            <p className="thai-safe text-sm font-bold text-on-surface">
               {isTh ? "ไม่พบรหัสที่ตรงกับคำค้นหา" : "No matching cohort slots"}
             </p>
-            <p className="thai-safe text-xs text-[#64748B]">
+            <p className="thai-safe text-xs text-on-surface-variant">
               {isTh
                 ? "ลองค้นหาเลข 4 หลักท้าย เช่น 2042 หรือสลับตัวกรอง"
                 : "Try searching 4 digits (e.g. 2042) or switching filters."}
@@ -1763,26 +1849,26 @@ export function MysteryDexClient({
                         setInviteTone("group");
                         setSelectedSlot(slot);
                       }}
-                      className={`gsa-dex-sleeve group relative flex min-h-[164px] cursor-pointer flex-col justify-between overflow-hidden rounded-2xl border p-4 text-left ${
+                      className={`gsa-dex-sleeve m3e-morph-tile group relative flex min-h-[164px] cursor-pointer flex-col justify-between overflow-hidden rounded-[24px] p-4 text-left ${
                         isDeferred ? "gsa-dex-card-deferred" : ""
                       } ${
                         slot.isDailyWanted
-                          ? "border-[#FBBC04]/70"
-                          : "border-dashed"
+                          ? "ring-inset ring-2 ring-[#FBBC04]"
+                          : ""
                       }`}
                     >
                       <div className="flex w-full items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1.5 font-mono tabular-nums text-[11px] text-[#64748B]">
+                        <span className="inline-flex items-center gap-1.5 font-mono tabular-nums text-[11px] font-bold text-on-surface-variant">
                           <StatusDot
                             state={slot.isDailyWanted ? "wanted" : "sealed"}
                           />
                           <span>#{slot.slotNumber}</span>
                         </span>
                         <span
-                          className={`font-mono tabular-nums rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${
+                          className={`tabular-nums rounded-full px-2 py-0.5 text-[11px] font-extrabold transition-colors ${
                             slot.isDailyWanted
-                              ? "bg-[#FEF7E0] text-[#9A4A00]"
-                              : "bg-white/80 text-[#475569] group-hover:bg-[#1A73E8] group-hover:text-white"
+                              ? "bg-[#FBBC04] text-[#2B1D00]"
+                              : "bg-surface-container-lowest text-on-surface-variant group-hover:bg-[#FBBC04] group-hover:text-[#2B1D00]"
                           }`}
                         >
                           +
@@ -1793,16 +1879,16 @@ export function MysteryDexClient({
                       </div>
 
                       <div className="flex flex-col items-center py-2 text-center">
-                        <span className="font-mono tabular-nums text-2xl font-semibold tracking-tight text-[#0F172A]/20 transition-colors group-hover:text-[#1A73E8]/40 dark:text-white/20 dark:group-hover:text-[#60A5FA]/50">
+                        <span className="font-mono tabular-nums text-2xl font-extrabold tracking-tight text-on-surface/22 transition-colors group-hover:text-primary">
                           {slot.slotNumber}
                         </span>
-                        <span className="font-mono tabular-nums mt-1 text-xs font-semibold text-[#0F172A]">
+                        <span className="font-mono tabular-nums mt-1 text-xs font-bold text-on-surface">
                           {slot.gsaId}
                         </span>
                       </div>
 
-                      <span className="thai-safe block w-full text-center text-[11px] font-medium text-[#64748B] group-hover:text-[#1A73E8]">
-                        {isTh ? "ออกใบประกาศตามหา" : "Create wanted card"}
+                      <span className="thai-safe block w-full text-center text-[11px] font-bold text-on-surface-variant group-hover:text-primary">
+                        {isTh ? "ออกใบประกาศ" : "Wanted card"}
                       </span>
                     </button>
                   );
@@ -1822,25 +1908,25 @@ export function MysteryDexClient({
                     key={slot.gsaId}
                     type="button"
                     onClick={() => setSelectedSlot(slot)}
-                    className={`gsa-dex-unlocked-card relative flex min-h-[164px] cursor-pointer flex-col justify-between overflow-hidden rounded-2xl border p-4 text-left ${
+                    className={`gsa-dex-unlocked-card m3e-morph-tile relative flex min-h-[164px] cursor-pointer flex-col justify-between overflow-hidden rounded-[24px] p-4 text-left shadow-xs ${
                       isDeferred ? "gsa-dex-card-deferred" : ""
                     } ${
                       isSelf
-                        ? "border-[#1A73E8] bg-[#EFF6FF]"
+                        ? "bg-primary-container/55 ring-inset ring-2 ring-[#FBBC04]"
                         : ""
                     }`}
                   >
                     <div className="flex w-full items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 font-mono tabular-nums text-[11px] text-[#64748B]">
+                      <span className="inline-flex items-center gap-1.5 font-mono tabular-nums text-[11px] font-bold text-on-surface-variant">
                         <StatusDot state="unlocked" />
                         <span>#{slot.slotNumber}</span>
                       </span>
                       {isSelf ? (
-                        <span className="thai-safe rounded-md bg-[#1A73E8] px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                        <span className="thai-safe rounded-full bg-[#FBBC04] px-2 py-0.5 text-[10px] font-extrabold text-[#2B1D00]">
                           {isTh ? "คุณ" : "You"}
                         </span>
                       ) : slot.discoveredByNickname ? (
-                        <span className="thai-safe max-w-[10ch] truncate rounded-md bg-[#FEF7E0] px-1.5 py-0.5 text-[10px] font-medium text-[#9A4A00]">
+                        <span className="thai-safe max-w-[10ch] truncate rounded-full bg-honey-container px-2 py-0.5 text-[10px] font-bold text-on-honey-container">
                           {slot.discoveredByNickname}
                         </span>
                       ) : null}
@@ -1855,18 +1941,18 @@ export function MysteryDexClient({
                         seatNumber={slot.foundingSeatNumber}
                       />
                       <div className="min-w-0 max-w-full">
-                        <p className="thai-safe truncate text-xs font-semibold text-[#0F172A]">
+                        <p className="thai-safe truncate text-xs font-bold text-on-surface">
                           {slot.nickname}
                         </p>
                         {shortUni ? (
-                          <p className="thai-safe truncate text-[11px] text-[#64748B]">
+                          <p className="thai-safe truncate text-[11px] text-on-surface-variant">
                             {shortUni}
                           </p>
                         ) : null}
                       </div>
                     </div>
 
-                    <span className="font-mono tabular-nums block w-full text-center text-[11px] text-[#64748B]">
+                    <span className="font-mono tabular-nums block w-full text-center text-[11px] font-medium text-on-surface-variant">
                       {slot.gsaId}
                     </span>
                   </button>
@@ -1881,7 +1967,7 @@ export function MysteryDexClient({
                   onClick={() =>
                     setVisibleLimit((prev) => prev + PAGE_BATCH_SIZE)
                   }
-                  className="taste-btn thai-safe inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-[#CBD5E1] bg-white px-5 text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+                  className="m3e-morph-pill thai-safe inline-flex min-h-[46px] cursor-pointer items-center gap-2 rounded-full bg-surface-container-low px-6 text-xs font-bold text-on-surface hover:bg-surface-container"
                 >
                   <span>
                     {isTh
@@ -1895,18 +1981,20 @@ export function MysteryDexClient({
         )}
       </section>
 
-      {/* STAGE 5: Native <dialog> Wanted Poster & Hunt Studio */}
+      {/* =================================================================
+          STAGE 5: Native <dialog> Wanted Poster & Hunt Studio
+         ================================================================= */}
       <dialog
         ref={dialogRef}
         aria-labelledby={dialogTitleId}
         {...({ closedby: "any" } as Record<string, string>)}
-        className="gsa-native-dialog m-auto w-[min(94vw,480px)] rounded-3xl border border-[#E2E8F0] bg-white p-0 text-[#0F172A] shadow-2xl"
+        className="gsa-native-dialog m-auto w-[min(94vw,480px)] rounded-[32px] bg-surface-container-lowest p-0 text-on-surface shadow-2xl"
       >
         {selectedSlot ? (
           <div className="flex flex-col gap-5 p-6">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <div className="flex items-center gap-2 font-mono tabular-nums text-xs text-[#64748B]">
+                <div className="flex items-center gap-2 font-mono tabular-nums text-xs font-bold text-on-surface-variant">
                   <StatusDot
                     state={
                       selectedSlot.isUnlocked
@@ -1918,7 +2006,7 @@ export function MysteryDexClient({
                   />
                   <span>{selectedSlot.gsaId}</span>
                   {!selectedSlot.isUnlocked ? (
-                    <span className="font-semibold text-[#1A73E8]">
+                    <span className="rounded-full bg-honey-container px-2 py-0.5 text-[11px] font-extrabold text-on-honey-container">
                       +
                       {selectedSlot.isDailyWanted
                         ? SCOUT_DAILY_BOUNTY_TOTAL
@@ -1929,7 +2017,7 @@ export function MysteryDexClient({
                 </div>
                 <h1
                   id={dialogTitleId}
-                  className="thai-safe mt-1.5 text-lg font-semibold text-[#0F172A]"
+                  className="thai-safe mt-1.5 text-lg font-extrabold text-on-surface"
                 >
                   {selectedSlot.isUnlocked
                     ? selectedSlot.nickname
@@ -1943,15 +2031,15 @@ export function MysteryDexClient({
                 type="button"
                 aria-label={isTh ? "ปิดหน้าต่าง" : "Close dialog"}
                 onClick={requestCloseDialog}
-                className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:bg-[#F1F5F9]"
+                className="m3e-morph-pill flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-surface-container-high text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
               >
-                <X className="h-4 w-4 stroke-[1.75]" aria-hidden="true" />
+                <X className="h-4 w-4 stroke-[2.1]" aria-hidden="true" />
               </button>
             </div>
 
             {selectedSlot.isUnlocked ? (
               <div className="flex flex-col gap-4">
-                <div className="flex items-center gap-4 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
+                <div className="flex items-center gap-4 rounded-[24px] bg-surface-container-low p-4">
                   <UserAvatar
                     src={selectedSlot.avatarUrl ?? null}
                     name={selectedSlot.nickname || selectedSlot.gsaId}
@@ -1965,7 +2053,7 @@ export function MysteryDexClient({
                   />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <p className="thai-safe truncate text-base font-semibold text-[#0F172A]">
+                      <p className="thai-safe truncate text-base font-bold text-on-surface">
                         {selectedSlot.nickname}
                       </p>
                       <FrameFlairBadge
@@ -1978,13 +2066,13 @@ export function MysteryDexClient({
                         locale={locale}
                       />
                     </div>
-                    <p className="thai-safe mt-0.5 text-xs text-[#64748B]">
+                    <p className="thai-safe mt-0.5 text-xs text-on-surface-variant">
                       {selectedSlot.university || "GSA Thailand Batch 2"}
                     </p>
                     {selectedSlot.discoveredByNickname ? (
-                      <p className="thai-safe mt-1.5 text-xs font-medium text-[#174EA6]">
+                      <p className="thai-safe mt-1.5 text-xs font-bold text-primary">
                         {isTh
-                          ? `ปลดล็อกเข้าสมุดโดย ${selectedSlot.discoveredByNickname} (${selectedSlot.discoveredByGsaId})`
+                          ? `ปลดล็อกโดย ${selectedSlot.discoveredByNickname} (${selectedSlot.discoveredByGsaId})`
                           : `Unlocked by ${selectedSlot.discoveredByNickname}`}
                       </p>
                     ) : null}
@@ -1994,15 +2082,15 @@ export function MysteryDexClient({
                 <div className="flex items-center gap-2">
                   <Link
                     href={`/u/${encodeURIComponent(selectedSlot.gsaId)}`}
-                    className="taste-btn thai-safe inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#1A73E8] px-4 text-sm font-semibold text-white hover:bg-[#1557B0]"
+                    className="buzz-btn-honey m3e-morph-pill thai-safe inline-flex min-h-[46px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-full px-4 text-sm font-bold shadow-xs"
                   >
                     <span>{isTh ? "เปิดโปรไฟล์สาธารณะ" : "View profile"}</span>
-                    <ArrowUpRight className="h-4 w-4 stroke-[1.75]" aria-hidden="true" />
+                    <ArrowUpRight className="h-4 w-4 stroke-[2.2]" aria-hidden="true" />
                   </Link>
                   <button
                     type="button"
                     onClick={requestCloseDialog}
-                    className="taste-btn thai-safe inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-xl border border-[#CBD5E1] bg-white px-4 text-sm font-medium text-[#0F172A]"
+                    className="m3e-morph-pill thai-safe inline-flex min-h-[46px] cursor-pointer items-center justify-center rounded-full bg-surface-container-low px-5 text-sm font-bold text-on-surface hover:bg-surface-container"
                   >
                     {isTh ? "ปิด" : "Close"}
                   </button>
@@ -2011,12 +2099,12 @@ export function MysteryDexClient({
             ) : (
               <div className="flex flex-col gap-4">
                 {/* Live Shareable Wanted Poster Preview + 1-Tap PNG Export */}
-                <div className="gsa-dex-dossier relative flex flex-col gap-4 rounded-2xl border p-5">
-                  <div className="flex items-center justify-between gap-2 text-xs text-slate-400">
+                <div className="gsa-dex-dossier relative flex flex-col gap-4 rounded-[26px] bg-inverse-surface p-5 text-inverse-on-surface">
+                  <div className="flex items-center justify-between gap-2 text-xs font-bold text-inverse-on-surface/75">
                     <span className="font-mono tabular-nums">
                       GSA BATCH 2 · {unlockedCount}/{totalCount}
                     </span>
-                    <span className="font-mono tabular-nums font-semibold text-[#FBBC04]">
+                    <span className="tabular-nums rounded-full bg-[#FBBC04] px-2.5 py-0.5 text-xs font-extrabold text-[#2B1D00]">
                       +
                       {selectedSlot.isDailyWanted
                         ? SCOUT_DAILY_BOUNTY_TOTAL
@@ -2026,14 +2114,19 @@ export function MysteryDexClient({
                   </div>
 
                   <div className="flex items-center gap-4">
-                    <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-dashed border-white/25 bg-white/5 text-slate-300">
-                      <User className="h-5 w-5 stroke-[1.5]" aria-hidden="true" />
-                    </span>
+                    <M3eShapeMedallion
+                      shape="12-sided-cookie"
+                      size={48}
+                      containerColor="#FBBC04"
+                      color="#2B1D00"
+                    >
+                      <User className="h-5 w-5 stroke-[2]" aria-hidden="true" />
+                    </M3eShapeMedallion>
                     <div className="min-w-0">
-                      <p className="font-mono tabular-nums text-2xl font-semibold text-white">
+                      <p className="font-mono tabular-nums text-2xl font-extrabold text-inverse-on-surface">
                         {selectedSlot.gsaId}
                       </p>
-                      <p className="thai-safe mt-0.5 text-xs text-slate-400">
+                      <p className="thai-safe mt-0.5 text-xs text-inverse-on-surface/75">
                         {isTh
                           ? `ประกาศตามหาโดย ${profile.nickname || "คุณ"}${
                               compactMyUni ? ` · ${compactMyUni}` : ""
@@ -2050,17 +2143,17 @@ export function MysteryDexClient({
                       onClick={() =>
                         void handleExportWantedPoster(selectedSlot, false)
                       }
-                      className="thai-safe inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#FBBC04] px-3 text-xs font-semibold text-[#1F1604] transition-colors hover:bg-[#F5B400] disabled:opacity-50"
+                      className="buzz-btn-honey m3e-morph-pill thai-safe inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-full px-3 text-xs font-bold shadow-xs disabled:opacity-50"
                     >
-                      <Download className="h-4 w-4 stroke-[1.75]" aria-hidden="true" />
+                      <Download className="h-4 w-4 stroke-[2]" aria-hidden="true" />
                       <span>
                         {isExportingPoster
                           ? isTh
-                            ? "กำลังสร้างรูป..."
+                            ? "กำลังสร้าง..."
                             : "Rendering..."
                           : isTh
-                            ? "บันทึกรูปส่ง LINE"
-                            : "Save PNG poster"}
+                            ? "บันทึกรูป LINE"
+                            : "Save PNG"}
                       </span>
                     </button>
 
@@ -2070,9 +2163,9 @@ export function MysteryDexClient({
                       onClick={() =>
                         void handleExportWantedPoster(selectedSlot, true)
                       }
-                      className="thai-safe inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3 text-xs font-medium text-white transition-colors hover:bg-white/15 disabled:opacity-50"
+                      className="m3e-morph-pill thai-safe inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-full bg-inverse-on-surface/12 px-3 text-xs font-bold text-inverse-on-surface hover:bg-inverse-on-surface/20 disabled:opacity-50"
                     >
-                      <Share2 className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
+                      <Share2 className="h-4 w-4 stroke-[2]" aria-hidden="true" />
                       <span>{isTh ? "แชร์รูปการ์ด" : "Share poster"}</span>
                     </button>
                   </div>
@@ -2081,10 +2174,10 @@ export function MysteryDexClient({
                 {/* Viral Copy Templates + Declarative Copy Command */}
                 <div className="flex flex-col gap-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="thai-safe text-xs font-medium text-[#475569]">
+                    <span className="thai-safe text-xs font-bold text-on-surface-variant">
                       {isTh ? "ข้อความชวนพร้อมลิงก์" : "Invite message"}
                     </span>
-                    <div className="flex items-center gap-1 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-0.5">
+                    <div className="flex items-center gap-1 rounded-full bg-surface-container p-1">
                       {(
                         [
                           { id: "group" as const, label: isTh ? "กลุ่มรุ่น" : "OpenChat" },
@@ -2096,10 +2189,10 @@ export function MysteryDexClient({
                           key={opt.id}
                           type="button"
                           onClick={() => setInviteTone(opt.id)}
-                          className={`thai-safe min-h-[30px] cursor-pointer rounded-md px-2.5 text-xs font-medium transition-colors ${
+                          className={`m3e-morph-pill thai-safe min-h-[30px] cursor-pointer rounded-full px-3 text-xs font-bold ${
                             inviteTone === opt.id
-                              ? "bg-white text-[#0F172A] shadow-xs"
-                              : "text-[#475569] hover:text-[#0F172A]"
+                              ? "bg-[#FBBC04] text-[#2B1D00] shadow-xs"
+                              : "text-on-surface-variant hover:text-on-surface"
                           }`}
                         >
                           {opt.label}
@@ -2110,7 +2203,7 @@ export function MysteryDexClient({
 
                   <div
                     id={modalCopySourceId}
-                    className="thai-safe rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 text-xs leading-relaxed text-[#0F172A] break-words whitespace-pre-wrap"
+                    className="thai-safe rounded-[20px] bg-surface-container-low p-4 text-xs leading-relaxed text-on-surface break-words whitespace-pre-wrap"
                   >
                     {buildHuntMessage(
                       selectedSlot.gsaId,
@@ -2129,15 +2222,15 @@ export function MysteryDexClient({
                         command: "--copy",
                         commandfor: modalCopySourceId,
                       } as Record<string, string>)}
-                      className="taste-btn thai-safe inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#1A73E8] px-4 text-sm font-semibold text-white hover:bg-[#1557B0]"
+                      className="buzz-btn-honey m3e-morph-pill thai-safe inline-flex min-h-[46px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-full px-4 text-sm font-bold shadow-xs"
                     >
                       {copyFeedback?.id === modalCopySourceId && copyFeedback.ok ? (
-                        <Check className="h-4 w-4 stroke-[1.75]" aria-hidden="true" />
+                        <Check className="h-4 w-4 stroke-[2.2]" aria-hidden="true" />
                       ) : (
-                        <Copy className="h-4 w-4 stroke-[1.75]" aria-hidden="true" />
+                        <Copy className="h-4 w-4 stroke-[2]" aria-hidden="true" />
                       )}
                       <span>
-                        {isTh ? "คัดลอกข้อความพร้อมลิงก์" : "Copy message & link"}
+                        {isTh ? "คัดลอกข้อความ & ลิงก์" : "Copy message & link"}
                       </span>
                     </button>
 
@@ -2152,7 +2245,7 @@ export function MysteryDexClient({
                             : `Copied link for ${selectedSlot.gsaId}`,
                         )
                       }
-                      className="taste-btn thai-safe inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-white px-4 text-xs font-medium text-[#0F172A] hover:bg-[#F8FAFC]"
+                      className="m3e-morph-pill thai-safe inline-flex min-h-[46px] cursor-pointer items-center justify-center gap-1.5 rounded-full bg-surface-container-low px-4 text-xs font-bold text-on-surface hover:bg-surface-container"
                     >
                       <span>{isTh ? "เฉพาะลิงก์" : "Link only"}</span>
                     </button>
@@ -2168,7 +2261,7 @@ export function MysteryDexClient({
                           ? "true"
                           : "false"
                       }
-                      className="gsa-copy-tip thai-safe text-xs font-medium text-[#188038]"
+                      className="gsa-copy-tip thai-safe text-xs font-bold text-secondary"
                     >
                       {copyFeedback?.id === modalCopySourceId ||
                       copyFeedback?.id === `link:${selectedSlot.gsaId}`

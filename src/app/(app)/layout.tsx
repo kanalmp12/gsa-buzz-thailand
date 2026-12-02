@@ -9,18 +9,13 @@ import {
   getBangkokWeekId,
 } from "@/lib/buzz";
 import { sanitizeSocialLinks } from "@/lib/social";
-import { extractGsaUserMeta, resolveMemberRole } from "@/lib/gsa-meta";
+import { extractGsaUserMeta } from "@/lib/gsa-meta";
 import { FOUNDING_MEMBER_LIMIT } from "@/lib/avatar-frames";
 import { fetchAllPublicUsers } from "@/lib/public-users";
 import { computeUnifiedScoringSnapshot } from "@/lib/scoring";
 import { syncOwnSupportStatsToPublicMeta } from "@/lib/sync-self-stats";
 import { AppShellLoader } from "@/components/shell/AppShellLoader";
-import type {
-  ClipItem,
-  UserPrestigeSummary,
-  UserProfile,
-  WalletSummary,
-} from "@/types/buzz";
+import type { ClipItem, UserProfile, WalletSummary } from "@/types/buzz";
 
 export const dynamic = "force-dynamic";
 
@@ -37,6 +32,8 @@ export default async function AuthenticatedAppLayout({
   if (!user) {
     redirect("/");
   }
+
+  await syncOwnSupportStatsToPublicMeta(supabase, user.id);
 
   const weekId = getBangkokWeekId();
   const bangkokDate = getBangkokDateString();
@@ -89,10 +86,6 @@ export default async function AuthenticatedAppLayout({
     profile = null;
   }
 
-  // Mirror caller's own verified supports/honey into globally readable `_gsa_meta`
-  // so every other ambassador immediately sees identical universal scores even under strict supports RLS.
-  await syncOwnSupportStatsToPublicMeta(supabase, user.id);
-
   let myClips: ClipItem[] = [];
   let fallbackWeeklyBuzz = 0;
   let initialKudosCount = 0;
@@ -103,33 +96,28 @@ export default async function AuthenticatedAppLayout({
   let publicUserRows: Array<Record<string, unknown>> = [];
 
   try {
-    const [
-      myClipsRes,
-      weeklySupportRes,
-      kudosCountRes,
-      walletRes,
-      snap,
-      pubUsers,
-    ] = await Promise.all([
-      supabase
-        .from("clips")
-        .select("*")
-        .eq("creator_uid", user.id)
-        .order("created_at", { ascending: false }),
-      supabase
-        .from("supports")
-        .select("support_id", { count: "exact", head: true })
-        .eq("supporter_uid", user.id)
-        .eq("week_id", weekId),
-      supabase
-        .from("supports")
-        .select("support_id", { count: "exact", head: true })
-        .eq("creator_uid", user.id)
-        .eq("week_id", weekId),
-      supabase.rpc("get_my_wallet"),
-      computeUnifiedScoringSnapshot(supabase, user.id),
-      fetchAllPublicUsers(supabase),
-    ]);
+    const [myClipsRes, weeklySupportRes, kudosCountRes, walletRes, snap, pubUsers] =
+      await Promise.all([
+        supabase
+          .from("clips")
+          .select("*")
+          .eq("creator_uid", user.id)
+          .order("created_at", { ascending: false }),
+        supabase
+          .from("supports")
+          .select("support_id", { count: "exact", head: true })
+          .eq("supporter_uid", user.id)
+          .eq("week_id", weekId),
+        supabase
+          .from("supports")
+          .select("support_id", { count: "exact", head: true })
+          .eq("creator_uid", user.id)
+          .eq("week_id", weekId)
+          .is("creator_read_at", null),
+        supabase.rpc("get_my_wallet"),
+        computeUnifiedScoringSnapshot(supabase, user.id),
+        fetchAllPublicUsers(supabase),
+      ]);
 
     myClips = ((myClipsRes.error ? [] : myClipsRes.data) ?? []) as ClipItem[];
     fallbackWeeklyBuzz = weeklySupportRes.error ? 0 : (weeklySupportRes.count ?? 0);
@@ -156,18 +144,17 @@ export default async function AuthenticatedAppLayout({
   const unifiedUserHoney = unifiedSnapshot?.userHoneyByUid[user.id] ?? 0;
 
   const rawProfile = profile as Partial<UserProfile> | null;
+  const userMeta = extractGsaUserMeta(rawProfile?.social_links);
   const ownGsaIdUpper = String(rawProfile?.gsa_id ?? "").trim().toUpperCase();
-
-  // Compute server-truth Prestige Summary (Founding 100 Seat, Verified Recruits, Throne Sovereign)
   const orderedMembers = [...publicUserRows]
-    .filter((r) => typeof r.uid === "string" && r.uid.trim().length > 0)
+    .filter((row) => typeof row.uid === "string" && row.uid.trim().length > 0)
     .sort((a, b) => {
-      const ta = new Date(String(a.created_at ?? "2099-01-01")).getTime();
-      const tb = new Date(String(b.created_at ?? "2099-01-01")).getTime();
-      if (ta !== tb) return ta - tb;
+      const aTime = new Date(String(a.created_at ?? "2099-01-01")).getTime();
+      const bTime = new Date(String(b.created_at ?? "2099-01-01")).getTime();
+      if (aTime !== bTime) return aTime - bTime;
       return String(a.uid).localeCompare(String(b.uid));
     });
-  const seatIndex = orderedMembers.findIndex((r) => String(r.uid) === user.id);
+  const seatIndex = orderedMembers.findIndex((row) => String(row.uid) === user.id);
   const resolvedSeat = seatIndex >= 0 ? seatIndex + 1 : orderedMembers.length + 1;
   const foundingSeatNumber =
     resolvedSeat >= 1 && resolvedSeat <= FOUNDING_MEMBER_LIMIT
@@ -176,76 +163,27 @@ export default async function AuthenticatedAppLayout({
 
   let verifiedRecruitCount = 0;
   if (ownGsaIdUpper.length >= 3) {
-    for (const r of publicUserRows) {
-      if (String(r.uid ?? "") === user.id) continue;
-      const ref = extractGsaUserMeta(r.social_links).referredBy;
-      if (ref && ref === ownGsaIdUpper) {
+    for (const row of publicUserRows) {
+      if (String(row.uid ?? "") === user.id) continue;
+      if (extractGsaUserMeta(row.social_links).referredBy === ownGsaIdUpper) {
         verifiedRecruitCount += 1;
       }
     }
   }
-
-  const myUniEntry =
-    unifiedSnapshot?.topUniversities.find((u) => u.is_my_university) ?? null;
+  const myUniversityEntry =
+    unifiedSnapshot?.topUniversities.find((entry) => entry.is_my_university) ?? null;
   const myBossEntry =
-    unifiedSnapshot?.topBosses.find((b) => b.uid === user.id) ?? null;
-  const myUniversityRank = myUniEntry ? myUniEntry.rank : null;
-  const myBossRank = myBossEntry ? myBossEntry.rank : null;
+    unifiedSnapshot?.topBosses.find((entry) => entry.uid === user.id) ?? null;
   const isThroneSovereign =
-    myUniversityRank === 1 || (myBossRank !== null && myBossRank <= 3);
-
-  const userMeta = extractGsaUserMeta(rawProfile?.social_links);
-  const initialPrestige: UserPrestigeSummary = {
-    foundingSeatNumber,
-    totalMemberCount: Math.max(orderedMembers.length, resolvedSeat),
-    verifiedRecruitCount,
-    isThroneSovereign,
-    myUniversityRank,
-    myBossRank,
-    treeFertilizerPoured: userMeta.treeFertilizerPoured ?? 0,
-    pinnedBadgeIds: userMeta.pinnedBadgeIds ?? [],
-    claimedAchievementIds: userMeta.claimedAchievementIds ?? [],
-    streakCount: userMeta.streakCount ?? 0,
-    lastCheckInDate: userMeta.lastCheckInDate ?? null,
-    gachaHoneySpent: userMeta.gachaHoneySpent ?? 0,
-    storyShareDays: userMeta.storyShareDays ?? [],
-    dailyQuestClaimDate: userMeta.dailyQuestClaimDate ?? null,
-    serverBonusPoints: userMeta.bonusPoints ?? 0,
-  };
-
-  const rawEquipped = userMeta.equippedFrame ?? "none";
-  const resolvedEquippedFrame =
-    rawEquipped === "throne-sovereign" && !isThroneSovereign
-      ? "none"
-      : rawEquipped;
-
-  const grossWeeklyHoney = Math.max(
-    Number(rawWalletRow?.weekly_honey_earned ?? 0),
-    rawProfile?.weekly_honey_earned ?? 0,
-    unifiedUserHoney,
-  );
-  const grossSpendableHoney = Math.max(
-    Number(rawWalletRow?.honey_spendable ?? 0),
-    rawProfile?.honey_spendable ?? 0,
-    grossWeeklyHoney,
-  );
-  const serverSpendableHoney = Math.max(
-    0,
-    grossSpendableHoney - (userMeta.gachaHoneySpent ?? 0),
-  );
-
-  const resolvedRole = resolveMemberRole({
-    gsaId: rawProfile?.gsa_id,
-    rawSocialLinks: rawProfile?.social_links,
-    university: rawProfile?.university,
-    nickname: rawProfile?.nickname,
-  });
-
+    myUniversityEntry?.rank === 1 ||
+    (myBossEntry !== null && myBossEntry !== undefined && myBossEntry.rank <= 3);
+  const sentCheerToday = userMeta.cheersSent?.find(
+    (day) => day.date === bangkokDate,
+  )?.uids ?? [];
   const safeProfile: UserProfile = {
     uid: rawProfile?.uid ?? user.id,
     email: rawProfile?.email ?? user.email ?? "",
     gsa_id: rawProfile?.gsa_id ?? null,
-    member_role: resolvedRole,
     nickname: rawProfile?.nickname ?? null,
     university: rawProfile?.university ?? null,
     social_handle: rawProfile?.social_handle ?? null,
@@ -253,8 +191,20 @@ export default async function AuthenticatedAppLayout({
       rawProfile?.social_links,
       rawProfile?.social_handle,
     ),
+    cheered_today_uids: sentCheerToday,
+    daily_streak_count: userMeta.streakCount,
+    last_check_in_date: userMeta.lastCheckInDate ?? null,
+    pinned_badge_ids: userMeta.pinnedBadgeIds ?? [],
+    claimed_achievement_ids: userMeta.claimedAchievementIds ?? [],
+    daily_quest_claim_date: userMeta.dailyQuestClaimDate ?? null,
+    gacha_honey_spent: userMeta.gachaHoneySpent ?? 0,
+    referred_by: userMeta.referredBy ?? null,
+    founding_seat_number: foundingSeatNumber,
+    verified_recruit_count: verifiedRecruitCount,
+    is_throne_sovereign: isThroneSovereign,
+    story_share_days: userMeta.storyShareDays ?? [],
+    unlocked_badge_count: userMeta.claimedAchievementIds?.length ?? 0,
     avatar_url: rawProfile?.avatar_url ?? avatarUrl,
-    equipped_frame: resolvedEquippedFrame,
     total_supports_all_time: Math.max(
       rawProfile?.total_supports_all_time ?? 0,
       unifiedUserSupports,
@@ -268,9 +218,18 @@ export default async function AuthenticatedAppLayout({
       rawProfile?.weekly_buzz_earned ?? 0,
       unifiedUserSupports,
     ),
-    weekly_honey_earned: grossWeeklyHoney,
-    honey_spendable: serverSpendableHoney,
-    weekly_buzz_more: unifiedUserPts,
+    weekly_honey_earned: Math.max(
+      rawProfile?.weekly_honey_earned ?? 0,
+      unifiedUserHoney,
+    ),
+    honey_spendable: Math.max(
+      rawProfile?.honey_spendable ?? 0,
+      unifiedUserHoney,
+    ),
+    weekly_buzz_more: Math.max(
+      rawProfile?.weekly_buzz_more ?? 0,
+      unifiedUserPts,
+    ),
     season_buzz_more: Math.max(
       rawProfile?.season_buzz_more ?? 0,
       unifiedUserPts,
@@ -312,13 +271,21 @@ export default async function AuthenticatedAppLayout({
     ),
     daily_buzz_limit: DAILY_BUZZ_CAP,
     weekly_buzz_earned: resolvedWeeklyBuzz,
-    weekly_honey_earned: grossWeeklyHoney,
-    honey_spendable: serverSpendableHoney,
+    weekly_honey_earned: Math.max(
+      Number(rawWalletRow?.weekly_honey_earned ?? 0),
+      safeProfile.weekly_honey_earned ?? 0,
+    ),
+    honey_spendable: Math.max(0, Math.max(
+      Number(rawWalletRow?.honey_spendable ?? 0),
+      safeProfile.honey_spendable ?? 0,
+    ) - Math.max(0, userMeta.gachaHoneySpent ?? 0)),
     same_uni_honey_this_week: Number(
       rawWalletRow?.same_uni_honey_this_week ?? 0,
     ),
-    // Single universal score identical across Hub, Profile, League & every browser
-    weekly_buzz_more: unifiedUserPts,
+    weekly_buzz_more: Math.max(
+      Number(rawWalletRow?.weekly_buzz_more ?? 0),
+      unifiedUserPts,
+    ),
     season_buzz_more: Math.max(
       Number(rawWalletRow?.season_buzz_more ?? 0),
       unifiedUserPts,
@@ -341,7 +308,11 @@ export default async function AuthenticatedAppLayout({
       initialWeeklySupportCount={initialWallet.weekly_buzz_earned}
       initialWallet={initialWallet}
       initialKudosCount={initialKudosCount}
-      initialPrestige={initialPrestige}
+      initialEquippedFrame={
+        userMeta.equippedFrame === "throne-sovereign" && !isThroneSovereign
+          ? "none"
+          : userMeta.equippedFrame
+      }
       weekId={weekId}
     >
       {children}

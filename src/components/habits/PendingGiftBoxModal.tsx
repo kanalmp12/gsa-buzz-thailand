@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { toast } from "@yusufceng1z/ding-react";
 import { CheckCircle2, Clock, Gift, Sparkles, X } from "lucide-react";
 import type { PendingGiftItem } from "@/types/buzz";
 
@@ -8,11 +9,11 @@ interface PendingGiftBoxModalProps {
   open: boolean;
   gifts: PendingGiftItem[];
   locale: "th" | "en";
-  onClaimAll: () => {
+  onClaimAll: () => Promise<{
     claimedCount: number;
     totalPoints: number;
     totalFreeSpins: number;
-  };
+  }>;
   onClose: () => void;
 }
 
@@ -33,6 +34,7 @@ export function PendingGiftBoxModal({
   onClose,
 }: PendingGiftBoxModalProps) {
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [claiming, setClaiming] = useState(false);
   const [claimedSummary, setClaimedSummary] = useState<{
     claimedCount: number;
     totalPoints: number;
@@ -57,10 +59,16 @@ export function PendingGiftBoxModal({
     0,
   );
 
-  const handleClaim = () => {
-    const res = onClaimAll();
-    if (res.claimedCount > 0) {
-      setClaimedSummary(res);
+  const handleClaim = async () => {
+    if (claiming) return;
+    setClaiming(true);
+    try {
+      const res = await onClaimAll();
+      if (res.claimedCount > 0) setClaimedSummary(res);
+    } catch {
+      toast.error(locale === "th" ? "รับรางวัลไม่สำเร็จ กรุณาลองอีกครั้ง" : "Could not claim rewards. Try again.");
+    } finally {
+      setClaiming(false);
     }
   };
 
@@ -211,6 +219,7 @@ export function PendingGiftBoxModal({
             <button
               type="button"
               onClick={handleClaim}
+              disabled={claiming}
               className="thai-safe inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full bg-[#111315] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#1E293B]"
             >
               <Gift className="h-4 w-4 stroke-[2]" aria-hidden="true" />

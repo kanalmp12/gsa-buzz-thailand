@@ -1,0 +1,872 @@
+:root:where([data-theme="dark"], :has(> head > meta[name="color-scheme"][content="dark"])) {
+  color-scheme: dark;
+  scrollbar-color: #334155 #0b1120;
+
+  /* Native & WebKit Right Scrollbar in Dark Mode (never bright white) */
+  &::-webkit-scrollbar,
+  & *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  &::-webkit-scrollbar-track,
+  & *::-webkit-scrollbar-track {
+    background: #0b1120;
+  }
+
+  &::-webkit-scrollbar-thumb,
+  & *::-webkit-scrollbar-thumb {
+    background-color: #334155;
+    border-radius: 999px;
+    border: 2px solid #0b1120;
+  }
+
+  &::-webkit-scrollbar-thumb:hover,
+  & *::-webkit-scrollbar-thumb:hover {
+    background-color: #475569;
+  }
+
+  &::-webkit-scrollbar-corner,
+  & *::-webkit-scrollbar-corner {
+    background: #0b1120;
+  }
+
+  /* Primary Card Surfaces (including responsive desktop prefixes) */
+  & .bg-white,
+  & .sm\:bg-white,
+  & .md\:bg-white,
+  & .lg\:bg-white,
+  & .bg-\[\#FFFFFF\],
+  & .bg-\[\#ffffff\],
+  & .bg-white\/95,
+  & .bg-white\/90,
+  & .bg-white\/85,
+  & .bg-white\/80 {
+    background-color: var(--surface-card);
+  }
+
+  /* Canvas & Soft Light Surfaces */
+  & .bg-\[\#F8FAFC\],
+  & .bg-\[\#f8fafc\],
+  & .bg-\[\#F8FAFC\]\/80,
+  & .bg-\[\#F7F7F5\],
+  & .bg-\[\#F7F7F8\],
+  & .lg\:bg-\[\#F7F7F8\],
+  & .bg-\[\#FAF9F6\],
+  & .bg-\[\#FAFAFA\],
+  & .bg-\[\#F8F9FA\],
+  & .bg-\[\#FAFCFB\],
+  & .bg-\[\#FAFCFF\],
+  & .bg-\[\#FBF8F1\],
+  & .bg-\[\#F5F5F5\] {
+    background-color: var(--surface-canvas);
+  }
+
+  /* Subtle Elevated / Pill Surfaces */
+  & .bg-\[\#F1F5F9\],
+  & .bg-\[\#f1f5f9\],
+  & .bg-\[\#F1F1EE\],
+  & .bg-\[\#F2F2F4\],
+  & .lg\:bg-\[\#F2F2F4\],
+  & .bg-\[\#EAEAE3\],
+  & .bg-\[\#ECECE8\],
+  & .bg-\[\#EFEFEA\],
+  & .bg-\[\#E6E6E1\],
+  & .bg-\[\#E6E6E8\],
+  & .bg-\[\#DCDCE0\],
+  & .bg-\[\#E2E8F0\],
+  & .bg-\[\#F4F4F0\] {
+    background-color: var(--surface-subtle);
+  }
+
+  /* Soft Semantic Tints */
+  & .bg-\[\#E8F0FE\],
+  & .bg-\[\#F0F7FF\],
+  & .bg-\[\#EFF6FF\],
+  & .bg-\[\#D2E3FC\] {
+    background-color: var(--accent-blue-soft);
+  }
+
+  & .bg-\[\#FEF7E0\],
+  & .bg-\[\#FFFBEB\],
+  & .bg-\[\#FEF3C7\],
+  & .bg-\[\#FFEDD5\],
+  & .bg-\[\#FEF7E0\]\/40,
+  & .bg-\[\#FEF7E0\]\/55,
+  & .bg-\[\#FEF7E0\]\/60,
+  & .bg-\[\#FEF7E0\]\/65,
+  & .bg-\[\#FEF7E0\]\/70,
+  & .bg-\[\#FFF7ED\] {
+    background-color: var(--accent-amber-soft);
+  }
+
+  & .bg-honey-subtle {
+    background-color: var(--accent-amber-soft);
+  }
+
+  & .hover\:bg-honey-subtle:hover {
+    background-color: rgb(251 188 4 / 26%);
+  }
+
+  & .bg-primary.text-white,
+  & .bg-primary.text-white * {
+    color: var(--md-sys-color-on-primary);
+  }
+
+  & .bg-\[\#E6F4EA\],
+  & .bg-\[\#ECFDF5\],
+  & .bg-\[\#F0FDF4\],
+  & .bg-\[\#F2FBF5\],
+  & .bg-\[\#F4FBF6\],
+  & .bg-\[\#F6FBF8\],
+  & .bg-\[\#CEEAD6\],
+  & .bg-\[\#D8EFE0\] {
+    background-color: var(--accent-green-soft);
+  }
+
+  & .bg-\[\#FCE8E6\],
+  & .bg-\[\#FCE8E6\]\/35,
+  & .bg-\[\#FEF6F5\],
+  & .bg-\[\#FEF2F2\] {
+    background-color: var(--accent-red-soft);
+  }
+
+  /* Elevate solid dark buttons so they stay distinct on dark cards */
+  & button.bg-\[\#0F172A\],
+  & a.bg-\[\#0F172A\],
+  & button.bg-\[\#111315\],
+  & a.bg-\[\#111315\] {
+    background-color: #1e293b;
+    box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.32);
+  }
+
+  & button.bg-\[\#0F172A\]:hover,
+  & a.bg-\[\#0F172A\]:hover,
+  & button.bg-\[\#111315\]:hover,
+  & a.bg-\[\#111315\]:hover {
+    background-color: #334155;
+  }
+
+  /* Hover surfaces */
+  & .hover\:bg-\[\#F8FAFC\]:hover,
+  & .hover\:bg-\[\#F1F5F9\]:hover,
+  & .hover\:bg-\[\#F1F1EE\]:hover,
+  & .hover\:bg-\[\#F7F7F5\]:hover,
+  & .hover\:bg-\[\#FAF9F6\]:hover,
+  & .hover\:bg-white:hover {
+    background-color: var(--surface-muted);
+  }
+
+  & .hover\:bg-\[\#E8F0FE\]:hover {
+    background-color: rgba(59, 130, 246, 0.26);
+  }
+
+  & .hover\:bg-\[\#FEF7E0\]:hover {
+    background-color: rgba(251, 188, 4, 0.22);
+  }
+
+  & .hover\:bg-\[\#FCE8E6\]:hover,
+  & .hover\:bg-\[\#FAD2CF\]:hover {
+    background-color: rgba(234, 67, 53, 0.28);
+  }
+
+  /* Text / Ink */
+  & .text-\[\#0F172A\],
+  & .text-\[\#1A1A18\],
+  & .text-\[\#111315\],
+  & .text-\[\#161823\],
+  & .text-\[\#1F1F1F\],
+  & .text-\[\#1E293B\],
+  & .text-\[\#291F00\],
+  & .text-\[\#334155\] {
+    color: var(--ink-primary);
+  }
+
+  & .text-\[\#475569\],
+  & .text-\[\#575752\],
+  & .text-\[\#6B6D76\] {
+    color: var(--ink-secondary);
+  }
+
+  & .text-\[\#64748B\],
+  & .text-\[\#7A7A74\],
+  & .text-\[\#8A8B91\] {
+    color: var(--ink-muted);
+  }
+
+  & .text-\[\#174EA6\],
+  & .text-\[\#1A73E8\] {
+    color: var(--accent-blue-ink);
+  }
+
+  & .text-\[\#9A4A00\],
+  & .text-\[\#B45309\],
+  & .text-\[\#78350F\],
+  & .text-\[\#7C2D12\],
+  & .text-\[\#92400E\],
+  & .text-\[\#9A3412\],
+  & .text-\[\#8A5300\],
+  & .text-\[\#451A03\] {
+    color: var(--accent-amber-ink);
+  }
+
+  & .text-\[\#137333\],
+  & .text-\[\#188038\] {
+    color: var(--accent-green-ink);
+  }
+
+  & .text-\[\#A50E0E\],
+  & .text-\[\#C5221F\],
+  & .text-\[\#B3261E\],
+  & .text-\[\#D93025\] {
+    color: var(--accent-red-ink);
+  }
+
+  /* Accessibility guard: keep dark ink on solid bright yellow/gold/peach badges & buttons */
+  & .bg-honey.text-on-honey-container,
+  & .bg-honey.text-on-honey-container *,
+  & .bg-\[\#FBBC04\],
+  & .bg-\[\#FBBC04\] *,
+  & .bg-\[\#F5B400\],
+  & .bg-\[\#F5B400\] *,
+  & .bg-\[\#F2B400\],
+  & .bg-\[\#F2B400\] *,
+  & .bg-\[\#FDE68A\],
+  & .bg-\[\#FDE68A\] *,
+  & .bg-\[\#FED7AA\],
+  & .bg-\[\#FED7AA\] * {
+    color: #451a03;
+  }
+
+  /* Borders & Dividers */
+  & .border-\[\#E2E8F0\],
+  & .border-\[\#E2E8F0\]\/70,
+  & .border-\[\#F1F5F9\],
+  & .border-\[\#BBF7D0\],
+  & .border-\[\#0F172A\]\/10,
+  & .border-\[rgba\(26\,26\,24\,0\.08\)\],
+  & .border-\[rgba\(26\,26\,24\,0\.1\)\],
+  & .border-\[rgba\(26\,26\,24\,0\.12\)\],
+  & .border-black\/10,
+  & .border-black\/8,
+  & .border-black\/5 {
+    border-color: var(--border-hairline);
+  }
+
+  & .border-\[\#CBD5E1\],
+  & .border-\[rgba\(26\,26\,24\,0\.16\)\] {
+    border-color: var(--border-strong);
+  }
+
+  & .divide-\[\#E2E8F0\] > :not(:last-child),
+  & .divide-\[\#F1F5F9\] > :not(:last-child) {
+    border-color: var(--border-hairline);
+  }
+
+  & .ring-white {
+    --tw-ring-color: var(--surface-card);
+  }
+
+  /* Hover text */
+  & .hover\:text-\[\#0F172A\]:hover,
+  & .hover\:text-\[\#1A1A18\]:hover {
+    color: var(--ink-primary);
+  }
+
+  /* Dark Mode Championship Throne Stage (Obsidian Gold appears ONLY in Dark Mode) */
+  & .gsa-throne-stage {
+    background: linear-gradient(180deg, #0b1220 0%, #0f172a 100%);
+    border-color: #1e293b;
+  }
+
+  & .gsa-throne-pedestal-1 {
+    background: linear-gradient(180deg, #2a1f0a 0%, #1b170f 55%, #0f172a 100%);
+    border-color: rgba(245, 158, 11, 0.7);
+    box-shadow: 0 12px 32px -12px rgba(245, 158, 11, 0.38);
+  }
+
+  & .gsa-throne-pedestal-2 {
+    background: linear-gradient(180deg, rgba(30, 41, 59, 0.92) 0%, #0f172a 100%);
+    border-color: rgba(148, 163, 184, 0.3);
+  }
+
+  & .gsa-throne-pedestal-3 {
+    background: linear-gradient(180deg, #251a13 0%, #0f172a 100%);
+    border-color: rgba(217, 119, 6, 0.4);
+  }
+
+  & .gsa-ace-card-1 {
+    background: linear-gradient(135deg, #0f172a 0%, #151e34 55%, #231c0d 100%);
+    border-color: rgba(245, 158, 11, 0.65);
+  }
+
+  & .gsa-ace-card-2 {
+    background: linear-gradient(180deg, #162033 0%, #111827 100%);
+    border-color: rgba(148, 163, 184, 0.35);
+  }
+
+  & .gsa-ace-card-3 {
+    background: linear-gradient(180deg, #221912 0%, #111827 100%);
+    border-color: rgba(217, 119, 6, 0.4);
+  }
+}
+
+/* Collector Frame Shimmer Sweep & Micro-Sparkles */
+@keyframes gsa-shimmer-sweep {
+  0% {
+    transform: translateX(-140%) skewX(-22deg);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.75;
+  }
+  55%,
+  100% {
+    transform: translateX(220%) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+@keyframes gsa-fertilizer-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.75);
+  }
+  25% {
+    opacity: 1;
+    transform: translateY(-6px) scale(1.08);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-48px) scale(0.9);
+  }
+}
+
+@keyframes gsa-tree-grow-pop {
+  0% {
+    transform: scale(1);
+  }
+  38% {
+    transform: scale(1.06) translateY(-3px);
+  }
+  100% {
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes gsa-rank-highlight {
+  0% {
+    box-shadow: inset 3px 0 0 0 #188038;
+  }
+  100% {
+    box-shadow: inset 0 0 0 0 transparent;
+  }
+}
+
+/* NOTE: Do NOT set position: relative here — allows both relative & absolute pills to shimmer cleanly */
+.gsa-flair-shimmer {
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .gsa-flair-shimmer::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    width: 45%;
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgba(255, 255, 255, 0.55) 50%,
+      transparent 100%
+    );
+    animation: gsa-shimmer-sweep 3.8s ease-in-out infinite;
+    pointer-events: none;
+  }
+
+  .gsa-fertilizer-float {
+    animation: gsa-fertilizer-rise 900ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+
+  .gsa-tree-grow-pop {
+    animation: gsa-tree-grow-pop 420ms ease-out;
+    animation-timing-function: linear(0, 0.5 18%, 1.09 42%, 0.97 68%, 1);
+  }
+
+  .gsa-rank-climb-flash {
+    animation: gsa-rank-highlight 1.8s ease-out both;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Rarity-Tiered Achievement Medal & Pill Frames (Light + Dark Mode Safe)
+   -------------------------------------------------------------------------- */
+@keyframes gsa-ach-conic-spin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+/* Sculpted Achievement Icon Crest */
+.gsa-ach-crest {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  isolation: isolate;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.gsa-ach-crest-mythic {
+  background: linear-gradient(145deg, #0f172a 0%, #1e1b10 55%, #2e2007 100%);
+  color: #fde68a;
+  border: 1.5px solid #f59e0b;
+  box-shadow:
+    0 0 0 2px rgba(245, 158, 11, 0.22),
+    0 4px 14px -3px rgba(245, 158, 11, 0.45),
+    inset 0 1px 0 rgba(254, 243, 199, 0.45);
+}
+
+.gsa-ach-crest-epic {
+  background: linear-gradient(145deg, #fffbeb 0%, #fef3c7 60%, #fde68a 100%);
+  color: #9a4a00;
+  border: 1.5px solid #f59e0b;
+  box-shadow:
+    0 0 0 2px rgba(251, 188, 4, 0.16),
+    0 3px 10px -3px rgba(217, 119, 6, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+.gsa-ach-crest-rare {
+  background: linear-gradient(145deg, #eff6ff 0%, #dbeafe 100%);
+  color: #174ea6;
+  border: 1.5px solid #3b82f6;
+  box-shadow:
+    0 0 0 2px rgba(59, 130, 246, 0.14),
+    0 3px 10px -4px rgba(26, 115, 232, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+.gsa-ach-crest-common {
+  background: linear-gradient(145deg, #f0fdf4 0%, #dcfce7 100%);
+  color: #137333;
+  border: 1.5px solid #34a853;
+  box-shadow:
+    0 2px 6px -3px rgba(24, 128, 56, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+.gsa-ach-crest-locked {
+  background: #f8fafc;
+  color: #94a3b8;
+  border: 1px dashed #cbd5e1;
+}
+
+/* Framed Achievement Showcase Pill (Profile Header, Studio, Leaderboard, Directory) */
+.gsa-ach-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  isolation: isolate;
+  overflow: hidden;
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+
+.gsa-ach-pill-mythic {
+  background: linear-gradient(135deg, #0f172a 0%, #1c1917 55%, #302109 100%);
+  color: #fef3c7;
+  border: 1.5px solid #f59e0b;
+  box-shadow:
+    0 0 0 1px rgba(251, 191, 36, 0.22),
+    0 4px 12px -4px rgba(245, 158, 11, 0.42);
+}
+
+.gsa-ach-pill-epic {
+  background: linear-gradient(135deg, #fffdf5 0%, #fef7e0 65%, #fde68a 100%);
+  color: #78350f;
+  border: 1.5px solid #f59e0b;
+  box-shadow: 0 3px 10px -4px rgba(217, 119, 6, 0.28);
+}
+
+.gsa-ach-pill-rare {
+  background: linear-gradient(135deg, #f8fbff 0%, #e8f0fe 100%);
+  color: #174ea6;
+  border: 1.5px solid #60a5fa;
+  box-shadow: 0 3px 10px -4px rgba(26, 115, 232, 0.22);
+}
+
+.gsa-ach-pill-common {
+  background: linear-gradient(135deg, #f6fbf8 0%, #e6f4ea 100%);
+  color: #137333;
+  border: 1px solid #86efac;
+}
+
+/* Achievement Card Rarity Border Accents */
+.gsa-ach-card-mythic {
+  position: relative;
+  overflow: hidden;
+  border: 1.5px solid #f59e0b;
+  background: linear-gradient(155deg, #fffdf7 0%, #fef7e0 55%, #ffffff 100%);
+  box-shadow:
+    0 0 0 1px rgba(245, 158, 11, 0.16),
+    0 8px 22px -12px rgba(217, 119, 6, 0.32);
+}
+
+.gsa-ach-card-epic {
+  position: relative;
+  overflow: hidden;
+  border: 1.5px solid rgba(245, 158, 11, 0.65);
+  background: linear-gradient(155deg, #ffffff 0%, #fffbeb 100%);
+  box-shadow: 0 4px 14px -8px rgba(217, 119, 6, 0.22);
+}
+
+.gsa-ach-card-rare {
+  border: 1.5px solid rgba(59, 130, 246, 0.45);
+  background: linear-gradient(155deg, #ffffff 0%, #f0f7ff 100%);
+}
+
+.gsa-ach-card-common {
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .gsa-ach-crest-mythic::after,
+  .gsa-ach-pill-mythic::after,
+  .gsa-ach-crest-epic::after,
+  .gsa-ach-pill-epic::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    width: 48%;
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgba(255, 255, 255, 0.5) 50%,
+      transparent 100%
+    );
+    animation: gsa-shimmer-sweep 4.2s ease-in-out infinite;
+    pointer-events: none;
+  }
+
+  .gsa-ach-pill-epic::after,
+  .gsa-ach-crest-epic::after {
+    animation-duration: 5.4s;
+    opacity: 0.65;
+  }
+}
+
+/* Dark Mode Overrides for Achievement Frames */
+:root[data-theme="dark"] {
+  & .gsa-ach-crest-mythic {
+    background: linear-gradient(145deg, #0b1120 0%, #241908 60%, #3a2606 100%);
+    color: #fde68a;
+    border-color: #f59e0b;
+  }
+
+  & .gsa-ach-crest-epic {
+    background: linear-gradient(145deg, #2b1e0a 0%, #3d2a0d 100%);
+    color: #fcd34d;
+    border-color: rgba(245, 158, 11, 0.8);
+    box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.16);
+  }
+
+  & .gsa-ach-crest-rare {
+    background: linear-gradient(145deg, #0f203c 0%, #172e54 100%);
+    color: #93c5fd;
+    border-color: rgba(96, 165, 250, 0.75);
+    box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.18);
+  }
+
+  & .gsa-ach-crest-common {
+    background: linear-gradient(145deg, #0e291d 0%, #133828 100%);
+    color: #6ee7b7;
+    border-color: rgba(52, 211, 153, 0.6);
+  }
+
+  & .gsa-ach-crest-locked {
+    background: #141b27;
+    color: #64748b;
+    border-color: rgba(148, 163, 184, 0.25);
+  }
+
+  & .gsa-ach-pill-mythic {
+    background: linear-gradient(135deg, #0b1120 0%, #241a08 60%, #3a2505 100%);
+    color: #fde68a;
+    border-color: #f59e0b;
+  }
+
+  & .gsa-ach-pill-epic {
+    background: linear-gradient(135deg, #271b09 0%, #3b280c 100%);
+    color: #fcd34d;
+    border-color: rgba(245, 158, 11, 0.75);
+  }
+
+  & .gsa-ach-pill-rare {
+    background: linear-gradient(135deg, #10203a 0%, #172f56 100%);
+    color: #93c5fd;
+    border-color: rgba(96, 165, 250, 0.65);
+  }
+
+  & .gsa-ach-pill-common {
+    background: linear-gradient(135deg, #0e281d 0%, #143627 100%);
+    color: #6ee7b7;
+    border-color: rgba(52, 211, 153, 0.5);
+  }
+
+  & .gsa-ach-card-mythic {
+    background: linear-gradient(155deg, #0f172a 0%, #1c1a12 58%, #2a1e09 100%);
+    border-color: rgba(245, 158, 11, 0.85);
+  }
+
+  & .gsa-ach-card-epic {
+    background: linear-gradient(155deg, #111827 0%, #231a0c 100%);
+    border-color: rgba(245, 158, 11, 0.55);
+  }
+
+  & .gsa-ach-card-rare {
+    background: linear-gradient(155deg, #111827 0%, #10203a 100%);
+    border-color: rgba(96, 165, 250, 0.45);
+  }
+
+  & .gsa-ach-card-common {
+    background: var(--surface-card);
+    border-color: var(--border-hairline);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Juicy Habit-Loop Micro-Animations (Fertilizer Burst, Droplets, Throne Ticker)
+   -------------------------------------------------------------------------- */
+@keyframes gsa-burst-spark {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.4) rotate(0deg);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(calc(var(--bx, 0px) * 0.35), calc(var(--by, -30px) * 0.35)) scale(1.15) rotate(12deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--bx, 0px), var(--by, -72px)) scale(0.6) rotate(36deg);
+  }
+}
+
+@keyframes gsa-droplet-fall {
+  0% {
+    opacity: 0;
+    transform: translateY(-34px) scale(0.7);
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(36px) scale(1.05);
+  }
+}
+
+@keyframes gsa-meadow-ripple {
+  0% {
+    opacity: 0.85;
+    transform: scale(0.35);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.9);
+  }
+}
+
+@keyframes gsa-throne-timer {
+  0% {
+    transform: scaleX(1);
+  }
+  100% {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes gsa-pour-cta-glow {
+  0%,
+  100% {
+    box-shadow: 0 6px 18px -6px rgba(24, 128, 56, 0.55), 0 0 0 0 rgba(52, 168, 83, 0.38);
+  }
+  50% {
+    box-shadow: 0 8px 24px -6px rgba(24, 128, 56, 0.65), 0 0 0 7px rgba(52, 168, 83, 0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .gsa-burst-spark {
+    animation: gsa-burst-spark 880ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+
+  .gsa-droplet-fall {
+    animation: gsa-droplet-fall 620ms cubic-bezier(0.33, 1, 0.68, 1) forwards;
+  }
+
+  .gsa-meadow-ripple {
+    animation: gsa-meadow-ripple 780ms ease-out forwards;
+  }
+
+  .gsa-throne-timer-bar {
+    transform-origin: left center;
+    animation: gsa-throne-timer 5s linear forwards;
+  }
+
+  .gsa-pour-cta-ready {
+    animation: gsa-pour-cta-glow 2.4s ease-in-out infinite;
+  }
+}
+
+/* Native <dialog> modal scroll containment & top-layer animations (modern-web-guidance: dialog, animate-to-from-top-layer) */
+dialog.gsa-native-dialog {
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 200ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  transition-behavior: allow-discrete;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.gsa-native-dialog {
+    transform: translateY(8px) scale(0.97);
+  }
+}
+
+dialog.gsa-native-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.gsa-native-dialog::backdrop {
+  background-color: rgba(15, 23, 42, 0);
+  backdrop-filter: blur(0px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+  transition-property: background-color, backdrop-filter, display, overlay;
+  transition-duration: 200ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  transition-behavior: allow-discrete;
+}
+
+dialog.gsa-native-dialog[open]:where(:not([data-closing])) {
+  opacity: 1;
+
+  @starting-style {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    transform: translateY(0) scale(1);
+
+    @starting-style {
+      transform: translateY(8px) scale(0.97);
+    }
+  }
+
+  &::backdrop {
+    background-color: rgba(15, 23, 42, 0.56);
+    backdrop-filter: blur(4px);
+
+    @starting-style {
+      background-color: rgba(15, 23, 42, 0);
+      backdrop-filter: blur(0px);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.gsa-native-dialog,
+  dialog.gsa-native-dialog::backdrop {
+    transition-duration: 80ms;
+  }
+}
+
+/* Mystery Dex below-the-fold card rendering deferral (modern-web-guidance: defer-rendering-heavy-content) */
+.gsa-dex-card-deferred {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 168px;
+}
+
+/* Design-taste-frontend Hero Entrance (once on load, reduced-motion safe) */
+@keyframes gsa-dex-hero-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .gsa-dex-hero-enter {
+    animation: gsa-dex-hero-rise 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
+/* Material 3 Expressive Mystery Dex Collector Elevation & Interactive Motion (Light & Dark Mode) */
+.gsa-dex-stage {
+  background-color: var(--md-sys-color-surface-container-lowest);
+}
+
+.gsa-dex-sleeve {
+  background-color: var(--md-sys-color-surface-container-low);
+  transition:
+    transform 220ms cubic-bezier(0.2, 0.9, 0.3, 1),
+    background-color 160ms cubic-bezier(0.31, 0.94, 0.34, 1);
+}
+
+.gsa-dex-unlocked-card {
+  background-color: var(--md-sys-color-surface-container-lowest);
+  transition:
+    transform 220ms cubic-bezier(0.2, 0.9, 0.3, 1),
+    background-color 160ms cubic-bezier(0.31, 0.94, 0.34, 1);
+}
+
+.gsa-dex-dossier {
+  background-color: var(--md-sys-color-inverse-surface);
+  color: var(--md-sys-color-inverse-on-surface);
+  transition:
+    transform 220ms cubic-bezier(0.2, 0.9, 0.3, 1),
+    background-color 160ms cubic-bezier(0.31, 0.94, 0.34, 1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .gsa-dex-sleeve:hover {
+    transform: translateY(-2px);
+    background-color: var(--md-sys-color-surface-container);
+  }
+
+  .gsa-dex-unlocked-card:hover {
+    transform: translateY(-2px);
+    background-color: var(--md-sys-color-surface-container-low);
+  }
+
+  .gsa-dex-dossier:hover {
+    transform: translateY(-2px);
+  }
+}
+
+.gsa-dex-sleeve:active,
+.gsa-dex-unlocked-card:active,
+.gsa-dex-dossier:active {
+  transform: scale(0.985);
+}
+
+/* Accessible copy feedback bubble (opacity-only toggle so live region stays in A11y tree) */
+.gsa-copy-tip {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.gsa-copy-tip[data-visible="true"] {
+  opacity: 1;
+}
