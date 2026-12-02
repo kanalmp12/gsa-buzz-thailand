@@ -94,26 +94,26 @@ export function PublicMapClient({
   }
 
   return (
-    <div className="min-h-dvh bg-surface-container-low text-on-surface">
+    <div className="min-h-dvh overflow-x-clip bg-surface-container-low text-on-surface">
       {/* M3 Expressive Warm Top Bar */}
       <header className="sticky top-0 z-30 border-b border-outline-variant/60 bg-surface-container-low/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3.5 py-2.5 sm:px-6">
           <Link
             href="/"
-            className="flex min-w-0 items-center gap-2.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            className="flex min-w-0 items-center gap-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
-            <BrandLockup alt="GSA Buzz Thailand" className="h-8 sm:h-9" />
+            <BrandLockup alt="GSA Buzz Thailand" className="h-7 sm:h-8" />
           </Link>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <LocaleSwitcher compact />
             <ThemeToggleCompact />
             {isSignedIn ? (
               <Link
                 href="/hub"
-                className="buzz-btn-honey m3e-morph-pill thai-safe inline-flex min-h-10 items-center gap-1.5 rounded-full px-4 text-xs font-bold shadow-sm sm:min-h-11 sm:px-5 sm:text-sm"
+                className="buzz-btn-honey m3e-morph-pill thai-safe inline-flex min-h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold shadow-xs sm:min-h-10 sm:px-4"
               >
-                <span>{isTh ? "เข้าฟีดปั๊มใจ" : "Open Buzz Hub"}</span>
+                <span>{isTh ? "ไปปั๊มใจ" : "Buzz Hub"}</span>
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
               </Link>
             ) : (
@@ -121,17 +121,17 @@ export function PublicMapClient({
                 type="button"
                 disabled={isSigningIn}
                 onClick={() => void handleJoinAsSupporter()}
-                className="buzz-btn-honey m3e-morph-pill thai-safe inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full px-4 text-xs font-bold shadow-sm disabled:opacity-50 sm:min-h-11 sm:px-5 sm:text-sm"
+                className="buzz-btn-honey m3e-morph-pill thai-safe inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-xs font-bold shadow-xs disabled:opacity-50 sm:min-h-10 sm:px-4"
               >
                 <Zap className="h-3.5 w-3.5 stroke-[2.2]" aria-hidden="true" />
                 <span>
                   {isSigningIn
                     ? isTh
-                      ? "กำลังเข้าสู่ระบบ..."
+                      ? "กำลังเข้า..."
                       : "Signing in..."
                     : isTh
-                      ? "เข้าร่วมช่วยมหาลัยเลย"
-                      : "Join as Supporter"}
+                      ? "ช่วยมหาลัย"
+                      : "Join Rally"}
                 </span>
               </button>
             )}
@@ -139,52 +139,26 @@ export function PublicMapClient({
         </div>
       </header>
 
-      <main className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-6 sm:gap-8 sm:px-6 sm:py-8">
-        {/* Focused M3 Expressive Rally Hero */}
-        <section className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-          <div className="max-w-2xl">
-            <span className="thai-safe inline-flex items-center rounded-full bg-primary-container px-3 py-1 text-xs font-semibold text-on-primary-container">
-              {targetUniLabel
-                ? isTh
-                  ? `คำเชิญกู้ศักดิ์ศรีสถาบัน · ${targetUniLabel}`
-                  : `Campus Rally Invite · ${targetUniLabel}`
-                : isTh
-                  ? "ไม่ต้องเป็น GSA ก็เข้ามาร่วมกู้ศักดิ์ศรีมหาลัยและจังหวัดตัวเองได้"
-                  : "No GSA ID required — rally for your university & province"}
+      <main className="mx-auto flex max-w-6xl flex-col gap-5 px-3.5 py-4 sm:gap-6 sm:px-6 sm:py-5">
+        {/* Ultra-clean 1-line Map Title so the 77-Province Map appears immediately */}
+        <section className="flex flex-wrap items-center justify-between gap-2">
+          <h1 className="thai-safe text-lg font-bold tracking-tight text-on-surface sm:text-xl">
+            {targetUniLabel
+              ? isTh
+                ? `แผนที่ศึกมหาลัย · ช่วย ${targetUniLabel}`
+                : `Live Territory Map · Rally for ${targetUniLabel}`
+              : isTh
+                ? "แผนที่ยึดครอง 77 จังหวัด & 6 ฐานทัพต่างแดน"
+                : "Live 77-Province & 6 Global Outpost Map"}
+          </h1>
+          <div className="flex items-center gap-2 text-xs">
+            <span className="font-mono tabular-nums rounded-full bg-primary-container px-3 py-1 font-bold text-on-primary-container">
+              {territoryMap.claimedProvincesCount}/77 {isTh ? "จว." : "provinces"}
             </span>
-            <h1 className="thai-safe mt-3 text-2xl font-bold leading-tight tracking-tight text-on-surface sm:text-4xl">
-              {targetUniLabel
-                ? isTh
-                  ? `มาช่วยปั๊มใจดัน ${targetUniLabel} ครองพื้นที่บนแผนที่ประเทศไทย!`
-                  : `Rally for ${targetUniLabel} on the Live 77-Province Map!`
-                : isTh
-                  ? "ใครจะครอง 77 จังหวัดประเทศไทย & 6 ฐานทัพต่างแดน?"
-                  : "Who controls Thailand's 77 provinces & 6 global outposts?"}
-            </h1>
-            <p className="thai-safe mt-2.5 text-sm leading-relaxed text-on-surface-variant">
-              {isTh
-                ? "เลือกสถาบันการศึกษาจริงของคุณ (รองรับ 408 มหาลัยไทย อาชีวะ/เทคนิค และต่างประเทศ) แล้วช่วยดูและปั๊มใจให้คลิปตัวแทน GSA เพื่อสะสมแต้มดันจังหวัดของคุณขึ้นเป็นเจ้าเมือง"
-                : "Pick your real institution from 408 verified Thai campuses, technical colleges, and overseas universities, then watch & Buzz GSA clips (+5 pts each) to lift your province."}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3 text-xs">
-            <div className="rounded-[22px] border border-outline-variant/60 bg-surface-container-lowest px-4 py-3">
-              <p className="font-mono tabular-nums text-xl font-bold text-primary">
-                {territoryMap.claimedProvincesCount}/77
-              </p>
-              <p className="thai-safe text-[11px] font-medium text-on-surface-variant">
-                {isTh ? "จังหวัดที่ปักธงแล้ว" : "Provinces claimed"}
-              </p>
-            </div>
-            <div className="rounded-[22px] border border-outline-variant/60 bg-surface-container-lowest px-4 py-3">
-              <p className="font-mono tabular-nums text-xl font-bold text-on-surface">
-                {territoryMap.totalGsaCount + territoryMap.totalSupportersCount}
-              </p>
-              <p className="thai-safe text-[11px] font-medium text-on-surface-variant">
-                {isTh ? "นักสู้ร่วมศึก (GSA + กองเชียร์)" : "Active GSAs + Supporters"}
-              </p>
-            </div>
+            <span className="font-mono tabular-nums rounded-full bg-surface-container px-3 py-1 font-semibold text-on-surface-variant">
+              {territoryMap.totalGsaCount + territoryMap.totalSupportersCount}{" "}
+              {isTh ? "คน" : "active"}
+            </span>
           </div>
         </section>
 
