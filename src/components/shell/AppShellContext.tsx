@@ -5,6 +5,7 @@ import type { DailyHabitState } from "@/lib/reward-model";
 import type { AvatarFrameId } from "@/lib/avatar-frames";
 import type {
   ClipItem,
+  MemberRole,
   PendingGiftItem,
   ShadowBoostClip,
   StoryCardPayload,
@@ -25,6 +26,8 @@ export interface ShowToastOptions {
 
 export interface AppShellContextValue {
   profile: UserProfile;
+  memberRole: MemberRole;
+  isSupporter: boolean;
   setProfile: React.Dispatch<React.SetStateAction<UserProfile>>;
   equippedFrame: AvatarFrameId;
   equipFrame: (frame: AvatarFrameId) => void;

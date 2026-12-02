@@ -12,6 +12,7 @@ import {
   ChevronRight,
   Flame,
   Gift,
+  MapPin,
   Radar,
   Settings,
   TreePine,
@@ -52,6 +53,7 @@ export function MobileMenuSheet({
   const sheetRef = useRef<M3eBottomSheetElement | null>(null);
   const {
     profile,
+    isSupporter,
     equippedFrame,
     wallet,
     ticketSummary,
@@ -78,6 +80,7 @@ export function MobileMenuSheet({
   };
 
   const profileActive = isRouteActive("/profile");
+  const mapActive = isRouteActive("/map");
   const treeActive = isRouteActive("/tree");
   const dexActive = isRouteActive("/dex");
   const missionActive = isRouteActive("/hub/tools");
@@ -173,9 +176,11 @@ export function MobileMenuSheet({
                 {compactUni || profile.gsa_id || t.nav.setupRequired}
               </p>
               <p className="tabular-nums mt-1 truncate text-[11px] font-semibold opacity-85">
-                {helpedCount} · {wallet.weekly_buzz_more.toLocaleString()} pts ·{" "}
-                {wallet.honey_spendable}H · W{wallet.current_campaign_week}{" "}
-                {ticketSummary.submittedCount}/3
+                {isSupporter
+                  ? isTh
+                    ? `${helpedCount} คลิป · ${wallet.weekly_buzz_more.toLocaleString()} pts · กองเชียร์ (+5/คลิป)`
+                    : `${helpedCount} helped · ${wallet.weekly_buzz_more.toLocaleString()} pts · Supporter`
+                  : `${helpedCount} · ${wallet.weekly_buzz_more.toLocaleString()} pts · ${wallet.honey_spendable}H · W${wallet.current_campaign_week} ${ticketSummary.submittedCount}/3`}
               </p>
             </div>
           </div>
@@ -276,13 +281,45 @@ export function MobileMenuSheet({
           ) : null}
         </div>
 
-        {/* 3. Explore Section (3-Column Expressive Medallion Tiles) */}
+        {/* 3. Explore Section (2x2 Expressive Medallion Tiles) */}
         <section aria-label={isTh ? "สำรวจฟีเจอร์" : "Explore"} className="flex flex-col gap-2">
           <h3 className="thai-safe px-1 text-xs font-bold tracking-wide text-primary">
             {isTh ? "สำรวจฟีเจอร์" : "Explore"}
           </h3>
 
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 gap-2">
+            <Link
+              href="/map"
+              onClick={handleClose}
+              aria-current={mapActive ? "page" : undefined}
+              className={`m3e-morph-tile flex min-h-[96px] flex-col items-center justify-center gap-2 rounded-[22px] p-3 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                mapActive
+                  ? "bg-[#FBBC04] font-bold text-[#2B1D00] shadow-xs"
+                  : "bg-surface-container-low font-semibold text-on-surface hover:bg-surface-container-high dark:bg-surface-container"
+              }`}
+            >
+              <M3eShapeMedallion
+                shape="sunny"
+                hoverShape="8-leaf-clover"
+                size={38}
+                containerColor={
+                  mapActive
+                    ? "#FFFDF7"
+                    : "var(--md-sys-color-primary-container)"
+                }
+                color={
+                  mapActive
+                    ? "#2B1D00"
+                    : "var(--md-sys-color-on-primary-container)"
+                }
+              >
+                <MapPin className="h-[18px] w-[18px] stroke-[2]" aria-hidden="true" />
+              </M3eShapeMedallion>
+              <span className="thai-safe text-xs leading-tight">
+                {isTh ? "แผนที่ 77 จว." : "77-Prov Map"}
+              </span>
+            </Link>
+
             <Link
               href="/tree"
               onClick={handleClose}

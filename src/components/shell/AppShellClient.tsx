@@ -13,6 +13,7 @@ import {
   Gift,
   Hexagon,
   Inbox,
+  MapPin,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
@@ -28,6 +29,7 @@ import { HoneyIcon } from "@/components/icons/PlatformIcons";
 import { M3eShapeMedallion } from "@/components/profile/M3eExpressivePrimitives";
 import { BrandLockup } from "@/components/shared/BrandLockup";
 import { computeTicketSummary } from "@/lib/buzz";
+import { resolveMemberRole } from "@/lib/gsa-meta";
 import { getPendingReferralCode, clearPendingReferralCode } from "@/lib/pending-referral";
 import { getDailyHabitState, type DailyHabitState } from "@/lib/reward-model";
 import { saveAppearance, formatRewardGift, getRewardStatus, runRewardAction, type RewardStatus } from "@/lib/rewards-client";
@@ -100,6 +102,17 @@ function AppShellInner({
   const { locale, t } = useLocale();
 
   const [profile, setProfile] = useState<UserProfile>(initialProfile);
+  const memberRole = useMemo(
+    () =>
+      profile.member_role ??
+      resolveMemberRole({
+        gsaId: profile.gsa_id,
+        nickname: profile.nickname,
+        university: profile.university,
+      }),
+    [profile.gsa_id, profile.member_role, profile.nickname, profile.university],
+  );
+  const isSupporter = memberRole === "supporter";
   const [equippedFrame, setEquippedFrame] = useState<AvatarFrameId>(initialEquippedFrame);
   const [myClips, setMyClips] = useState<ClipItem[]>(initialMyClips);
   const [weeklySupportCount, setWeeklySupportCount] = useState<number>(
@@ -180,9 +193,9 @@ function AppShellInner({
   }, []);
 
   const refreshPendingGifts = useCallback(() => {
-    if (!profile.gsa_id) return;
+    if (memberRole !== "gsa") return;
     void getRewardStatus().then(applyRewardStatus).catch(() => {});
-  }, [applyRewardStatus, profile.gsa_id]);
+  }, [applyRewardStatus, memberRole]);
 
   useEffect(() => {
     refreshPendingGifts();
@@ -197,7 +210,7 @@ function AppShellInner({
   }, [refreshPendingGifts]);
 
   useEffect(() => {
-    if (!profile.gsa_id) return;
+    if (memberRole !== "gsa") return;
     const code = getPendingReferralCode();
     if (!code) return;
     void runRewardAction("referral", code).then((result) => {
@@ -206,7 +219,7 @@ function AppShellInner({
     }).catch((error) => {
       if (error instanceof Error && error.message === "INVALID_REFERRAL") clearPendingReferralCode();
     });
-  }, [profile.gsa_id, router]);
+  }, [memberRole, router]);
 
   const refreshShadowClips = useCallback(async () => {
     try {
@@ -220,14 +233,14 @@ function AppShellInner({
   }, []);
 
   useEffect(() => {
-    if (!profile.gsa_id) {
+    if (memberRole !== "gsa") {
       setShadowClips([]);
       return;
     }
     void refreshShadowClips();
     window.addEventListener("focus", refreshShadowClips);
     return () => window.removeEventListener("focus", refreshShadowClips);
-  }, [profile.gsa_id, refreshShadowClips]);
+  }, [memberRole, refreshShadowClips]);
 
   const openGiftBoxModal = useCallback(() => {
     refreshPendingGifts();
@@ -312,9 +325,18 @@ function AppShellInner({
   );
 
   const openSubmitSheet = useCallback((mission?: 1 | 2 | 3) => {
+    if (isSupporter) {
+      showToast(
+        locale === "th"
+          ? "โหมดกองเชียร์มหาลัยไม่สามารถส่งคลิปได้ · กดดูและปั๊มใจคลิปเพื่อนเพื่อดันจังหวัดคุณ (+5 แต้ม/คลิป) ได้เลย!"
+          : "Campus Supporter mode cannot submit clips — watch & Buzz clips (+5 pts) to lift your province!",
+        "info",
+      );
+      return;
+    }
     setPreferredMission(mission);
     setSubmitSheetOpen(true);
-  }, []);
+  }, [isSupporter, locale, showToast]);
 
   const closeSubmitSheet = useCallback(() => {
     setSubmitSheetOpen(false);
@@ -381,6 +403,8 @@ function AppShellInner({
   const contextValue = useMemo<AppShellContextValue>(
     () => ({
       profile,
+      memberRole,
+      isSupporter,
       setProfile,
       equippedFrame,
       equipFrame,
@@ -410,6 +434,8 @@ function AppShellInner({
     }),
     [
       profile,
+      memberRole,
+      isSupporter,
       equippedFrame,
       equipFrame,
       myClips,
@@ -447,6 +473,7 @@ function AppShellInner({
   const isImmersiveHub = pathname === "/hub";
   const isMenuGroupActive =
     isRouteActive("/profile") ||
+    isRouteActive("/map") ||
     isRouteActive("/tree") ||
     isRouteActive("/dex") ||
     isRouteActive("/hub/tools") ||
@@ -539,6 +566,12 @@ function AppShellInner({
 
   const discoveryNavLinks = [
     {
+      href: "/map",
+      label: locale === "th" ? "แผนที่ 77 จังหวัด" : "77-Province Map",
+      icon: <MapPin className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />,
+      badge: 0,
+    },
+    {
       href: "/dex",
       label: "Mystery Dex",
       icon: <Radar className="h-[18px] w-[18px] stroke-[1.75]" aria-hidden="true" />,
@@ -554,7 +587,7 @@ function AppShellInner({
 
   const navLinks = [...primaryNavLinks, ...discoveryNavLinks, ...utilityNavLinks];
 
-  if (!profile.gsa_id) {
+  if (memberRole === "pending") {
     return (
       <AppShellContext.Provider value={contextValue}>
         <OnboardingScreen />
@@ -614,24 +647,44 @@ function AppShellInner({
             </button>
           </div>
 
-          {/* Primary Submit CTA — M3E Extended FAB <-> Squircle Rail FAB */}
+          {/* Primary CTA — M3E Extended FAB <-> Squircle Rail FAB (Submit Clip for GSAs | Territory Map for Supporters) */}
           <div className="px-3 pb-3.5">
-            <button
-              type="button"
-              onClick={() => openSubmitSheet()}
-              aria-label={t.nav.submitCta}
-              title={t.nav.submitCta}
-              className={`buzz-btn-honey m3e-morph-pill thai-safe flex h-12 items-center justify-center gap-2 font-bold shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                sidebarCollapsed
-                  ? "mx-auto w-12 rounded-[16px] px-0 hover:rounded-[22px]"
-                  : "w-full rounded-[18px] px-4 text-sm hover:rounded-[24px]"
-              }`}
-            >
-              <Plus className="h-[18px] w-[18px] shrink-0 stroke-[2.4]" aria-hidden="true" />
-              {!sidebarCollapsed ? (
-                <span className="truncate">{t.nav.submitCta}</span>
-              ) : null}
-            </button>
+            {isSupporter ? (
+              <Link
+                href="/community#territory-map"
+                aria-label={locale === "th" ? "ดูแผนที่ 77 จังหวัด" : "Live 77-Province Map"}
+                title={locale === "th" ? "ดูแผนที่ 77 จังหวัด" : "Live 77-Province Map"}
+                className={`buzz-btn-honey m3e-morph-pill thai-safe flex h-12 items-center justify-center gap-2 font-bold shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                  sidebarCollapsed
+                    ? "mx-auto w-12 rounded-[16px] px-0 hover:rounded-[22px]"
+                    : "w-full rounded-[18px] px-4 text-sm hover:rounded-[24px]"
+                }`}
+              >
+                <MapPin className="h-[18px] w-[18px] shrink-0 stroke-[2.3]" aria-hidden="true" />
+                {!sidebarCollapsed ? (
+                  <span className="truncate">
+                    {locale === "th" ? "แผนที่ 77 จังหวัด" : "77-Province Map"}
+                  </span>
+                ) : null}
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={() => openSubmitSheet()}
+                aria-label={t.nav.submitCta}
+                title={t.nav.submitCta}
+                className={`buzz-btn-honey m3e-morph-pill thai-safe flex h-12 items-center justify-center gap-2 font-bold shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                  sidebarCollapsed
+                    ? "mx-auto w-12 rounded-[16px] px-0 hover:rounded-[22px]"
+                    : "w-full rounded-[18px] px-4 text-sm hover:rounded-[24px]"
+                }`}
+              >
+                <Plus className="h-[18px] w-[18px] shrink-0 stroke-[2.4]" aria-hidden="true" />
+                {!sidebarCollapsed ? (
+                  <span className="truncate">{t.nav.submitCta}</span>
+                ) : null}
+              </button>
+            )}
           </div>
 
           {/* Scrollable M3E Navigation (Rail Pills <-> Drawer Pills) */}
@@ -951,8 +1004,12 @@ function AppShellInner({
 
                 <div className="mt-1.5 flex items-center justify-between px-1 text-[10px] font-semibold text-on-surface-variant">
                   <span className="tabular-nums">W{wallet.current_campaign_week}</span>
-                  <span className="tabular-nums">
-                    {ticketSummary.submittedCount}/3 {locale === "th" ? "คลิป" : "clips"}
+                  <span className="thai-safe tabular-nums">
+                    {isSupporter
+                      ? locale === "th"
+                        ? "กองเชียร์ · +5/คลิป"
+                        : "Supporter · +5/clip"
+                      : `${ticketSummary.submittedCount}/3 ${locale === "th" ? "คลิป" : "clips"}`}
                   </span>
                 </div>
               </div>
@@ -1033,25 +1090,44 @@ function AppShellInner({
               icon={<Trophy className="h-[18px] w-[18px] stroke-[2]" aria-hidden="true" />}
             />
 
-            {/* Centered Brand #FBBC04 Expressive Medallion + Submit CTA */}
+            {/* Centered Brand #FBBC04 Expressive Medallion (Submit CTA for GSAs | Live Map for Supporters) */}
             <div className="flex items-center justify-center">
-              <button
-                type="button"
-                onClick={() => openSubmitSheet()}
-                aria-label={t.nav.submitCta}
-                className="group relative flex h-12 w-12 items-center justify-center rounded-full transition-transform duration-150 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              >
-                <M3eShapeMedallion
-                  shape="4-leaf-clover"
-                  hoverShape="sunny"
-                  size={48}
-                  containerColor="#FBBC04"
-                  color="#2B1D00"
-                  className="transition-transform duration-150 group-hover:scale-105"
+              {isSupporter ? (
+                <Link
+                  href="/community#territory-map"
+                  aria-label={locale === "th" ? "ดูแผนที่ 77 จังหวัด" : "Live 77-Province Map"}
+                  className="group relative flex h-12 w-12 items-center justify-center rounded-full transition-transform duration-150 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                 >
-                  <Plus className="h-5 w-5 stroke-[2.5]" aria-hidden="true" />
-                </M3eShapeMedallion>
-              </button>
+                  <M3eShapeMedallion
+                    shape="4-leaf-clover"
+                    hoverShape="sunny"
+                    size={48}
+                    containerColor="#FBBC04"
+                    color="#2B1D00"
+                    className="transition-transform duration-150 group-hover:scale-105"
+                  >
+                    <MapPin className="h-5 w-5 stroke-[2.4]" aria-hidden="true" />
+                  </M3eShapeMedallion>
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => openSubmitSheet()}
+                  aria-label={t.nav.submitCta}
+                  className="group relative flex h-12 w-12 items-center justify-center rounded-full transition-transform duration-150 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  <M3eShapeMedallion
+                    shape="4-leaf-clover"
+                    hoverShape="sunny"
+                    size={48}
+                    containerColor="#FBBC04"
+                    color="#2B1D00"
+                    className="transition-transform duration-150 group-hover:scale-105"
+                  >
+                    <Plus className="h-5 w-5 stroke-[2.5]" aria-hidden="true" />
+                  </M3eShapeMedallion>
+                </button>
+              )}
             </div>
 
             <MobileNavLink
@@ -1130,11 +1206,13 @@ function AppShellInner({
           compactUni={compactUni}
         />
         <UniversityRepairModal />
-        <SubmitMissionSheet
-          open={submitSheetOpen}
-          onClose={closeSubmitSheet}
-          initialMission={preferredMission}
-        />
+        {!isSupporter ? (
+          <SubmitMissionSheet
+            open={submitSheetOpen}
+            onClose={closeSubmitSheet}
+            initialMission={preferredMission}
+          />
+        ) : null}
         <HoneyGachaModal
           open={gachaOpen}
           onClose={() => setGachaOpen(false)}

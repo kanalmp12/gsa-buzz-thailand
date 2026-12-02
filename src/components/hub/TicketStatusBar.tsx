@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Archive, CheckCircle2, ChevronDown, ChevronUp, Clock, Plus, Ticket, Zap } from "lucide-react";
+import Link from "next/link";
+import { Archive, CheckCircle2, ChevronDown, ChevronUp, Clock, MapPin, Plus, Ticket, Zap } from "lucide-react";
 import { HoneyIcon } from "@/components/icons/PlatformIcons";
 import { M3eShapeMedallion } from "@/components/profile/M3eExpressivePrimitives";
 import { useLocale } from "@/components/i18n/LocaleContext";
@@ -11,7 +12,7 @@ import { computeBacklogTicketSummary, getBangkokWeekCountdown } from "@/lib/buzz
 export function TicketStatusBar({ compact = false }: { compact?: boolean }) {
   const { locale, t } = useLocale();
   const isTh = locale === "th";
-  const { weeklySupportCount, wallet, ticketSummary, openSubmitSheet } =
+  const { isSupporter, weeklySupportCount, wallet, ticketSummary, openSubmitSheet } =
     useAppShell();
   const [countdown, setCountdown] = useState(() => getBangkokWeekCountdown());
   const [showDetails, setShowDetails] = useState(false);
@@ -22,6 +23,45 @@ export function TicketStatusBar({ compact = false }: { compact?: boolean }) {
     }, 60_000);
     return () => window.clearInterval(id);
   }, []);
+
+  if (isSupporter) {
+    return (
+      <div
+        className={`flex h-full flex-col justify-between gap-3.5 bg-surface-container-lowest text-on-surface ${
+          compact ? "rounded-[24px] p-3.5" : "rounded-[28px] p-4 sm:p-5"
+        }`}
+      >
+        <div className="flex items-start gap-3">
+          <M3eShapeMedallion
+            shape="sunny"
+            hoverShape="8-leaf-clover"
+            size={42}
+            containerColor="var(--md-sys-color-secondary-container)"
+            color="var(--md-sys-color-on-secondary-container)"
+          >
+            <MapPin className="h-5 w-5 stroke-[2.1]" aria-hidden="true" />
+          </M3eShapeMedallion>
+          <div className="min-w-0">
+            <p className="thai-safe text-base font-bold leading-snug text-on-surface">
+              {isTh ? "โหมดกองเชียร์มหาลัย" : "Campus Supporter Mode"}
+            </p>
+            <p className="thai-safe mt-1 text-xs leading-relaxed text-on-surface-variant">
+              {isTh
+                ? "ดูคลิปและส่งกำลังใจให้เพื่อนตัวแทน GSA เพื่อรับ +5 แต้มเข้าคะแนนสถาบันและจังหวัดของคุณได้ไม่จำกัด!"
+                : "Watch & Buzz GSA clips for +5 pts straight to your campus & province territory."}
+            </p>
+          </div>
+        </div>
+        <Link
+          href="/community#territory-map"
+          className="buzz-btn-honey m3e-morph-pill thai-safe inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full px-4 text-xs font-bold shadow-xs"
+        >
+          <MapPin className="h-4 w-4 stroke-[2.2]" aria-hidden="true" />
+          <span>{isTh ? "เปิดดูแผนที่ 77 จังหวัด" : "View Live 77-Province Map"}</span>
+        </Link>
+      </div>
+    );
+  }
 
   const backlogTickets = computeBacklogTicketSummary(
     weeklySupportCount,

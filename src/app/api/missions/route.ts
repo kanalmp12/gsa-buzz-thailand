@@ -2,10 +2,12 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import {
   CURRENT_CAMPAIGN_WEEK,
+  GSA_ID_REGEX,
   MAX_HELP_PROMPT_LENGTH,
   detectPlatform,
   getBangkokWeekId,
   isValidVideoUrl,
+  normalizeGsaId,
 } from "@/lib/buzz";
 
 function isSchemaFallbackError(err: { code?: string; message?: string } | null): boolean {
@@ -32,6 +34,24 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { ok: false, error: "Authentication required" },
         { status: 401 },
+      );
+    }
+
+    // Strict role guard: only Verified GSA Batch 2 Ambassadors may submit mission clips
+    const { data: roleRow } = await supabase
+      .from("users")
+      .select("gsa_id")
+      .eq("uid", user.id)
+      .maybeSingle();
+    const cleanGsaId = normalizeGsaId(String(roleRow?.gsa_id ?? ""));
+    if (!GSA_ID_REGEX.test(cleanGsaId)) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            "โหมดกองเชียร์มหาลัยไม่สามารถส่งคลิปได้ — ปั๊มใจดันจังหวัด (+5 แต้ม/คลิป) หรือยืนยันรหัส GSA Batch 2 ในหน้าโปรไฟล์",
+        },
+        { status: 403 },
       );
     }
 

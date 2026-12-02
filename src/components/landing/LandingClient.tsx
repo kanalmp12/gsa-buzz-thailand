@@ -7,6 +7,7 @@ import { toast } from "@yusufceng1z/ding-react";
 import {
   ArrowRight,
   Clock,
+  MapPin,
   Play,
   Trophy,
   Zap,
@@ -453,6 +454,7 @@ export function LandingClient({
       <header className={styles.header}>
         <a href="#top"><BrandLockup alt={t.brand.name} className="h-8 sm:h-9" /></a>
         <div className={styles.headerActions}>
+          <Link className={styles.howLink} href="/map">{isTh ? "แผนที่ 77 จังหวัด" : "77-Prov Map"}</Link>
           <a className={styles.howLink} href="#how">{isTh ? "วิธีเล่น" : "How it works"}</a>
           <LocaleSwitcher compact />
         </div>
@@ -480,7 +482,19 @@ export function LandingClient({
                   <ArrowRight size={18} aria-hidden="true" />
                 </button>
               )}
-              <p>{isTh ? "สำหรับสมาชิก GSA Batch 2 Thailand" : "For GSA Batch 2 Thailand members"}</p>
+              <Link
+                href="/map"
+                className="m3e-morph-pill thai-safe inline-flex min-h-11 w-fit items-center gap-2 rounded-full border border-outline-variant bg-surface-container-lowest px-4 text-xs font-semibold text-on-surface transition-colors hover:border-primary/45 hover:bg-primary-container/50 hover:text-on-primary-container"
+              >
+                <MapPin className="h-4 w-4 text-primary stroke-[2.1]" aria-hidden="true" />
+                <span>
+                  {isTh
+                    ? "ดูแผนที่สด 77 จังหวัด · เข้าร่วมกองเชียร์ (ไม่ต้องเป็น GSA)"
+                    : "Explore Live 77-Province Map · Join as Campus Supporter"}
+                </span>
+                <ArrowRight className="h-3.5 w-3.5 text-on-surface-variant" aria-hidden="true" />
+              </Link>
+              <p>{isTh ? "สำหรับสมาชิก GSA Batch 2 และกองเชียร์มหาลัยทั่วประเทศ" : "For GSA Batch 2 Thailand & Campus Supporters nationwide"}</p>
             </div>
           </div>
           <div className={styles.art}>

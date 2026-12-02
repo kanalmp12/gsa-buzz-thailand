@@ -1,12 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "@yusufceng1z/ding-react";
 import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  MapPin,
   Plus,
   Video,
   X,
@@ -97,6 +99,7 @@ export function BuzzHubClient({
   const isTh = locale === "th";
   const {
     profile,
+    isSupporter,
     equippedFrame,
     setProfile,
     wallet,
@@ -561,13 +564,15 @@ export function BuzzHubClient({
       ),
     );
 
-    const buzzMoreBadge = isBounty
-      ? `+${awardedPts} pts (+5 Bounty)`
-      : result.is_retro_bonus
-        ? `+${awardedPts} pts (1.5x Retro)`
-        : `+${awardedPts} pts`;
+    const buzzMoreBadge = isSupporter
+      ? `+${awardedPts} pts`
+      : isBounty
+        ? `+${awardedPts} pts (+5 Bounty)`
+        : result.is_retro_bonus
+          ? `+${awardedPts} pts (1.5x Retro)`
+          : `+${awardedPts} pts`;
 
-    if (result.unlocked_tickets > prevUnlocked) {
+    if (!isSupporter && result.unlocked_tickets > prevUnlocked) {
       const unlockedMission = Math.min(
         3,
         Math.max(1, result.unlocked_tickets),
@@ -586,9 +591,13 @@ export function BuzzHubClient({
       );
     } else {
       showToast(
-        isTh
-          ? `ส่ง Buzz สำเร็จ · ${buzzMoreBadge} เข้าคะแนนมหาลัย`
-          : `Buzz sent · ${buzzMoreBadge} credited to your university`,
+        isSupporter
+          ? isTh
+            ? `ปั๊มใจสำเร็จ! ส่ง ${buzzMoreBadge} ช่วยดันจังหวัดและมหาลัยของคุณแล้ว`
+            : `Buzz sent! ${buzzMoreBadge} added to your campus & province`
+          : isTh
+            ? `ส่ง Buzz สำเร็จ · ${buzzMoreBadge} เข้าคะแนนมหาลัย`
+            : `Buzz sent · ${buzzMoreBadge} credited to your university`,
         "success",
       );
     }
@@ -735,31 +744,44 @@ export function BuzzHubClient({
             />
           </button>
 
-          <button
-            type="button"
-            onClick={() => setFeedTab("mine")}
-            className="pointer-events-auto relative flex flex-col items-center gap-1 py-1"
-          >
-            <span
-              className={`thai-safe inline-flex items-center gap-1.5 text-sm font-semibold drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)] transition-colors ${
-                feedTab === "mine"
-                  ? "text-white"
-                  : "text-white/55 hover:text-white/85"
-              }`}
+          {!isSupporter ? (
+            <button
+              type="button"
+              onClick={() => setFeedTab("mine")}
+              className="pointer-events-auto relative flex flex-col items-center gap-1 py-1"
             >
-              <span>{isTh ? "คลิปของฉัน" : "My Clips"}</span>
-              {myClips.length > 0 ? (
-                <span className="tabular-nums text-xs opacity-80">
-                  ({myClips.length})
-                </span>
-              ) : null}
-            </span>
-            <span
-              className={`h-[3px] w-7 rounded-full bg-[#FBBC04] transition-opacity ${
-                feedTab === "mine" ? "opacity-100" : "opacity-0"
-              }`}
-            />
-          </button>
+              <span
+                className={`thai-safe inline-flex items-center gap-1.5 text-sm font-semibold drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)] transition-colors ${
+                  feedTab === "mine"
+                    ? "text-white"
+                    : "text-white/55 hover:text-white/85"
+                }`}
+              >
+                <span>{isTh ? "คลิปของฉัน" : "My Clips"}</span>
+                {myClips.length > 0 ? (
+                  <span className="tabular-nums text-xs opacity-80">
+                    ({myClips.length})
+                  </span>
+                ) : null}
+              </span>
+              <span
+                className={`h-[3px] w-7 rounded-full bg-[#FBBC04] transition-opacity ${
+                  feedTab === "mine" ? "opacity-100" : "opacity-0"
+                }`}
+              />
+            </button>
+          ) : (
+            <Link
+              href="/community#territory-map"
+              className="pointer-events-auto relative flex flex-col items-center gap-1 py-1"
+            >
+              <span className="thai-safe inline-flex items-center gap-1 text-sm font-semibold text-[#FBBC04] drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)] hover:text-white">
+                <MapPin className="h-3.5 w-3.5 stroke-[2.2]" aria-hidden="true" />
+                <span>{isTh ? "แผนที่ 77 จว." : "77-Prov Map"}</span>
+              </span>
+              <span className="h-[3px] w-7 rounded-full bg-[#FBBC04] opacity-0" />
+            </Link>
+          )}
         </div>
 
         {/* Desktop Floating Up / Down Video Stepper (Docked inside Cinema Stage) */}
@@ -827,18 +849,19 @@ export function BuzzHubClient({
                       activePane.clip.clip_id === clip.clip_id
                     }
                     onConfirmClick={handleOpenBuzzPage}
-                    onWatchRequiredHint={(secLeft, pts, hasStarted) =>
+                    onWatchRequiredHint={(secLeft, pts, hasStarted) => {
+                      const effectivePts = isSupporter ? 5 : pts;
                       showToast(
                         hasStarted
                           ? isTh
-                            ? `เหลือเวลาดูในแอปจริงอีก ${secLeft} วิ เพื่อส่ง Buzz รับ +${pts} pts`
-                            : `Watch ${secLeft}s more in the real app to earn +${pts} pts`
+                            ? `เหลือเวลาดูในแอปจริงอีก ${secLeft} วิ เพื่อส่ง Buzz รับ +${effectivePts} pts`
+                            : `Watch ${secLeft}s more in the real app to earn +${effectivePts} pts`
                           : isTh
-                            ? `กดเปิดคลิปในแอปจริงเพื่อดูและกดไลก์ครบ 25 วิ รับ +${pts} pts`
-                            : `Open the clip in the real app for 25s to like, comment & earn +${pts} pts`,
+                            ? `กดเปิดคลิปในแอปจริงเพื่อดูและกดไลก์ครบ 25 วิ รับ +${effectivePts} pts`
+                            : `Open the clip in the real app for 25s to like, comment & earn +${effectivePts} pts`,
                         "info",
-                      )
-                    }
+                      );
+                    }}
                     onActivateFreeVipPin={handleUseFreeGachaVipPin}
                     onActivatePaidVipPin={(c) => void handleActivateSpotlight(c)}
                   />
@@ -868,32 +891,48 @@ export function BuzzHubClient({
                     : "You've caught up on every clip"}
               </p>
               <p className="thai-safe mt-1.5 max-w-xs text-xs text-white/70">
-                {feedTab === "mine"
+                {isSupporter
                   ? isTh
-                    ? "วางลิงก์คลิปของคุณเพื่อให้เพื่อนในรุ่นช่วยกันดันยอด"
-                    : "Submit your video link so peers can help boost it"
-                  : isTh
-                    ? "กลับมาเช็กใหม่เมื่อเพื่อนส่งคลิปเพิ่ม หรือส่งคลิปของคุณเอง"
-                    : "Check back as peers post new clips or submit your own"}
+                    ? "ขอบคุณกองเชียร์! กลับไปเช็กคะแนนจังหวัดของคุณบนแผนที่สด 77 จังหวัดได้เลย"
+                    : "Thanks for rallying! Check your province's live ranking on the 77-Province Map."
+                  : feedTab === "mine"
+                    ? isTh
+                      ? "วางลิงก์คลิปของคุณเพื่อให้เพื่อนในรุ่นช่วยกันดันยอด"
+                      : "Submit your video link so peers can help boost it"
+                    : isTh
+                      ? "กลับมาเช็กใหม่เมื่อเพื่อนส่งคลิปเพิ่ม หรือส่งคลิปของคุณเอง"
+                      : "Check back as peers post new clips or submit your own"}
               </p>
 
               <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => openSubmitSheet()}
-                  className="thai-safe inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-honey px-5 text-xs font-semibold text-on-honey-container hover:bg-honey-hover"
-                >
-                  <Plus className="h-4 w-4 stroke-[2.2]" aria-hidden="true" />
-                  <span>
-                    {feedTab === "mine"
-                      ? isTh
-                        ? "ส่งคลิปแรกของคุณ"
-                        : "Submit your first clip"
-                      : isTh
-                        ? "ส่งคลิปของคุณ"
-                        : "Submit clip"}
-                  </span>
-                </button>
+                {isSupporter ? (
+                  <Link
+                    href="/community#territory-map"
+                    className="thai-safe inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-honey px-5 text-xs font-semibold text-on-honey-container hover:bg-honey-hover"
+                  >
+                    <MapPin className="h-4 w-4 stroke-[2.2]" aria-hidden="true" />
+                    <span>
+                      {isTh ? "ดูแผนที่สด 77 จังหวัด" : "View Live 77-Province Map"}
+                    </span>
+                  </Link>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => openSubmitSheet()}
+                    className="thai-safe inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-honey px-5 text-xs font-semibold text-on-honey-container hover:bg-honey-hover"
+                  >
+                    <Plus className="h-4 w-4 stroke-[2.2]" aria-hidden="true" />
+                    <span>
+                      {feedTab === "mine"
+                        ? isTh
+                          ? "ส่งคลิปแรกของคุณ"
+                          : "Submit your first clip"
+                        : isTh
+                          ? "ส่งคลิปของคุณ"
+                          : "Submit clip"}
+                    </span>
+                  </button>
+                )}
               </div>
             </div>
           )}

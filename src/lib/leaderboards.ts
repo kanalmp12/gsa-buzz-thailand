@@ -66,6 +66,7 @@ export async function getThreeTierLeaderboards(
     weeklyHallOfFame,
     seasonGrandRanking: snapshot.seasonGrandRanking,
     recentSeasonDeltas: snapshot.recentSeasonDeltas,
+    territoryMap: snapshot.territoryMap,
   };
 }
 

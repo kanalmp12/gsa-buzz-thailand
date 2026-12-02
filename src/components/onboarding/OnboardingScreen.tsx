@@ -11,13 +11,16 @@ import {
   ChevronLeft,
   ExternalLink,
   LogOut,
+  MapPin,
   Send,
   Search,
+  ShieldCheck,
   Trash2,
   X,
 } from "lucide-react";
 import {
   completeOnboardingAction,
+  completeSupporterOnboardingAction,
   reportGsaDisputeAction,
   requestMissingUniversityAction,
   signOutAction,
@@ -25,8 +28,9 @@ import {
 } from "@/app/actions";
 import { GSA_ID_REGEX, normalizeGsaId } from "@/lib/buzz";
 import {
-  OFFICIAL_GSA_SOURCE_URL,
-} from "@/lib/gsa-roster";
+  clearPendingRallyUni,
+  getPendingRallyUni,
+} from "@/lib/pending-referral";
 import {
   SOCIAL_PLATFORMS,
   detectSocialPlatformFromUrl,
@@ -48,6 +52,9 @@ import { PlatformIcon } from "@/components/icons/PlatformIcons";
 import { BrandLockup } from "@/components/shared/BrandLockup";
 import styles from "./OnboardingScreen.module.css";
 
+const OFFICIAL_GSA_SOURCE_URL = "https://www.googlestudentambassador.info";
+
+type OnboardingMode = "gsa" | "supporter";
 type OnboardingStep = 0 | 1 | 2 | 3;
 const identityToastId = "onboarding-identity";
 const socialToastId = "onboarding-social-link";
@@ -62,6 +69,7 @@ export function OnboardingScreen() {
   const nicknameInputRef = useRef<HTMLInputElement | null>(null);
   const universityInputRef = useRef<HTMLInputElement | null>(null);
 
+  const [mode, setMode] = useState<OnboardingMode>("gsa");
   const [step, setStep] = useState<OnboardingStep>(0);
   const [direction, setDirection] = useState<"forward" | "back">("forward");
 
@@ -91,6 +99,34 @@ export function OnboardingScreen() {
   const [isPending, startTransition] = useTransition();
   const [isSigningOut, startSignOutTransition] = useTransition();
 
+  // Auto-select Campus Supporter mode & pre-fill university when arriving from /map?uni=...
+  useEffect(() => {
+    const pendingRally = getPendingRallyUni();
+    if (!pendingRally) return;
+    setMode("supporter");
+    const matched = findUniversityEntry(pendingRally);
+    if (matched) {
+      setUniversity(
+        locale === "th"
+          ? `${matched.nameTh} (${matched.abbrEn})`
+          : `${matched.nameEn} (${matched.abbrEn})`,
+      );
+    } else if (!university) {
+      setUniversity(pendingRally);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function handleSwitchMode(nextMode: OnboardingMode) {
+    if (isPending || nextMode === mode) return;
+    setMode(nextMode);
+    setDirection("back");
+    setStep(0);
+    setIdentityError(null);
+    setShowOwnershipReview(false);
+    toast.dismiss(identityToastId);
+  }
+
   function handleSignOut() {
     if (isSigningOut || isPending || disputePending || uniReqSending) return;
     const toastId = toast.loading(t.profile.signingOut);
@@ -108,14 +144,27 @@ export function OnboardingScreen() {
     toast.dismiss(socialToastId);
   }, []);
 
+  const logicalStage: "gsa" | "nickname" | "university" | "social" =
+    mode === "supporter"
+      ? step === 0
+        ? "nickname"
+        : "university"
+      : step === 0
+        ? "gsa"
+        : step === 1
+          ? "nickname"
+          : step === 2
+            ? "university"
+            : "social";
+
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      if (step === 0) gsaInputRef.current?.focus();
-      else if (step === 1) nicknameInputRef.current?.focus();
-      else if (step === 2) universityInputRef.current?.focus();
+      if (logicalStage === "gsa") gsaInputRef.current?.focus();
+      else if (logicalStage === "nickname") nicknameInputRef.current?.focus();
+      else if (logicalStage === "university") universityInputRef.current?.focus();
     }, 120);
     return () => window.clearTimeout(timer);
-  }, [step]);
+  }, [logicalStage]);
 
   const normalizedGsa = normalizeGsaId(gsaId);
   const startsWithPrefix = normalizedGsa.startsWith("GSATHB");
@@ -137,16 +186,16 @@ export function OnboardingScreen() {
   );
 
   const canAdvance =
-    step === 0
+    logicalStage === "gsa"
       ? matchesFullPattern && fullName.trim().length >= 2
-      : step === 1
+      : logicalStage === "nickname"
         ? isNicknameValid
-        : step === 2
+        : logicalStage === "university"
           ? isUniversityValid
           : true;
 
   function goToStep(next: OnboardingStep, dir: "forward" | "back") {
-    if (step === 3 && next !== 3) toast.dismiss(socialToastId);
+    if (logicalStage === "social" && next !== 3) toast.dismiss(socialToastId);
     setDirection(dir);
     setStep(next);
   }
@@ -163,8 +212,62 @@ export function OnboardingScreen() {
     toast.dismiss(identityToastId);
   }
 
+  function handleSupporterSave() {
+    if (isPending) return;
+    if (!isNicknameValid) {
+      goToStep(0, "back");
+      toast.warning(t.onboarding.errNickname, { duration: 4500 });
+      return;
+    }
+    if (!isUniversityValid) {
+      toast.warning(t.onboarding.errUniversity, { duration: 4500 });
+      return;
+    }
+
+    startTransition(async () => {
+      const savePromise = completeSupporterOnboardingAction({
+        nickname: cleanNickname,
+        university: cleanUniversity,
+      }).then((result) => {
+        if (!result.ok || !result.data) {
+          throw new Error(result.error ?? t.onboarding.errorTitle);
+        }
+        return result.data;
+      });
+
+      try {
+        const savedProfile = await toast.promise(savePromise, {
+          loading: isTh ? "กำลังเข้าร่วมกองเชียร์มหาลัย..." : "Joining as Campus Supporter...",
+          success: isTh
+            ? "พร้อมลุย! ปั๊มใจช่วยคลิปเพื่อดันจังหวัดของคุณ (+5 แต้ม/คลิป)"
+            : "You're in! Watch & Buzz clips (+5 pts) to lift your province!",
+          error: (err) =>
+            err instanceof Error ? err.message : t.onboarding.errorTitle,
+        });
+        clearPendingRallyUni();
+        setProfile(savedProfile);
+        refreshAppData();
+      } catch {
+        // Error surfaced by toast.promise
+      }
+    });
+  }
+
   function handleContinue() {
     if (isPending) return;
+
+    if (mode === "supporter") {
+      if (step === 0) {
+        if (!isNicknameValid) {
+          toast.warning(t.onboarding.errNickname, { duration: 4000 });
+          return;
+        }
+        goToStep(1, "forward");
+        return;
+      }
+      handleSupporterSave();
+      return;
+    }
 
     if (step === 0) {
       if (!normalizedGsa) {
@@ -385,20 +488,38 @@ export function OnboardingScreen() {
     });
   }
 
-  const stepMeta: Record<OnboardingStep, { title: string; subtitle: string }> = {
-    0: {
+  const stageMeta: Record<
+    "gsa" | "nickname" | "university" | "social",
+    { title: string; subtitle: string }
+  > = {
+    gsa: {
       title: t.onboarding.stepGsaTitle,
       subtitle: t.onboarding.stepGsaSubtitle,
     },
-    1: {
-      title: t.onboarding.stepNicknameTitle,
-      subtitle: t.onboarding.stepNicknameSubtitle,
+    nickname: {
+      title:
+        mode === "supporter"
+          ? isTh
+            ? "ตั้งชื่อเล่นกองเชียร์ของคุณ"
+            : "Choose your Supporter nickname"
+          : t.onboarding.stepNicknameTitle,
+      subtitle:
+        mode === "supporter"
+          ? isTh
+            ? "ไม่ต้องใช้รหัส GSA · แค่ตั้งชื่อเล่นและเลือกมหาลัยจริงก็เข้าไปช่วยปั๊มใจกู้จังหวัดได้ทันที (+5 แต้ม/คลิป)"
+            : "No GSA ID needed — pick a nickname & your real university to rally (+5 pts/clip)."
+          : t.onboarding.stepNicknameSubtitle,
     },
-    2: {
+    university: {
       title: t.onboarding.stepUniTitle,
-      subtitle: t.onboarding.stepUniSubtitle,
+      subtitle:
+        mode === "supporter"
+          ? isTh
+            ? "เลือกสถาบันการศึกษาจริงจาก 408 สถาบันที่รับรอง เพื่อส่งแต้มช่วยมหาลัยและจังหวัดของคุณบนแผนที่สด"
+            : "Select your real institution from 408 verified campuses to boost its territory power."
+          : t.onboarding.stepUniSubtitle,
     },
-    3: {
+    social: {
       title: t.onboarding.stepSocialTitle,
       subtitle: t.onboarding.stepSocialSubtitle,
     },
@@ -409,35 +530,50 @@ export function OnboardingScreen() {
     index: OnboardingStep;
     label: string;
     preview: string | null;
-  }> = [
-    {
-      index: 0,
-      label: t.onboarding.stepLabelGsa,
-      preview: matchesFullPattern && fullName.trim()
-        ? `${normalizedGsa} · ${fullName.trim()}`
-        : normalizedGsa || null,
-    },
-    {
-      index: 1,
-      label: t.onboarding.stepLabelNickname,
-      preview: cleanNickname || null,
-    },
-    {
-      index: 2,
-      label: t.onboarding.stepLabelUniversity,
-      preview: compactUni || cleanUniversity || null,
-    },
-    {
-      index: 3,
-      label: t.onboarding.stepLabelSocials,
-      preview:
-        socialLinks.length > 0
-          ? locale === "th"
-            ? `${socialLinks.length} ช่องทาง`
-            : `${socialLinks.length} linked`
-          : null,
-    },
-  ];
+  }> =
+    mode === "supporter"
+      ? [
+          {
+            index: 0,
+            label: t.onboarding.stepLabelNickname,
+            preview: cleanNickname || null,
+          },
+          {
+            index: 1,
+            label: t.onboarding.stepLabelUniversity,
+            preview: compactUni || cleanUniversity || null,
+          },
+        ]
+      : [
+          {
+            index: 0,
+            label: t.onboarding.stepLabelGsa,
+            preview:
+              matchesFullPattern && fullName.trim()
+                ? `${normalizedGsa} · ${fullName.trim()}`
+                : normalizedGsa || null,
+          },
+          {
+            index: 1,
+            label: t.onboarding.stepLabelNickname,
+            preview: cleanNickname || null,
+          },
+          {
+            index: 2,
+            label: t.onboarding.stepLabelUniversity,
+            preview: compactUni || cleanUniversity || null,
+          },
+          {
+            index: 3,
+            label: t.onboarding.stepLabelSocials,
+            preview:
+              socialLinks.length > 0
+                ? locale === "th"
+                  ? `${socialLinks.length} ช่องทาง`
+                  : `${socialLinks.length} linked`
+                : null,
+          },
+        ];
 
   return (
     <main className={styles.page} aria-label={t.onboarding.title}>
@@ -445,8 +581,20 @@ export function OnboardingScreen() {
         <BrandLockup alt={t.brand.name} className="h-9" />
         <div className={styles.railIntro}>
           <p>#TeamGoogle Thailand</p>
-          <h2>{t.onboarding.title}</h2>
-          <p>{t.onboarding.subtitle}</p>
+          <h2>
+            {mode === "supporter"
+              ? isTh
+                ? "กองเชียร์กู้ศักดิ์ศรีมหาลัย"
+                : "Campus Supporter Mode"
+              : t.onboarding.title}
+          </h2>
+          <p>
+            {mode === "supporter"
+              ? isTh
+                ? "ไม่ต้องเป็น GSA ก็ร่วมปั๊มใจช่วยคลิปเพื่อน (+5 แต้ม) เพื่อดันจังหวัดและสถาบันของคุณบนแผนที่ 77 จังหวัดได้!"
+                : "Watch & Buzz GSA clips (+5 pts) to push your campus & province on the Live 77-Province Map."
+              : t.onboarding.subtitle}
+          </p>
         </div>
         <ol className={styles.stepList}>
           {stepperItems.map((item) => (
@@ -490,6 +638,61 @@ export function OnboardingScreen() {
         </header>
 
         <div className={styles.formLayout}>
+          {/* M3 Expressive 2-Card Role Switcher (visible on first step so visitors & GSAs pick effortlessly) */}
+          {step === 0 ? (
+            <div
+              role="radiogroup"
+              aria-label={isTh ? "เลือกบทบาทการเข้าร่วม" : "Choose how to join"}
+              className="mb-4 grid grid-cols-2 gap-2.5"
+            >
+              <button
+                type="button"
+                role="radio"
+                aria-checked={mode === "gsa"}
+                disabled={isPending}
+                onClick={() => handleSwitchMode("gsa")}
+                className={`m3e-morph-tile thai-safe flex min-h-[76px] cursor-pointer flex-col items-start justify-between gap-1 rounded-[20px] border p-3.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                  mode === "gsa"
+                    ? "border-primary bg-primary-container/70 text-on-primary-container shadow-xs"
+                    : "border-outline-variant bg-surface-container-lowest text-on-surface-variant hover:bg-surface-container"
+                }`}
+              >
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold">
+                  <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{isTh ? "GSA Batch 2 ตัวจริง" : "Verified GSA"}</span>
+                </span>
+                <span className="text-[11px] leading-snug opacity-85">
+                  {isTh
+                    ? "มีรหัส GSATHB · ลงคลิปได้ · +10 แต้ม"
+                    : "Have GSATHB code · Submit clips · +10 pts"}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                role="radio"
+                aria-checked={mode === "supporter"}
+                disabled={isPending}
+                onClick={() => handleSwitchMode("supporter")}
+                className={`m3e-morph-tile thai-safe flex min-h-[76px] cursor-pointer flex-col items-start justify-between gap-1 rounded-[20px] border p-3.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                  mode === "supporter"
+                    ? "border-secondary bg-secondary-container/80 text-on-secondary-container shadow-xs"
+                    : "border-outline-variant bg-surface-container-lowest text-on-surface-variant hover:bg-surface-container"
+                }`}
+              >
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold">
+                  <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{isTh ? "กองเชียร์มหาลัย (คนนอก)" : "Campus Supporter"}</span>
+                </span>
+                <span className="text-[11px] leading-snug opacity-85">
+                  {isTh
+                    ? "ไม่ต้องมีรหัส · ปั๊มใจ +5 แต้มกู้จังหวัด"
+                    : "No GSA ID · Buzz +5 pts for your province"}
+                </span>
+              </button>
+            </div>
+          ) : null}
+
           <div className={styles.progress} aria-label={isTh ? "ความคืบหน้า" : "Setup progress"}>
             <span>{t.onboarding.stepOfPrefix} {step + 1} / {stepperItems.length}</span>
             <M3eLinearProgressIndicator
@@ -501,12 +704,12 @@ export function OnboardingScreen() {
             />
           </div>
 
-          <div key={step} className={styles.stepBody} data-direction={direction}>
-            <h1 id={titleId} className={styles.title}>{stepMeta[step].title}</h1>
-            <p className={styles.subtitle}>{stepMeta[step].subtitle}</p>
+          <div key={`${mode}-${step}`} className={styles.stepBody} data-direction={direction}>
+            <h1 id={titleId} className={styles.title}>{stageMeta[logicalStage].title}</h1>
+            <p className={styles.subtitle}>{stageMeta[logicalStage].subtitle}</p>
 
-            {/* Step 0: GSA ID */}
-            {step === 0 ? (
+            {/* Stage: GSA ID (Verified GSA Batch 2 only) */}
+            {logicalStage === "gsa" ? (
               <div className="mt-6 flex flex-col">
                 <label htmlFor="onboarding-gsa-id" className="thai-safe mb-1.5 text-xs font-medium text-on-surface-variant">
                   {t.onboarding.gsaIdLabel}
@@ -701,8 +904,8 @@ export function OnboardingScreen() {
               </div>
             ) : null}
 
-            {/* Step 1: Nickname */}
-            {step === 1 ? (
+            {/* Stage: Nickname */}
+            {logicalStage === "nickname" ? (
               <div className="mt-6 flex flex-col">
                 <div className="flex h-[52px] items-center gap-2 rounded-2xl border border-outline bg-surface-container-lowest px-4 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15">
                   <input
@@ -749,8 +952,8 @@ export function OnboardingScreen() {
               </div>
             ) : null}
 
-            {/* Step 2: University (Full-Pill Search + Scrollable 192-Institution List) */}
-            {step === 2 ? (
+            {/* Stage: University (Verified 408-Institution List) */}
+            {logicalStage === "university" ? (
               <div className="mt-5 flex min-h-0 flex-1 flex-col">
                 <div className="flex h-[52px] shrink-0 items-center gap-2.5 rounded-2xl border border-outline bg-surface-container-lowest px-4 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15">
                   <Search
@@ -772,7 +975,7 @@ export function OnboardingScreen() {
                       }
                     }}
                     placeholder={t.university.placeholder}
-                    enterKeyHint="next"
+                    enterKeyHint={mode === "supporter" ? "done" : "next"}
                     aria-label={t.onboarding.universityLabel}
                     className="thai-safe h-full w-full bg-transparent text-[16px] text-on-surface caret-primary outline-none placeholder:text-sm placeholder:text-disabled-content"
                   />
@@ -925,8 +1128,8 @@ export function OnboardingScreen() {
               </div>
             ) : null}
 
-            {/* Step 3: Social Channels (Optional) */}
-            {step === 3 ? (
+            {/* Stage: Social Channels (Optional, Verified GSA Batch 2 only) */}
+            {logicalStage === "social" ? (
               <div className="mt-5 flex flex-col gap-4 pb-2">
                 {socialLinks.length < 6 ? (
                   <div className="flex flex-col gap-3">
@@ -1043,7 +1246,7 @@ export function OnboardingScreen() {
                 {t.onboarding.backAriaLabel}
               </button>
             )}
-            {step === 3 && (
+            {logicalStage === "social" && (
               <button type="button" disabled={isPending} onClick={() => handleSave(true)} className={styles.secondary}>
                 {t.onboarding.skip}
               </button>
@@ -1059,7 +1262,13 @@ export function OnboardingScreen() {
               {isPending && <span slot="icon"><ActionLoadingIndicator /></span>}
               {isPending
                 ? t.onboarding.savingButton
-                : step < 3 ? t.onboarding.continueButton : t.onboarding.submitButton}
+                : step < stepperItems.length - 1
+                  ? t.onboarding.continueButton
+                  : mode === "supporter"
+                    ? isTh
+                      ? "เข้าร่วมกองเชียร์เลย"
+                      : "Join as Supporter"
+                    : t.onboarding.submitButton}
             </M3eButton>
           </footer>
         </div>

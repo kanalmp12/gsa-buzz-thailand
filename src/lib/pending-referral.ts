@@ -30,3 +30,35 @@ export function clearPendingReferralCode(): void {
     // The reward is already recorded on the server.
   }
 }
+
+const PENDING_RALLY_UNI_KEY = "gsa_buzz_pending_rally_uni";
+
+export function savePendingRallyUni(uni: string): void {
+  if (typeof window === "undefined") return;
+  const clean = uni.trim().slice(0, 120);
+  if (!clean) return;
+  try {
+    window.localStorage.setItem(PENDING_RALLY_UNI_KEY, clean);
+  } catch {
+    // Best-effort prefill before Google OAuth redirect.
+  }
+}
+
+export function getPendingRallyUni(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const value = window.localStorage.getItem(PENDING_RALLY_UNI_KEY);
+    return value && value.trim().length > 0 ? value.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearPendingRallyUni(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(PENDING_RALLY_UNI_KEY);
+  } catch {
+    // Ignore storage cleanup errors.
+  }
+}

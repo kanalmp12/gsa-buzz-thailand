@@ -1052,3 +1052,74 @@ dialog.hub-mobile-sheet::backdrop {
     animation: none !important;
   }
 }
+
+/* --------------------------------------------------------------------------
+   Live 77-Province & Global Outpost Territory Map Region Tabs (MWG tabs-compliant)
+   Single-row horizontal overflow with progressive scroll-timeline fade masks
+   and forced-colors-safe active border-block-end indicator.
+   -------------------------------------------------------------------------- */
+@property --gsa-tab-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --gsa-tab-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes gsa-tab-scroll-fade {
+  0% {
+    --gsa-tab-fade-start: 0px;
+    --gsa-tab-fade-end: 24px;
+  }
+  8% {
+    --gsa-tab-fade-start: 24px;
+    --gsa-tab-fade-end: 24px;
+  }
+  92% {
+    --gsa-tab-fade-start: 24px;
+    --gsa-tab-fade-end: 24px;
+  }
+  100% {
+    --gsa-tab-fade-start: 24px;
+    --gsa-tab-fade-end: 0px;
+  }
+}
+
+.gsa-map-tablist {
+  scrollbar-width: none;
+  scroll-padding-inline: 24px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.gsa-map-tablist::-webkit-scrollbar {
+  display: none;
+}
+
+@supports (animation-timeline: scroll(x self)) {
+  .gsa-map-tablist {
+    animation: gsa-tab-scroll-fade linear both;
+    animation-timeline: scroll(x self);
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 var(--gsa-tab-fade-start),
+      #000 calc(100% - var(--gsa-tab-fade-end)),
+      transparent
+    );
+  }
+}
+
+.gsa-map-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset-inline: 10px;
+  inset-block-end: 0;
+  border-block-end: 3px solid currentColor;
+  border-radius: 3px 3px 0 0;
+  pointer-events: none;
+}
+

@@ -25,6 +25,7 @@ import {
   Lightbulb,
   Lock,
   LogOut,
+  MapPin,
   Palette,
   Pencil,
   Plus,
@@ -37,12 +38,19 @@ import {
   UserCog,
   Zap,
 } from "lucide-react";
-import { signOutAction, updateProfileAction } from "@/app/actions";
 import {
+  completeOnboardingAction,
+  signOutAction,
+  updateProfileAction,
+  verifyGsaIdentityAction,
+} from "@/app/actions";
+import {
+  GSA_ID_REGEX,
   getClipVideoLinks,
   getClipWave,
   getInitials,
   getWaveMeta,
+  normalizeGsaId,
   platformLabel,
   type WeekCountdown,
 } from "@/lib/buzz";
@@ -93,6 +101,7 @@ export function ProfileClient({
 }: ProfileClientProps) {
   const {
     profile,
+    isSupporter,
     setProfile,
     equippedFrame,
     equipFrame,
@@ -165,7 +174,13 @@ export function ProfileClient({
   const [isSigningOut, startSignOutTransition] = useTransition();
   const [activeProfileTab, setActiveProfileTab] = useState<
     "videos" | "achievements" | "missions"
-  >("videos");
+  >(isSupporter ? "achievements" : "videos");
+
+  // Inline 2FA upgrade form state for Campus Supporters who also hold an official GSA Batch 2 code
+  const [upgradeGsaId, setUpgradeGsaId] = useState("");
+  const [upgradeFullName, setUpgradeFullName] = useState("");
+  const [upgradeError, setUpgradeError] = useState<string | null>(null);
+  const [isUpgrading, startUpgradeTransition] = useTransition();
 
   useEffect(() => {
     setHeroAvatarFailed(false);
@@ -331,7 +346,84 @@ export function ProfileClient({
   const cleanAvatarUrl =
     typeof profile.avatar_url === "string" ? profile.avatar_url.trim() : "";
 
-  const profileTabs = [
+  function handleUpgradeToGsa(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (isUpgrading) return;
+    const normalizedId = normalizeGsaId(upgradeGsaId);
+    const cleanFullName = upgradeFullName.trim();
+    setUpgradeError(null);
+
+    if (!GSA_ID_REGEX.test(normalizedId)) {
+      const msg = isTh
+        ? "รหัส GSA ต้องขึ้นต้นด้วย GSATHB ตามด้วยตัวเลข 4 หลัก (เช่น GSATHB2134)"
+        : "GSA ID must start with GSATHB followed by 4 digits (e.g. GSATHB2134)";
+      setUpgradeError(msg);
+      toast.warning(msg);
+      return;
+    }
+    if (cleanFullName.length < 2) {
+      const msg = isTh
+        ? "กรุณากรอกชื่อ-นามสกุลจริงภาษาไทยตามประกาศรายชื่อ Batch 2"
+        : "Please enter your official Thai full name from the Batch 2 roster";
+      setUpgradeError(msg);
+      toast.warning(msg);
+      return;
+    }
+
+    startUpgradeTransition(async () => {
+      try {
+        const verifyRes = await verifyGsaIdentityAction({
+          gsa_id: normalizedId,
+          full_name: cleanFullName,
+        });
+        if (!verifyRes.ok) {
+          const msg =
+            verifyRes.error ??
+            (isTh ? "ไม่พบรหัสหรือชื่อไม่ตรงประกาศรายชื่อ Batch 2" : "GSA verification failed");
+          setUpgradeError(msg);
+          toast.error(msg);
+          return;
+        }
+
+        const upgradeRes = await completeOnboardingAction({
+          gsa_id: normalizedId,
+          full_name: cleanFullName,
+          nickname: (profile.nickname ?? "").trim() || cleanFullName.slice(0, 40),
+          university: (profile.university ?? "").trim(),
+          social_links: profile.social_links,
+          social_handle: profile.social_handle ?? undefined,
+        });
+
+        if (!upgradeRes.ok || !upgradeRes.data) {
+          const msg =
+            upgradeRes.error ??
+            (isTh ? "อัปเกรดบัญชีไม่สำเร็จ กรุณาลองใหม่" : "Unable to upgrade account");
+          setUpgradeError(msg);
+          toast.error(msg);
+          return;
+        }
+
+        setProfile(upgradeRes.data);
+        setUpgradeGsaId("");
+        setUpgradeFullName("");
+        setActiveProfileTab("videos");
+        toast.success(
+          isTh
+            ? `ยืนยันรหัส ${normalizedId} สำเร็จ! ปลดล็อกส่งคลิปและแต้มคูณ 2 (+10 pts) แล้ว`
+            : `Verified ${normalizedId}! Clip submission & +10 pts unlocked.`,
+        );
+        refreshAppData();
+      } catch {
+        const msg = isTh
+          ? "เชื่อมต่อระบบตรวจสอบไม่สำเร็จ กรุณาลองใหม่"
+          : "Verification service unavailable. Please try again.";
+        setUpgradeError(msg);
+        toast.error(msg);
+      }
+    });
+  }
+
+  const allProfileTabs = [
     {
       id: "videos",
       label: isTh ? "คลิป" : "Videos",
@@ -356,6 +448,10 @@ export function ProfileClient({
       panelId: "profile-panel-missions",
     },
   ] as const;
+
+  const profileTabs = isSupporter
+    ? allProfileTabs.filter((tab) => tab.id === "achievements")
+    : allProfileTabs;
 
   function handleProfileTabKeyDown(
     event: React.KeyboardEvent<HTMLButtonElement>,
@@ -386,7 +482,7 @@ export function ProfileClient({
     <div className="flex flex-col gap-3.5 pb-4 sm:gap-5">
       {view === "settings" ? (
         <header className="flex flex-col gap-3.5 rounded-[28px] bg-surface-container-lowest p-4 sm:rounded-[32px] sm:p-5">
-          {/* Top Row: Morphing Back Pill + GSA ID Badge */}
+          {/* Top Row: Morphing Back Pill + Role/GSA ID Badge */}
           <div className="flex items-center justify-between gap-2">
             <Link
               href="/profile"
@@ -396,8 +492,18 @@ export function ProfileClient({
               <span>{isTh ? "กลับไปโปรไฟล์" : "Back to profile"}</span>
             </Link>
 
-            <span className="tabular-nums rounded-full bg-primary-container px-3 py-1 text-xs font-semibold text-on-primary-container">
-              {profile.gsa_id || t.profile.notSet}
+            <span
+              className={`tabular-nums rounded-full px-3 py-1 text-xs font-semibold ${
+                isSupporter
+                  ? "bg-secondary-container text-on-secondary-container"
+                  : "bg-primary-container text-on-primary-container"
+              }`}
+            >
+              {isSupporter
+                ? isTh
+                  ? "กองเชียร์มหาลัย"
+                  : "Campus Supporter"
+                : profile.gsa_id || t.profile.notSet}
             </span>
           </div>
 
@@ -649,8 +755,18 @@ export function ProfileClient({
                 </h1>
 
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="tabular-nums rounded-full bg-primary-container px-2.5 py-0.5 text-[11px] font-semibold text-on-primary-container">
-                    {profile.gsa_id || t.profile.notSet}
+                  <span
+                    className={`tabular-nums rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                      isSupporter
+                        ? "bg-secondary-container text-on-secondary-container"
+                        : "bg-primary-container text-on-primary-container"
+                    }`}
+                  >
+                    {isSupporter
+                      ? isTh
+                        ? "กองเชียร์มหาลัย · +5 แต้ม/คลิป"
+                        : "Campus Supporter · +5 pts/clip"
+                      : profile.gsa_id || t.profile.notSet}
                   </span>
 
                   {compactUniversity || formattedUniversity ? (
@@ -790,102 +906,230 @@ export function ProfileClient({
               </div>
             </button>
 
-            {/* Tile 3: Weekly Missions -> Switches to Missions Tab */}
-            <button
-              type="button"
-              onClick={() => setActiveProfileTab("missions")}
-              className="m3e-morph-tile flex flex-col justify-between gap-2 rounded-[20px] bg-secondary-container px-2.5 py-2.5 text-left text-on-secondary-container focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:rounded-[24px] sm:p-4"
-            >
-              <div className="flex items-center justify-between gap-1">
-                <M3eShapeMedallion
-                  shape="6-sided-cookie"
-                  hoverShape="12-sided-cookie"
-                  size={32}
-                  containerColor="var(--md-sys-color-secondary)"
-                  color="var(--md-sys-color-on-secondary)"
-                >
-                  <Zap className="h-4 w-4 stroke-[2.2]" aria-hidden="true" />
-                </M3eShapeMedallion>
+            {/* Tile 3: Weekly Missions (GSA) OR Live 77-Province Map (Campus Supporter) */}
+            {isSupporter ? (
+              <Link
+                href="/community#territory-map"
+                className="m3e-morph-tile flex flex-col justify-between gap-2 rounded-[20px] bg-secondary-container px-2.5 py-2.5 text-left text-on-secondary-container focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:rounded-[24px] sm:p-4"
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <M3eShapeMedallion
+                    shape="6-sided-cookie"
+                    hoverShape="12-sided-cookie"
+                    size={32}
+                    containerColor="var(--md-sys-color-secondary)"
+                    color="var(--md-sys-color-on-secondary)"
+                  >
+                    <MapPin className="h-4 w-4 stroke-[2.2]" aria-hidden="true" />
+                  </M3eShapeMedallion>
 
-                <span className="thai-safe tabular-nums hidden rounded-full bg-surface-container-lowest/75 px-2.5 py-0.5 text-[11px] font-semibold text-on-secondary-container sm:inline-flex">
-                  {profile.total_supports_all_time.toLocaleString()}{" "}
-                  {t.profile.allTimeLabel}
-                </span>
-              </div>
+                  <span className="thai-safe tabular-nums hidden rounded-full bg-surface-container-lowest/75 px-2.5 py-0.5 text-[11px] font-semibold text-on-secondary-container sm:inline-flex">
+                    +5 pts
+                  </span>
+                </div>
 
-              <div className="flex flex-col">
-                <span className="tabular-nums text-[22px] sm:text-[32px] font-extrabold leading-tight">
-                  {ticketSummary.submittedCount}/3
-                </span>
-                <span className="thai-safe truncate text-[11px] font-semibold text-on-secondary-container/85 sm:text-xs">
-                  {t.profile.missionsLabel}
-                </span>
-              </div>
-            </button>
+                <div className="flex flex-col">
+                  <span className="tabular-nums text-[22px] sm:text-[32px] font-extrabold leading-tight">
+                    77
+                  </span>
+                  <span className="thai-safe truncate text-[11px] font-semibold text-on-secondary-container/85 sm:text-xs">
+                    {isTh ? "แผนที่จังหวัด" : "Territory Map"}
+                  </span>
+                </div>
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setActiveProfileTab("missions")}
+                className="m3e-morph-tile flex flex-col justify-between gap-2 rounded-[20px] bg-secondary-container px-2.5 py-2.5 text-left text-on-secondary-container focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:rounded-[24px] sm:p-4"
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <M3eShapeMedallion
+                    shape="6-sided-cookie"
+                    hoverShape="12-sided-cookie"
+                    size={32}
+                    containerColor="var(--md-sys-color-secondary)"
+                    color="var(--md-sys-color-on-secondary)"
+                  >
+                    <Zap className="h-4 w-4 stroke-[2.2]" aria-hidden="true" />
+                  </M3eShapeMedallion>
+
+                  <span className="thai-safe tabular-nums hidden rounded-full bg-surface-container-lowest/75 px-2.5 py-0.5 text-[11px] font-semibold text-on-secondary-container sm:inline-flex">
+                    {profile.total_supports_all_time.toLocaleString()}{" "}
+                    {t.profile.allTimeLabel}
+                  </span>
+                </div>
+
+                <div className="flex flex-col">
+                  <span className="tabular-nums text-[22px] sm:text-[32px] font-extrabold leading-tight">
+                    {ticketSummary.submittedCount}/3
+                  </span>
+                  <span className="thai-safe truncate text-[11px] font-semibold text-on-secondary-container/85 sm:text-xs">
+                    {t.profile.missionsLabel}
+                  </span>
+                </div>
+              </button>
+            )}
           </div>
         </section>
 
-        {/* Single-Row 3-Column BunPod Shape-Morphing Tab Strip */}
-        <div
-          role="tablist"
-          aria-label={isTh ? "ส่วนต่าง ๆ ในโปรไฟล์" : "Profile sections"}
-          className="grid w-full min-w-0 grid-cols-3 gap-1 rounded-[20px] bg-surface-container p-1 sm:inline-flex sm:w-fit sm:gap-1.5 sm:p-1.5"
-        >
-          {profileTabs.map((tab, index) => {
-            const selected = activeProfileTab === tab.id;
-            const TabIcon = tab.icon;
-            return (
-              <button
-                key={tab.id}
-                id={tab.tabId}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                tabIndex={selected ? 0 : -1}
-                onClick={() => setActiveProfileTab(tab.id)}
-                onKeyDown={(event) => handleProfileTabKeyDown(event, index)}
-                className={`m3e-morph-pill thai-safe inline-flex min-h-[42px] min-w-0 items-center justify-center gap-1.5 px-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:flex-none sm:gap-2 sm:px-5 sm:text-sm ${
-                  selected
-                    ? "rounded-[24px] bg-primary text-on-primary shadow-sm"
-                    : "rounded-[14px] bg-transparent text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
-                }`}
+        {/* M3 Expressive Inline 2FA GSA Batch 2 Upgrade Card (Visible to Campus Supporters only) */}
+        {isSupporter ? (
+          <section
+            aria-label={
+              isTh
+                ? "อัปเกรดเป็น GSA Batch 2 ตัวจริง"
+                : "Upgrade to Verified GSA Batch 2"
+            }
+            className="flex flex-col gap-3.5 rounded-[28px] border border-outline-variant/65 bg-surface-container-lowest p-5 sm:p-6"
+          >
+            <div className="flex items-start gap-3">
+              <M3eShapeMedallion
+                shape="7-sided-cookie"
+                hoverShape="sunny"
+                size={42}
+                containerColor="var(--md-sys-color-primary-container)"
+                color="var(--md-sys-color-on-primary-container)"
               >
-                <TabIcon className="h-3.5 w-3.5 shrink-0 stroke-[2] sm:h-4 sm:w-4" aria-hidden="true" />
-                <span className="truncate">{tab.label}</span>
-                {"badge" in tab && tab.badge ? (
-                  <span
-                    className={`tabular-nums shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold sm:px-2 sm:text-[11px] ${
-                      selected
-                        ? "bg-on-primary/20 text-on-primary"
-                        : "bg-surface-container-high text-on-surface-variant"
-                    }`}
-                  >
-                    {tab.badge}
-                  </span>
-                ) : null}
-              </button>
-            );
-          })}
-        </div>
+                <ShieldCheck className="h-5 w-5 stroke-[2.1]" aria-hidden="true" />
+              </M3eShapeMedallion>
+              <div className="min-w-0">
+                <h2 className="thai-safe text-base font-bold text-on-surface">
+                  {isTh
+                    ? "เป็น GSA Batch 2 ตัวจริงอยู่แล้วใช่ไหม?"
+                    : "Already a GSA Batch 2 Ambassador?"}
+                </h2>
+                <p className="thai-safe mt-0.5 text-xs leading-relaxed text-on-surface-variant">
+                  {isTh
+                    ? "ยืนยันรหัส GSATHB และชื่อ-นามสกุลจริงภาษาไทยเพื่อปลดล็อกสิทธิ์ส่งคลิปภารกิจ, แต้มคูณ 2 (+10 pts/คลิป) และชิงอันดับ Boss"
+                    : "Verify your official GSATHB code + Thai full name to unlock clip submission, +10 pts/Buzz, and the Boss leaderboard."}
+                </p>
+              </div>
+            </div>
 
-        {/* Playable Video Gallery & Peer Feed Simulator */}
-        <section
-          id="profile-panel-videos"
-          role="tabpanel"
-          aria-labelledby="profile-tab-videos"
-          tabIndex={activeProfileTab === "videos" ? 0 : undefined}
-          hidden={activeProfileTab !== "videos"}
-        >
-          <ProfileVideoGallery />
-        </section>
+            <form
+              onSubmit={handleUpgradeToGsa}
+              className="grid grid-cols-1 gap-2.5 sm:grid-cols-12"
+            >
+              <input
+                type="text"
+                value={upgradeGsaId}
+                onChange={(e) => {
+                  setUpgradeGsaId(normalizeGsaId(e.target.value));
+                  setUpgradeError(null);
+                }}
+                maxLength={10}
+                placeholder="GSATHB2134"
+                aria-label={isTh ? "รหัส GSA" : "GSA ID"}
+                className="tabular-nums min-h-12 rounded-2xl border border-outline-variant bg-surface-container-low px-4 text-sm font-medium uppercase text-on-surface outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 sm:col-span-4"
+              />
+              <input
+                type="text"
+                value={upgradeFullName}
+                onChange={(e) => {
+                  setUpgradeFullName(e.target.value);
+                  setUpgradeError(null);
+                }}
+                maxLength={100}
+                placeholder={
+                  isTh
+                    ? "ชื่อ-นามสกุลจริงภาษาไทย (ไม่ต้องใส่คำนำหน้า)"
+                    : "Official Thai full name (no honorifics)"
+                }
+                aria-label={isTh ? "ชื่อ-นามสกุลจริงตามประกาศ" : "Official Thai full name"}
+                className="thai-safe min-h-12 rounded-2xl border border-outline-variant bg-surface-container-low px-4 text-sm text-on-surface outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 sm:col-span-5"
+              />
+              <button
+                type="submit"
+                disabled={isUpgrading}
+                className="buzz-btn-honey m3e-morph-pill thai-safe inline-flex min-h-12 cursor-pointer items-center justify-center gap-1.5 rounded-full px-4 text-xs font-bold shadow-xs disabled:opacity-55 sm:col-span-3"
+              >
+                <ShieldCheck className="h-4 w-4 stroke-[2.2]" aria-hidden="true" />
+                <span>
+                  {isUpgrading
+                    ? isTh
+                      ? "กำลังยืนยัน..."
+                      : "Verifying..."
+                    : isTh
+                      ? "อัปเกรดเป็น GSA"
+                      : "Upgrade to GSA"}
+                </span>
+              </button>
+            </form>
+
+            {upgradeError ? (
+              <p className="thai-safe text-xs font-medium text-error" role="alert">
+                {upgradeError}
+              </p>
+            ) : null}
+          </section>
+        ) : null}
+
+        {/* Single-Row Shape-Morphing Tab Strip (3 tabs for GSAs | Achievements only for Supporters) */}
+        {!isSupporter ? (
+          <div
+            role="tablist"
+            aria-label={isTh ? "ส่วนต่าง ๆ ในโปรไฟล์" : "Profile sections"}
+            className="grid w-full min-w-0 grid-cols-3 gap-1 rounded-[20px] bg-surface-container p-1 sm:inline-flex sm:w-fit sm:gap-1.5 sm:p-1.5"
+          >
+            {profileTabs.map((tab, index) => {
+              const selected = activeProfileTab === tab.id;
+              const TabIcon = tab.icon;
+              return (
+                <button
+                  key={tab.id}
+                  id={tab.tabId}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  tabIndex={selected ? 0 : -1}
+                  onClick={() => setActiveProfileTab(tab.id)}
+                  onKeyDown={(event) => handleProfileTabKeyDown(event, index)}
+                  className={`m3e-morph-pill thai-safe inline-flex min-h-[42px] min-w-0 items-center justify-center gap-1.5 px-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:flex-none sm:gap-2 sm:px-5 sm:text-sm ${
+                    selected
+                      ? "rounded-[24px] bg-primary text-on-primary shadow-sm"
+                      : "rounded-[14px] bg-transparent text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
+                  }`}
+                >
+                  <TabIcon className="h-3.5 w-3.5 shrink-0 stroke-[2] sm:h-4 sm:w-4" aria-hidden="true" />
+                  <span className="truncate">{tab.label}</span>
+                  {"badge" in tab && tab.badge ? (
+                    <span
+                      className={`tabular-nums shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold sm:px-2 sm:text-[11px] ${
+                        selected
+                          ? "bg-on-primary/20 text-on-primary"
+                          : "bg-surface-container-high text-on-surface-variant"
+                      }`}
+                    >
+                      {tab.badge}
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+
+        {/* Playable Video Gallery & Peer Feed Simulator (Verified GSA Batch 2 only) */}
+        {!isSupporter ? (
+          <section
+            id="profile-panel-videos"
+            role="tabpanel"
+            aria-labelledby="profile-tab-videos"
+            tabIndex={activeProfileTab === "videos" ? 0 : undefined}
+            hidden={activeProfileTab !== "videos"}
+          >
+            <ProfileVideoGallery />
+          </section>
+        ) : null}
 
         {/* HERO MOMENT #2: Ambassador Achievements Showcase */}
         <section
           id="profile-panel-achievements"
           role="tabpanel"
           aria-labelledby="profile-tab-achievements"
-          tabIndex={activeProfileTab === "achievements" ? 0 : undefined}
-          hidden={activeProfileTab !== "achievements"}
+          tabIndex={activeProfileTab === "achievements" || isSupporter ? 0 : undefined}
+          hidden={!isSupporter && activeProfileTab !== "achievements"}
         >
           <AchievementsShowcase
             defaultExpanded
@@ -898,13 +1142,13 @@ export function ProfileClient({
         </section>
       </div>
 
-      {/* Weekly Missions Track (BunPod Connected Segmented Tiles) */}
+      {/* Weekly Missions Track (BunPod Connected Segmented Tiles — Verified GSA Batch 2 only) */}
       <section
         id="profile-panel-missions"
         role="tabpanel"
         aria-labelledby="profile-tab-missions"
         tabIndex={activeProfileTab === "missions" ? 0 : undefined}
-        hidden={view === "settings" || activeProfileTab !== "missions"}
+        hidden={isSupporter || view === "settings" || activeProfileTab !== "missions"}
       >
         <M3eSegmentedSection
           label={`${t.profile.weeklyTitle} · ${t.ticketBar.weekPrefix} ${weekCountdown.weekNumber}`}

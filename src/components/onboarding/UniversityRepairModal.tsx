@@ -16,12 +16,12 @@ import { isVerifiedUniversity } from "@/lib/universities";
  * so their campus points count accurately and zero fake universities ever appear.
  */
 export function UniversityRepairModal() {
-  const { profile, setProfile, refreshAppData } = useAppShell();
+  const { profile, memberRole, setProfile, refreshAppData } = useAppShell();
   const { locale } = useLocale();
   const isTh = locale === "th";
 
   const needsRepair =
-    Boolean(profile.gsa_id) && !isVerifiedUniversity(profile.university);
+    memberRole !== "pending" && !isVerifiedUniversity(profile.university);
 
   useModalPresence("university-repair-modal", needsRepair);
 

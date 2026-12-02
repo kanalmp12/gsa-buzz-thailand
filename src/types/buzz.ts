@@ -21,6 +21,8 @@ export type HoneyRewardTier = "BEST_FEEDBACK" | "HELPFUL_TIP";
 
 export type WaveNumber = 1 | 2 | 3 | 4;
 
+export type MemberRole = "gsa" | "supporter" | "pending";
+
 export interface SocialLinkItem {
   platform: SocialPlatform;
   handle: string;
@@ -37,6 +39,7 @@ export interface UserProfile {
   uid: string;
   email: string;
   gsa_id: string | null;
+  member_role?: MemberRole;
   nickname: string | null;
   university: string | null;
   social_handle: string | null;
@@ -210,13 +213,58 @@ export interface UniversityContributorAvatar {
 export interface UniversityRankingEntry {
   rank: number;
   university: string;
+  abbr_en?: string;
+  territory_id?: string;
   weekly_buzz_more: number;
   campus_power_score?: number;
   avg_points_per_member?: number;
   total_honey: number;
   contributor_count: number;
+  gsa_count?: number;
+  supporter_count?: number;
+  gsa_power?: number;
+  supporter_power?: number;
   top_contributor_avatars?: UniversityContributorAvatar[];
   is_my_university: boolean;
+}
+
+export interface TerritoryContender {
+  abbrEn: string;
+  abbrTh: string;
+  university: string;
+  totalPower: number;
+  gsaPower: number;
+  supporterPower: number;
+  gsaCount: number;
+  supporterCount: number;
+  colorHex: string;
+}
+
+export interface TerritoryNodeSnapshot {
+  id: string;
+  kind: "province" | "outpost";
+  nameTh: string;
+  nameEn: string;
+  region: string;
+  status: "home" | "influence" | "unclaimed";
+  owner: TerritoryContender | null;
+  runnerUp: TerritoryContender | null;
+  gapToFlip: number;
+  contenders: TerritoryContender[];
+  totalPower: number;
+  gsaCount: number;
+  supporterCount: number;
+  influencedFromId?: string | null;
+}
+
+export interface TerritoryMapSnapshot {
+  provinces: TerritoryNodeSnapshot[];
+  outposts: TerritoryNodeSnapshot[];
+  claimedProvincesCount: number;
+  influencedProvincesCount: number;
+  activeOutpostsCount: number;
+  totalSupportersCount: number;
+  totalGsaCount: number;
 }
 
 export interface HallOfFameEntry {
@@ -238,6 +286,8 @@ export interface SeasonGrandRankingEntry {
   total_points: number;
   member_count: number;
   avg_points_per_member: number;
+  gsa_count?: number;
+  supporter_count?: number;
   is_my_university: boolean;
 }
 
@@ -273,6 +323,7 @@ export interface ThreeTierLeaderboards {
   weeklyHallOfFame: HallOfFameEntry[];
   seasonGrandRanking: SeasonGrandRankingEntry[];
   recentSeasonDeltas?: Record<string, number>;
+  territoryMap?: TerritoryMapSnapshot;
 }
 
 export interface DirectoryMember {

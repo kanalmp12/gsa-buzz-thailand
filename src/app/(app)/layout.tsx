@@ -9,7 +9,7 @@ import {
   getBangkokWeekId,
 } from "@/lib/buzz";
 import { sanitizeSocialLinks } from "@/lib/social";
-import { extractGsaUserMeta } from "@/lib/gsa-meta";
+import { extractGsaUserMeta, resolveMemberRole } from "@/lib/gsa-meta";
 import { FOUNDING_MEMBER_LIMIT } from "@/lib/avatar-frames";
 import { fetchAllPublicUsers } from "@/lib/public-users";
 import { computeUnifiedScoringSnapshot } from "@/lib/scoring";
@@ -184,6 +184,12 @@ export default async function AuthenticatedAppLayout({
     uid: rawProfile?.uid ?? user.id,
     email: rawProfile?.email ?? user.email ?? "",
     gsa_id: rawProfile?.gsa_id ?? null,
+    member_role: resolveMemberRole({
+      gsaId: rawProfile?.gsa_id ?? null,
+      nickname: rawProfile?.nickname ?? null,
+      university: rawProfile?.university ?? null,
+      meta: userMeta,
+    }),
     nickname: rawProfile?.nickname ?? null,
     university: rawProfile?.university ?? null,
     social_handle: rawProfile?.social_handle ?? null,

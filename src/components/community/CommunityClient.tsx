@@ -27,6 +27,7 @@ import {
   Heart,
   HeartHandshake,
   Lock,
+  MapPin,
   Medal,
   Radar,
   Search,
@@ -51,6 +52,7 @@ import {
   HoneyIcon,
   SocialLinkIconRow,
 } from "@/components/icons/PlatformIcons";
+import { ThailandTerritoryMap } from "@/components/map/ThailandTerritoryMap";
 import { AchievementSvgIcon } from "@/components/profile/AchievementsShowcase";
 import { RivalAlertStrip } from "@/components/shared/RivalAlertStrip";
 import { SquadReferralButton } from "@/components/shared/SquadReferralButton";
@@ -616,6 +618,11 @@ export function CommunityClient({
           <h1 className={styles.title}>{t.nav.community}</h1>
           <p className={styles.subtitle}>{t.community.subtitle}</p>
           <div className={styles.shortcuts}>
+            <Link href="/map" className={styles.dexLink}>
+              <MapPin size={20} aria-hidden="true" />
+              <span>{isTh ? "แผนที่ 77 จังหวัด" : "77-Prov Map"}</span>
+              <ArrowUpRight size={17} aria-hidden="true" />
+            </Link>
             <Link href="/tree" className={styles.treeLink}>
               <TreePine size={20} aria-hidden="true" />
               <span>Buzz Tree</span>
@@ -637,6 +644,16 @@ export function CommunityClient({
           <p className={styles.scoreCaption}>{isTh ? "Buzz More ของคุณสัปดาห์นี้" : "Your Buzz More this week"}</p>
         </div>
       </header>
+
+      {leaderboards.territoryMap ? (
+        <div id="territory-map" className="scroll-mt-6">
+          <ThailandTerritoryMap
+            snapshot={leaderboards.territoryMap}
+            locale={locale}
+            myUniversity={profile.university}
+          />
+        </div>
+      ) : null}
 
       {/* 3-Tier Leaderboard + Ambassador Directory Tabs */}
       <M3eTabs className={styles.tabs} variant="secondary" stretch>
@@ -797,7 +814,13 @@ export function CommunityClient({
                                 seatNumber={person.founding_seat_number}
                               />
                             ))}
-                            <span>{uni.contributor_count} {isTh ? "คน" : "peers"}</span>
+                            <span>
+                              {(uni.supporter_count ?? 0) > 0
+                                ? isTh
+                                  ? `GSA ${uni.gsa_count ?? uni.contributor_count} · กองเชียร์ ${uni.supporter_count}`
+                                  : `${uni.gsa_count ?? uni.contributor_count} GSA · ${uni.supporter_count} Fans`
+                                : `${uni.contributor_count} ${isTh ? "คน" : "peers"}`}
+                            </span>
                           </div>
                         </li>
                       );
@@ -865,6 +888,13 @@ export function CommunityClient({
                                   {uni.is_my_university ? (
                                     <span className="rounded-md bg-honey px-1.5 py-0.5 text-[11px] font-semibold text-on-honey-container">
                                       {t.community.myUniBadge}
+                                    </span>
+                                  ) : null}
+                                  {(uni.supporter_count ?? 0) > 0 ? (
+                                    <span className="rounded-full bg-secondary-container px-2 py-0.5 text-[10px] font-semibold text-on-secondary-container">
+                                      {isTh
+                                        ? `GSA ${uni.gsa_count ?? uni.contributor_count} · กองเชียร์ ${uni.supporter_count}`
+                                        : `${uni.gsa_count ?? uni.contributor_count} GSA · ${uni.supporter_count} Fans`}
                                     </span>
                                   ) : null}
                                 </div>

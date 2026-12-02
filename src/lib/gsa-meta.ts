@@ -33,6 +33,7 @@ export interface GsaUserMeta {
   referredDate?: string;
   treeFertilizerPoured?: number;
   cheersSent?: GsaCheerDayMeta[];
+  memberRole?: "gsa" | "supporter";
   identityVerifiedAt?: string;
   identityMethod?: "roster_name_and_google" | "roster_name_verified";
   academicEmailDomain?: string;
@@ -100,6 +101,7 @@ export function extractGsaUserMeta(rawSocialLinks: unknown): GsaUserMeta {
     referredDate: undefined,
     treeFertilizerPoured: 0,
     cheersSent: [],
+    memberRole: undefined,
     identityVerifiedAt: undefined,
     identityMethod: undefined,
     academicEmailDomain: undefined,
@@ -144,6 +146,10 @@ export function extractGsaUserMeta(rawSocialLinks: unknown): GsaUserMeta {
         rec.identityMethod === "roster_name_verified"
           ? rec.identityMethod
           : undefined;
+      const rawMemberRole =
+        rec.memberRole === "gsa" || rec.memberRole === "supporter"
+          ? rec.memberRole
+          : undefined;
       return {
         platform: GSA_META_PLATFORM,
         bonusPoints: Math.max(0, Math.floor(Number(rec.bonusPoints ?? 0) || 0)),
@@ -179,6 +185,7 @@ export function extractGsaUserMeta(rawSocialLinks: unknown): GsaUserMeta {
           Math.floor(Number(rec.treeFertilizerPoured ?? 0) || 0),
         ),
         cheersSent: sanitizeCheersSent(rec.cheersSent),
+        memberRole: rawMemberRole,
         identityVerifiedAt:
           typeof rec.identityVerifiedAt === "string" &&
           rec.identityVerifiedAt.trim().length > 0
@@ -197,6 +204,22 @@ export function extractGsaUserMeta(rawSocialLinks: unknown): GsaUserMeta {
     }
   }
   return empty;
+}
+
+export function resolveMemberRole(params: {
+  gsaId?: string | null;
+  university?: string | null;
+  nickname?: string | null;
+  meta?: GsaUserMeta | null;
+}): "gsa" | "supporter" | "pending" {
+  const cleanGsa = (params.gsaId ?? "").trim().toUpperCase();
+  if (/^GSATHB\d{4}$/.test(cleanGsa)) return "gsa";
+  const hasProfile =
+    Boolean((params.nickname ?? "").trim()) &&
+    Boolean((params.university ?? "").trim());
+  if (params.meta?.memberRole === "supporter" && hasProfile) return "supporter";
+  if (!cleanGsa && hasProfile) return "supporter";
+  return "pending";
 }
 
 /**
@@ -250,6 +273,7 @@ export function attachExistingGsaMeta(
     Boolean(meta.referredBy) ||
     (meta.treeFertilizerPoured ?? 0) > 0 ||
     (meta.cheersSent?.length ?? 0) > 0 ||
+    Boolean(meta.memberRole) ||
     Boolean(meta.identityVerifiedAt) ||
     Boolean(meta.identityMethod) ||
     Object.keys(meta.reactions).length > 0 ||
