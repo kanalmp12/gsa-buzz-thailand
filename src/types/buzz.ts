@@ -68,6 +68,7 @@ export interface UserProfile {
   honey_spendable?: number;
   weekly_buzz_more?: number;
   season_buzz_more?: number;
+  territory_power_poured?: number;
   created_at: string;
   updated_at: string;
 }
@@ -235,9 +236,42 @@ export interface TerritoryContender {
   totalPower: number;
   gsaPower: number;
   supporterPower: number;
+  pouredPower?: number;
+  effectivePressure?: number;
+  isInvader?: boolean;
+  fromTerritoryId?: string | null;
+  hopDistance?: number;
   gsaCount: number;
   supporterCount: number;
   colorHex: string;
+}
+
+export interface TerritoryContributor {
+  uid: string;
+  nickname: string;
+  gsaId: string;
+  isSupporter: boolean;
+  university: string;
+  abbrEn: string;
+  colorHex: string;
+  avatarUrl: string | null;
+  avatarFrame?: string | null;
+  points: number;
+  supportCount: number;
+  pouredPower: number;
+}
+
+export interface TerritoryHotspot {
+  territoryId: string;
+  nameTh: string;
+  nameEn: string;
+  status: "contested" | "overrun";
+  defenderAbbr: string;
+  defenderColorHex: string;
+  invaderAbbr: string;
+  invaderColorHex: string;
+  invaderSharePct: number;
+  gapToFlip: number;
 }
 
 export interface TerritoryNodeSnapshot {
@@ -246,11 +280,18 @@ export interface TerritoryNodeSnapshot {
   nameTh: string;
   nameEn: string;
   region: string;
-  status: "home" | "influence" | "unclaimed";
+  status: "home" | "contested" | "overrun" | "influence" | "unclaimed";
   owner: TerritoryContender | null;
+  homeOwner?: TerritoryContender | null;
   runnerUp: TerritoryContender | null;
+  dominantShare: number;
+  challengerShare: number;
+  blendedColorHex: string;
+  invaderFromId?: string | null;
   gapToFlip: number;
   contenders: TerritoryContender[];
+  topContributors: TerritoryContributor[];
+  totalContributorsCount: number;
   totalPower: number;
   gsaCount: number;
   supporterCount: number;
@@ -262,9 +303,12 @@ export interface TerritoryMapSnapshot {
   outposts: TerritoryNodeSnapshot[];
   claimedProvincesCount: number;
   influencedProvincesCount: number;
+  contestedProvincesCount: number;
+  overrunProvincesCount: number;
   activeOutpostsCount: number;
   totalSupportersCount: number;
   totalGsaCount: number;
+  hotspots: TerritoryHotspot[];
 }
 
 export interface HallOfFameEntry {

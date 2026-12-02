@@ -32,6 +32,7 @@ export interface GsaUserMeta {
   referredBy?: string;
   referredDate?: string;
   treeFertilizerPoured?: number;
+  territoryPowerPoured?: number;
   cheersSent?: GsaCheerDayMeta[];
   memberRole?: "gsa" | "supporter";
   identityVerifiedAt?: string;
@@ -100,6 +101,7 @@ export function extractGsaUserMeta(rawSocialLinks: unknown): GsaUserMeta {
     referredBy: undefined,
     referredDate: undefined,
     treeFertilizerPoured: 0,
+    territoryPowerPoured: 0,
     cheersSent: [],
     memberRole: undefined,
     identityVerifiedAt: undefined,
@@ -183,6 +185,10 @@ export function extractGsaUserMeta(rawSocialLinks: unknown): GsaUserMeta {
         treeFertilizerPoured: Math.max(
           0,
           Math.floor(Number(rec.treeFertilizerPoured ?? 0) || 0),
+        ),
+        territoryPowerPoured: Math.max(
+          0,
+          Math.floor(Number(rec.territoryPowerPoured ?? 0) || 0),
         ),
         cheersSent: sanitizeCheersSent(rec.cheersSent),
         memberRole: rawMemberRole,
@@ -272,6 +278,7 @@ export function attachExistingGsaMeta(
     Boolean(meta.dailyQuestClaimDate) ||
     Boolean(meta.referredBy) ||
     (meta.treeFertilizerPoured ?? 0) > 0 ||
+    (meta.territoryPowerPoured ?? 0) > 0 ||
     (meta.cheersSent?.length ?? 0) > 0 ||
     Boolean(meta.memberRole) ||
     Boolean(meta.identityVerifiedAt) ||

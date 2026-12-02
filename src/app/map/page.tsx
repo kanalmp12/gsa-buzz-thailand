@@ -6,6 +6,7 @@ import {
   findUniversityEntry,
   getCanonicalUniversityLabel,
 } from "@/lib/universities";
+import { extractGsaUserMeta } from "@/lib/gsa-meta";
 import { getUniversityTerritoryId } from "@/lib/territory-map";
 import {
   PublicMapClient,
@@ -37,11 +38,11 @@ export default async function PublicTerritoryMapPage({
     currentUserId = null;
   }
 
-  const [snapshot, clipsRows] = await Promise.all([
+  const db = admin ?? supabase;
+  const [snapshot, clipsRows, signedInUserRow] = await Promise.all([
     computeUnifiedScoringSnapshot(supabase, currentUserId),
     (async () => {
       try {
-        const db = admin ?? supabase;
         const { data } = await db
           .from("clips")
           .select(
@@ -52,6 +53,19 @@ export default async function PublicTerritoryMapPage({
         return (data ?? []) as Array<Record<string, unknown>>;
       } catch {
         return [] as Array<Record<string, unknown>>;
+      }
+    })(),
+    (async () => {
+      if (!currentUserId) return null;
+      try {
+        const { data } = await db
+          .from("users")
+          .select("university, social_links")
+          .eq("uid", currentUserId)
+          .maybeSingle();
+        return data as { university?: string | null; social_links?: unknown } | null;
+      } catch {
+        return null;
       }
     })(),
   ]);
@@ -65,6 +79,14 @@ export default async function PublicTerritoryMapPage({
   const targetUniAbbr = matchedUni?.abbrEn ?? null;
   const derivedTerritoryId =
     rawProvParam || (matchedUni ? getUniversityTerritoryId(matchedUni) : null);
+
+  const myUniversity = signedInUserRow?.university?.trim() || null;
+  const myEarnedPower = currentUserId
+    ? Math.max(0, Math.round(snapshot.userPointsByUid[currentUserId] ?? 0))
+    : 0;
+  const initialMyPoured = signedInUserRow
+    ? Math.max(0, extractGsaUserMeta(signedInUserRow.social_links).territoryPowerPoured ?? 0)
+    : 0;
 
   const sampleClips: PublicClipPreview[] = clipsRows
     .filter((c) => typeof c.video_url === "string" && c.video_url.startsWith("http"))
@@ -104,6 +126,9 @@ export default async function PublicTerritoryMapPage({
       targetUniLabel={targetUniLabel}
       targetUniAbbr={targetUniAbbr}
       isSignedIn={Boolean(currentUserId)}
+      myUniversity={myUniversity}
+      myEarnedPower={myEarnedPower}
+      initialMyPoured={initialMyPoured}
     />
   );
 }

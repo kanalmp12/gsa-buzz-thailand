@@ -651,6 +651,11 @@ export function CommunityClient({
             snapshot={leaderboards.territoryMap}
             locale={locale}
             myUniversity={profile.university}
+            myEarnedPower={Math.max(
+              wallet.weekly_buzz_more,
+              wallet.season_buzz_more,
+            )}
+            initialMyPoured={profile.territory_power_poured ?? 0}
           />
         </div>
       ) : null}
@@ -727,13 +732,62 @@ export function CommunityClient({
                         const shortUni =
                           formatUniversityCompact(myUni.university, locale) ||
                           myUni.university;
+                        const top10Rows = topUniversities.slice(0, 10).map((u) => ({
+                          rank: u.rank,
+                          name:
+                            formatUniversityCompact(u.university, locale) ||
+                            u.university,
+                          subtitle:
+                            (u.supporter_count ?? 0) > 0
+                              ? isTh
+                                ? `GSA ${u.gsa_count ?? u.contributor_count} · กองเชียร์ ${u.supporter_count}`
+                                : `${u.gsa_count ?? u.contributor_count} GSA · ${u.supporter_count} Fans`
+                              : isTh
+                                ? `ร่วมพลัง ${u.contributor_count} คน`
+                                : `${u.contributor_count} contributors`,
+                          score: u.weekly_buzz_more,
+                          memberAvatars: (u.top_contributor_avatars ?? [])
+                            .slice(0, 3)
+                            .map((person) => ({
+                              name: person.nickname,
+                              avatarUrl: resolveAvatarUrl(
+                                person.uid,
+                                person.avatar_url,
+                              ),
+                            })),
+                          memberCount: u.contributor_count,
+                          isHighlight: u.is_my_university,
+                        }));
+                        if (myUni.rank > 10) {
+                          top10Rows.push({
+                            rank: myUni.rank,
+                            name: shortUni,
+                            subtitle: isTh
+                              ? `ร่วมพลัง ${myUni.contributor_count} คน`
+                              : `${myUni.contributor_count} contributors`,
+                            score: myUni.weekly_buzz_more,
+                            memberAvatars: (myUni.top_contributor_avatars ?? [])
+                              .slice(0, 3)
+                              .map((person) => ({
+                                name: person.nickname,
+                                avatarUrl: resolveAvatarUrl(
+                                  person.uid,
+                                  person.avatar_url,
+                                ),
+                              })),
+                            memberCount: myUni.contributor_count,
+                            isHighlight: true,
+                          });
+                        }
                         openStoryModal({
                           kind: "UNIVERSITY",
-                          eyebrow: `WEEK ${campaignWeek} UNIVERSITY PODIUM`,
-                          headline: `#${myUni.rank} ${shortUni} · ${myUni.weekly_buzz_more.toLocaleString()} PTS`,
+                          eyebrow: `WEEK ${campaignWeek} UNIVERSITY TOP 10`,
+                          headline: isTh
+                            ? `ศึกชิงบัลลังก์มหาลัย Top 10`
+                            : `Week ${campaignWeek} Campus Top 10`,
                           subline: isTh
-                            ? `รวมพลังเพื่อน ${myUni.contributor_count} คน ช่วยดันคะแนนมหาลัย`
-                            : `${myUni.contributor_count} campus ambassadors carrying the leaderboard`,
+                            ? `อันดับ #${myUni.rank} ${shortUni} · ${myUni.weekly_buzz_more.toLocaleString()} PTS`
+                            : `#${myUni.rank} ${shortUni} · ${myUni.weekly_buzz_more.toLocaleString()} PTS`,
                           name:
                             profile.nickname ||
                             profile.email.split("@")[0] ||
@@ -742,13 +796,17 @@ export function CommunityClient({
                           gsaId: profile.gsa_id,
                           avatarUrl: profile.avatar_url,
                           streakCount: habitState.streakCount,
+                          leaderboardRows: top10Rows,
+                          communityMembersCount: directory.length,
+                          communityCampusesCount: topUniversities.length,
+                          shareUrl: "gsa-buzz-thailand.vercel.app/map",
                         });
                       }}
                       className="buzz-btn-honey m3e-morph-pill thai-safe inline-flex h-11 w-full min-w-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-2 text-xs font-bold shadow-xs sm:px-3.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                     >
                       <Share2 className="h-3.5 w-3.5 shrink-0 stroke-[2.1]" aria-hidden="true" />
-                      <span className="truncate sm:hidden">{isTh ? "แชร์ Story" : "IG Story"}</span>
-                      <span className="hidden truncate sm:inline">{isTh ? "แชร์ลง IG Story" : "IG Story"}</span>
+                      <span className="truncate sm:hidden">{isTh ? "แชร์ Top 10" : "Top 10"}</span>
+                      <span className="hidden truncate sm:inline">{isTh ? "แชร์ Top 10 Story" : "Share Top 10"}</span>
                     </button>
                   ) : null}
                   <SquadReferralButton
@@ -955,6 +1013,68 @@ export function CommunityClient({
                 </div>
                 <div className="flex flex-wrap items-center justify-end gap-2">
                   {renderRankShiftPeek("bossWeekly")}
+                  {topBosses.length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const selfBoss =
+                          topBosses.find((b) => b.is_self) ?? topBosses[0];
+                        const top10BossRows = topBosses.slice(0, 10).map((b) => ({
+                          rank: b.rank,
+                          name: b.nickname,
+                          subtitle:
+                            formatUniversityCompact(b.university, locale) ||
+                            b.university,
+                          score: b.weekly_buzz_more,
+                          avatarUrl: resolveAvatarUrl(b.uid, b.avatar_url),
+                          isHighlight: b.is_self,
+                        }));
+                        if (selfBoss.rank > 10) {
+                          top10BossRows.push({
+                            rank: selfBoss.rank,
+                            name: selfBoss.nickname,
+                            subtitle:
+                              formatUniversityCompact(
+                                selfBoss.university,
+                                locale,
+                              ) || selfBoss.university,
+                            score: selfBoss.weekly_buzz_more,
+                            avatarUrl: resolveAvatarUrl(
+                              selfBoss.uid,
+                              selfBoss.avatar_url,
+                            ),
+                            isHighlight: true,
+                          });
+                        }
+                        openStoryModal({
+                          kind: "LEADERBOARD",
+                          eyebrow: `WEEK ${campaignWeek} LIVE BOSS TOP 10`,
+                          headline: isTh
+                            ? `ทำเนียบตัวตึง Top 10 ประจำสัปดาห์`
+                            : `Week ${campaignWeek} Live Boss Top 10`,
+                          subline: isTh
+                            ? `อันดับ #${selfBoss.rank} ${selfBoss.nickname} · ${selfBoss.weekly_buzz_more.toLocaleString()} PTS`
+                            : `#${selfBoss.rank} ${selfBoss.nickname} · ${selfBoss.weekly_buzz_more.toLocaleString()} PTS`,
+                          name:
+                            profile.nickname ||
+                            profile.email.split("@")[0] ||
+                            "GSA Ambassador",
+                          university: profile.university || "GSA Thailand",
+                          gsaId: profile.gsa_id,
+                          avatarUrl: profile.avatar_url,
+                          streakCount: habitState.streakCount,
+                          leaderboardRows: top10BossRows,
+                          communityMembersCount: directory.length,
+                          communityCampusesCount: topUniversities.length,
+                          shareUrl: "gsa-buzz-thailand.vercel.app/map",
+                        });
+                      }}
+                      className="m3e-morph-pill thai-safe inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-outline-variant bg-surface-container-lowest px-3 text-xs font-semibold text-on-surface hover:bg-surface-container-high focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    >
+                      <Share2 className="h-3.5 w-3.5 shrink-0 stroke-[2]" aria-hidden="true" />
+                      <span>{isTh ? "แชร์ Top 10" : "Share Top 10"}</span>
+                    </button>
+                  ) : null}
                   <span className="tabular-nums rounded-lg bg-surface-container px-2.5 py-1 text-xs font-medium text-on-surface-variant">
                     {t.ticketBar.endsIn}{" "}
                     {locale === "th" ? countdown.formattedTh : countdown.formatted}

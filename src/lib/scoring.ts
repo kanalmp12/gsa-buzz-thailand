@@ -858,6 +858,19 @@ export async function computeUnifiedScoringSnapshot(
 
   let totalGsaCount = 0;
   let totalSupportersCount = 0;
+  const pouredPowerByUniKey = new Map<string, number>();
+  const territoryContributors: Array<{
+    uid: string;
+    nickname: string;
+    gsaId: string;
+    isSupporter: boolean;
+    university: string;
+    avatarUrl: string | null;
+    avatarFrame: string;
+    points: number;
+    supportCount: number;
+    pouredPower: number;
+  }> = [];
 
   for (const u of usersMap.values()) {
     const isVerifiedGsa = GSA_ID_REGEX.test(normalizeGsaId(u.gsa_id));
@@ -869,6 +882,40 @@ export async function computeUnifiedScoringSnapshot(
 
     const resolved = resolveVerifiedUni(u.university);
     if (!resolved) continue;
+
+    const uMeta = extractGsaUserMeta(u.social_links);
+    const cappedPoured = Math.min(
+      Math.max(0, u.totalPoints),
+      Math.max(0, uMeta.territoryPowerPoured ?? 0),
+    );
+    if (cappedPoured > 0) {
+      pouredPowerByUniKey.set(
+        resolved.key,
+        (pouredPowerByUniKey.get(resolved.key) ?? 0) + cappedPoured,
+      );
+    }
+
+    if (
+      u.totalPoints > 0 ||
+      u.clipCount > 0 ||
+      u.supportCount > 0 ||
+      cappedPoured > 0 ||
+      isVerifiedGsa
+    ) {
+      territoryContributors.push({
+        uid: u.uid,
+        nickname: u.nickname,
+        gsaId: u.gsa_id,
+        isSupporter: !isVerifiedGsa,
+        university: resolved.canonicalLabel,
+        avatarUrl: u.avatar_url,
+        avatarFrame: u.avatar_frame,
+        points: u.totalPoints,
+        supportCount: u.supportCount,
+        pouredPower: cappedPoured,
+      });
+    }
+
     const prev = uniMap.get(resolved.key) ?? {
       university: resolved.canonicalLabel,
       abbrEn: resolved.abbrEn,
@@ -1148,15 +1195,17 @@ export async function computeUnifiedScoringSnapshot(
   );
 
   const territoryMap = buildTerritoryMapSnapshot(
-    Array.from(weeklyUniMap.values()).map((u) => ({
+    Array.from(weeklyUniMap.entries()).map(([lookupKey, u]) => ({
       university: u.university,
       totalPower: u.unifiedScore,
       gsaPower: u.gsaPower,
       supporterPower: u.supporterPower,
+      pouredPower: pouredPowerByUniKey.get(lookupKey) ?? 0,
       gsaCount: u.gsaCount,
       supporterCount: u.supporterCount,
     })),
     { totalGsaCount, totalSupportersCount },
+    territoryContributors,
   );
 
   const topUniversityName = topUniversities[0]?.university ?? null;

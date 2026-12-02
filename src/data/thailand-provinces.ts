@@ -241,6 +241,14 @@ export const PROVINCE_NEIGHBORS: ReadonlyMap<string, readonly string[]> = (() =>
     }
     map.set(p.id, neighbors);
   }
+  // Ensure the real-world Isthmus of Kra land bridge connects West <-> South (all 77 provinces in 1 graph)
+  const linkSymmetric = (a: string, b: string) => {
+    const la = map.get(a);
+    const lb = map.get(b);
+    if (la && !la.includes(b)) la.push(b);
+    if (lb && !lb.includes(a)) lb.push(a);
+  };
+  linkSymmetric("TH-77", "TH-86");
   return map;
 })();
 

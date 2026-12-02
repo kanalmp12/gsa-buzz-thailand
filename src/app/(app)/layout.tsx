@@ -240,6 +240,7 @@ export default async function AuthenticatedAppLayout({
       rawProfile?.season_buzz_more ?? 0,
       unifiedUserPts,
     ),
+    territory_power_poured: userMeta.territoryPowerPoured ?? 0,
     created_at: rawProfile?.created_at ?? new Date().toISOString(),
     updated_at: rawProfile?.updated_at ?? new Date().toISOString(),
   };

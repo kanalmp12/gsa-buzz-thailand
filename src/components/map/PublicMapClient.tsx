@@ -38,6 +38,9 @@ export interface PublicMapClientProps {
   targetUniLabel: string | null;
   targetUniAbbr: string | null;
   isSignedIn: boolean;
+  myUniversity?: string | null;
+  myEarnedPower?: number;
+  initialMyPoured?: number;
 }
 
 export function PublicMapClient({
@@ -48,6 +51,9 @@ export function PublicMapClient({
   targetUniLabel,
   targetUniAbbr,
   isSignedIn,
+  myUniversity = null,
+  myEarnedPower = 0,
+  initialMyPoured = 0,
 }: PublicMapClientProps) {
   const { locale } = useLocale();
   const isTh = locale === "th";
@@ -186,6 +192,9 @@ export function PublicMapClient({
         <ThailandTerritoryMap
           snapshot={territoryMap}
           locale={locale}
+          myUniversity={myUniversity}
+          myEarnedPower={myEarnedPower}
+          initialMyPoured={initialMyPoured}
           initialSelectedId={initialSelectedId}
           isPublicVisitor={!isSignedIn}
           onPublicRallyJoin={(uni) => void handleJoinAsSupporter(uni)}

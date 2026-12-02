@@ -322,6 +322,540 @@ function getInitials(name: string): string {
   return trimmed.slice(0, 2).toUpperCase();
 }
 
+function drawCrownIcon(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  width: number,
+  color: string,
+) {
+  const h = width * 0.62;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(-width * 0.48, h * 0.45);
+  ctx.lineTo(-width * 0.52, -h * 0.2);
+  ctx.lineTo(-width * 0.22, h * 0.06);
+  ctx.lineTo(0, -h * 0.5);
+  ctx.lineTo(width * 0.22, h * 0.06);
+  ctx.lineTo(width * 0.52, -h * 0.2);
+  ctx.lineTo(width * 0.48, h * 0.45);
+  ctx.closePath();
+  ctx.fill();
+  // Soft base bar
+  drawRoundedRect(ctx, -width * 0.48, h * 0.36, width * 0.96, h * 0.16, 4);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawAvatarInCircle(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  r: number,
+  img: HTMLImageElement | null,
+  fallbackName: string,
+  bgColor: string,
+  inkColor: string,
+  ringColor: string,
+  ringWidth: number,
+  fontStack: string,
+) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r + ringWidth, 0, Math.PI * 2);
+  ctx.fillStyle = ringColor;
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.clip();
+
+  if (img && img.width > 0 && img.height > 0) {
+    const scale = Math.max((r * 2) / img.width, (r * 2) / img.height);
+    const dw = img.width * scale;
+    const dh = img.height * scale;
+    ctx.drawImage(img, cx - dw / 2, cy - dh / 2, dw, dh);
+  } else {
+    ctx.fillStyle = bgColor;
+    ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+    ctx.fillStyle = inkColor;
+    ctx.font = `800 ${Math.round(r * 0.72)}px ${fontStack}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(getInitials(fallbackName), cx, cy + 2);
+  }
+  ctx.restore();
+}
+
+async function renderLeaderboardStoryCard(
+  ctx: CanvasRenderingContext2D,
+  payload: StoryCardPayload,
+  theme: StoryCardTheme,
+  fontStack: string,
+): Promise<void> {
+  const p = THEME_PALETTES[theme];
+  const marginX = 56;
+  const cardW = WIDTH - marginX * 2;
+  const allRows = payload.leaderboardRows ?? [];
+  const top10 = allRows.filter((r) => r.rank <= 10).slice(0, 10);
+  const outsideSelf = allRows.find((r) => r.rank > 10 && r.isHighlight) ?? null;
+
+  // 1. Solid M3E Canvas Surface + Expressive Tonal Watermark Shapes
+  ctx.fillStyle = p.surface;
+  ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+  ctx.save();
+  drawScallopedCookie(ctx, WIDTH - 38, 128, 250, 218, 12);
+  ctx.fillStyle = p.tonalShape;
+  ctx.fill();
+
+  drawFourLeafClover(ctx, 76, HEIGHT - 110, 240);
+  ctx.fillStyle = p.tonalShapeAlt;
+  ctx.fill();
+  ctx.restore();
+
+  // Preload brand logo + all visible avatars (deduped)
+  const logoSrc =
+    theme === "ink"
+      ? "/brand/gsa-buzz-horizontal-white.png"
+      : "/brand/gsa-buzz-lockup.png";
+  const avatarUrls = new Set<string>();
+  for (const row of [...top10, ...(outsideSelf ? [outsideSelf] : [])]) {
+    if (row.avatarUrl && row.avatarUrl.startsWith("http")) {
+      avatarUrls.add(row.avatarUrl);
+    }
+    for (const m of (row.memberAvatars ?? []).slice(0, 3)) {
+      if (m.avatarUrl && m.avatarUrl.startsWith("http")) {
+        avatarUrls.add(m.avatarUrl);
+      }
+    }
+  }
+  const urlList = Array.from(avatarUrls).slice(0, 28);
+  const [logoImg, loadedAvatars] = await Promise.all([
+    loadSameOriginImage(logoSrc),
+    Promise.all(urlList.map((u) => loadProxiedImage(u))),
+  ]);
+  const avatarMap = new Map<string, HTMLImageElement | null>();
+  urlList.forEach((u, idx) => avatarMap.set(u, loadedAvatars[idx] ?? null));
+
+  // 2. Top Masthead: Brand Lockup + Eyebrow Pill
+  const mastheadY = 100;
+  if (logoImg && logoImg.width > 0 && logoImg.height > 0) {
+    const logoH = 56;
+    const logoW = Math.round(logoH * (logoImg.width / logoImg.height));
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(logoImg, marginX, mastheadY - logoH / 2, logoW, logoH);
+    ctx.restore();
+  } else {
+    ctx.fillStyle = p.primaryInk;
+    ctx.font = `800 32px ${fontStack}`;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText("GSA Buzz", marginX, mastheadY);
+  }
+
+  const eyebrowLabel = fitSingleLineText(
+    ctx,
+    payload.eyebrow.trim().toUpperCase() || "TOP 10 STANDINGS",
+    420,
+  );
+  ctx.font = `800 20px ${fontStack}`;
+  const eyeW = Math.max(200, ctx.measureText(eyebrowLabel).width + 44);
+  const eyeX = WIDTH - marginX - eyeW;
+  drawRoundedRect(ctx, eyeX, mastheadY - 24, eyeW, 48, 24);
+  ctx.fillStyle = p.eyebrowBg;
+  ctx.fill();
+  ctx.fillStyle = p.eyebrowInk;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(eyebrowLabel, eyeX + eyeW / 2, mastheadY + 1);
+
+  // Title & Community Summary Strip
+  const titleY = 186;
+  ctx.fillStyle = p.primaryInk;
+  ctx.font = `800 44px ${fontStack}`;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillText(
+    fitSingleLineText(ctx, payload.headline, cardW),
+    marginX,
+    titleY,
+  );
+
+  const sublineText =
+    payload.communityMembersCount && payload.communityCampusesCount
+      ? `${payload.subline} · ${payload.communityMembersCount} คน · ${payload.communityCampusesCount} สถาบัน`
+      : payload.subline;
+  ctx.fillStyle = p.secondaryInk;
+  ctx.font = `600 24px ${fontStack}`;
+  ctx.fillText(
+    fitSingleLineText(ctx, sublineText, cardW),
+    marginX,
+    titleY + 46,
+  );
+
+  // 3. HERO: 3-Step M3 Expressive Throne Podium (#2 | #1 | #3)
+  const podiumCardY = 266;
+  const podiumCardH = 548;
+  drawRoundedRect(ctx, marginX, podiumCardY, cardW, podiumCardH, 44);
+  ctx.fillStyle = p.identityCard;
+  ctx.fill();
+
+  const first = top10[0] ?? null;
+  const second = top10[1] ?? null;
+  const third = top10[2] ?? null;
+
+  const isInk = theme === "ink";
+  const podiumSlots = [
+    {
+      row: second,
+      rank: 2 as const,
+      colX: marginX + 26,
+      colW: 292,
+      pedestalTop: podiumCardY + 258,
+      pedestalH: 262,
+      avatarCy: podiumCardY + 178,
+      avatarR: 56,
+      pedestalBg: isInk ? "#2C271C" : "#ECE7DC",
+      pedestalInk: p.primaryInk,
+      badgeBg: isInk ? "#433C2D" : "#D6CFC0",
+      badgeInk: isInk ? "#F5F0E5" : "#1F1B13",
+      ringColor: isInk ? "#A69E8E" : "#C5BEB0",
+    },
+    {
+      row: first,
+      rank: 1 as const,
+      colX: marginX + 332,
+      colW: 304,
+      pedestalTop: podiumCardY + 206,
+      pedestalH: 314,
+      avatarCy: podiumCardY + 132,
+      avatarR: 68,
+      pedestalBg: "#FBBC04",
+      pedestalInk: "#2B1D00",
+      badgeBg: "#2B1D00",
+      badgeInk: "#FBBC04",
+      ringColor: "#FBBC04",
+    },
+    {
+      row: third,
+      rank: 3 as const,
+      colX: marginX + 650,
+      colW: 292,
+      pedestalTop: podiumCardY + 286,
+      pedestalH: 234,
+      avatarCy: podiumCardY + 206,
+      avatarR: 54,
+      pedestalBg: isInk ? "#31241A" : "#F3E4D4",
+      pedestalInk: p.primaryInk,
+      badgeBg: isInk ? "#5A3E28" : "#D9A87E",
+      badgeInk: isInk ? "#FFE8D1" : "#2B1909",
+      ringColor: "#C87D4B",
+    },
+  ];
+
+  for (const slot of podiumSlots) {
+    if (!slot.row) continue;
+    const cx = slot.colX + slot.colW / 2;
+
+    // Pedestal block (rounded top corners, grounded bottom)
+    drawRoundedRect(
+      ctx,
+      slot.colX,
+      slot.pedestalTop,
+      slot.colW,
+      slot.pedestalH,
+      32,
+    );
+    ctx.fillStyle = slot.pedestalBg;
+    ctx.fill();
+
+    // Subtle highlight stroke when this podium slot is the user's own rank
+    if (slot.row.isHighlight && slot.rank !== 1) {
+      ctx.save();
+      ctx.strokeStyle = "#FBBC04";
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Crown above #1
+    if (slot.rank === 1) {
+      drawCrownIcon(ctx, cx, slot.avatarCy - slot.avatarR - 28, 56, "#FBBC04");
+    }
+
+    // Avatar (Scalloped 12-sided cookie for #1, crisp circle / overlapping campus avatars)
+    const memberAvs = slot.row.memberAvatars ?? [];
+    if (slot.rank === 1) {
+      const primaryImg = slot.row.avatarUrl
+        ? (avatarMap.get(slot.row.avatarUrl) ?? null)
+        : memberAvs[0]?.avatarUrl
+          ? (avatarMap.get(memberAvs[0].avatarUrl) ?? null)
+          : null;
+      drawScallopedCookie(ctx, cx, slot.avatarCy, slot.avatarR + 10, slot.avatarR + 1, 12);
+      ctx.fillStyle = "#FBBC04";
+      ctx.fill();
+      ctx.save();
+      drawScallopedCookie(ctx, cx, slot.avatarCy, slot.avatarR, slot.avatarR - 7, 12);
+      ctx.clip();
+      if (primaryImg && primaryImg.width > 0) {
+        const s = Math.max(
+          (slot.avatarR * 2) / primaryImg.width,
+          (slot.avatarR * 2) / primaryImg.height,
+        );
+        ctx.drawImage(
+          primaryImg,
+          cx - (primaryImg.width * s) / 2,
+          slot.avatarCy - (primaryImg.height * s) / 2,
+          primaryImg.width * s,
+          primaryImg.height * s,
+        );
+      } else {
+        ctx.fillStyle = p.avatarFallbackBg;
+        ctx.fillRect(cx - slot.avatarR, slot.avatarCy - slot.avatarR, slot.avatarR * 2, slot.avatarR * 2);
+        ctx.fillStyle = p.avatarFallbackInk;
+        ctx.font = `800 42px ${fontStack}`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(getInitials(slot.row.name), cx, slot.avatarCy + 3);
+      }
+      ctx.restore();
+    } else {
+      const primaryImg = slot.row.avatarUrl
+        ? (avatarMap.get(slot.row.avatarUrl) ?? null)
+        : memberAvs[0]?.avatarUrl
+          ? (avatarMap.get(memberAvs[0].avatarUrl) ?? null)
+          : null;
+      drawAvatarInCircle(
+        ctx,
+        cx,
+        slot.avatarCy,
+        slot.avatarR,
+        primaryImg,
+        slot.row.name,
+        p.avatarFallbackBg,
+        p.avatarFallbackInk,
+        slot.ringColor,
+        5,
+        fontStack,
+      );
+    }
+
+    // Rank Pill Overlapping Top Edge of Pedestal
+    const rankLabel = `#${slot.rank}`;
+    drawRoundedRect(ctx, cx - 36, slot.pedestalTop - 22, 72, 42, 21);
+    ctx.fillStyle = slot.badgeBg;
+    ctx.fill();
+    ctx.fillStyle = slot.badgeInk;
+    ctx.font = `800 22px ${fontStack}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(rankLabel, cx, slot.pedestalTop);
+
+    // Name (up to 2 lines cleanly fitted)
+    ctx.fillStyle = slot.pedestalInk;
+    ctx.font = `800 ${slot.rank === 1 ? 29 : 25}px ${fontStack}`;
+    const nameLines = wrapTextLines(ctx, slot.row.name, slot.colW - 32, 2);
+    const nameStartY = slot.pedestalTop + (slot.rank === 1 ? 66 : 56);
+    nameLines.forEach((line, idx) => {
+      ctx.fillText(line, cx, nameStartY + idx * 34);
+    });
+
+    // Score (Big Tabular Figure)
+    const scoreY =
+      slot.pedestalTop + slot.pedestalH - (memberAvs.length > 1 ? 106 : 64);
+    ctx.font = `900 ${slot.rank === 1 ? 44 : 34}px ${fontStack}`;
+    ctx.fillStyle = slot.pedestalInk;
+    ctx.fillText(slot.row.score.toLocaleString(), cx, scoreY);
+
+    ctx.font = `700 18px ${fontStack}`;
+    ctx.globalAlpha = 0.78;
+    ctx.fillText("PTS", cx, scoreY + 30);
+    ctx.globalAlpha = 1;
+
+    // Overlapping Member Avatars Strip for University Podium
+    if (memberAvs.length > 1) {
+      const shown = memberAvs.slice(0, 3);
+      const miniR = 19;
+      const stepX = 28;
+      const totalSpan = (shown.length - 1) * stepX;
+      const startX = cx - totalSpan / 2;
+      const miniY = slot.pedestalTop + slot.pedestalH - 36;
+      shown.forEach((m, mIdx) => {
+        drawAvatarInCircle(
+          ctx,
+          startX + mIdx * stepX,
+          miniY,
+          miniR,
+          m.avatarUrl ? (avatarMap.get(m.avatarUrl) ?? null) : null,
+          m.name,
+          p.avatarFallbackBg,
+          p.avatarFallbackInk,
+          slot.pedestalBg,
+          3,
+          fontStack,
+        );
+      });
+    } else if (slot.row.isHighlight) {
+      const tagW = 114;
+      const tagY = slot.pedestalTop + slot.pedestalH - 38;
+      drawRoundedRect(ctx, cx - tagW / 2, tagY - 15, tagW, 30, 15);
+      ctx.fillStyle = slot.rank === 1 ? "#2B1D00" : "#FBBC04";
+      ctx.fill();
+      ctx.fillStyle = slot.rank === 1 ? "#FBBC04" : "#2B1D00";
+      ctx.font = `800 16px ${fontStack}`;
+      ctx.fillText("YOU ★", cx, tagY + 1);
+    }
+  }
+
+  // 4. Ranks #4 – #10 Connected M3E Bento List
+  const restRows = top10.slice(3, 10);
+  const listStartY = podiumCardY + podiumCardH + 22;
+  const rowH = outsideSelf ? 86 : 94;
+  const rowGap = 10;
+
+  restRows.forEach((row, idx) => {
+    const ry = listStartY + idx * (rowH + rowGap);
+    const isFirstRow = idx === 0;
+    const isLastRow = idx === restRows.length - 1;
+    const radius = isFirstRow || isLastRow ? 26 : 16;
+
+    drawRoundedRect(ctx, marginX, ry, cardW, rowH, radius);
+    ctx.fillStyle = row.isHighlight
+      ? theme === "ink"
+        ? "#3A2D0B"
+        : "#FFF0C2"
+      : p.identityCard;
+    ctx.fill();
+
+    if (row.isHighlight) {
+      ctx.save();
+      ctx.strokeStyle = "#FBBC04";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Rank Circle
+    const rankCx = marginX + 48;
+    const cy = ry + rowH / 2;
+    drawRoundedRect(ctx, rankCx - 24, cy - 22, 48, 44, 16);
+    ctx.fillStyle = row.isHighlight ? "#FBBC04" : p.secondaryContainer;
+    ctx.fill();
+    ctx.fillStyle = row.isHighlight ? "#2B1D00" : p.primaryInk;
+    ctx.font = `800 22px ${fontStack}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(`#${row.rank}`, rankCx, cy + 1);
+
+    // Avatar
+    const avCx = marginX + 114;
+    const avR = 26;
+    const primaryUrl = row.avatarUrl || row.memberAvatars?.[0]?.avatarUrl || null;
+    drawAvatarInCircle(
+      ctx,
+      avCx,
+      cy,
+      avR,
+      primaryUrl ? (avatarMap.get(primaryUrl) ?? null) : null,
+      row.name,
+      p.avatarFallbackBg,
+      p.avatarFallbackInk,
+      row.isHighlight ? "#FBBC04" : p.secondaryContainer,
+      3,
+      fontStack,
+    );
+
+    // Name + Subtitle
+    const textX = marginX + 160;
+    const scoreRightX = marginX + cardW - 32;
+    const maxNameW = scoreRightX - textX - 180;
+
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = p.primaryInk;
+    ctx.font = `800 26px ${fontStack}`;
+    ctx.fillText(
+      fitSingleLineText(ctx, row.name, maxNameW),
+      textX,
+      row.subtitle ? cy - 13 : cy + 1,
+    );
+
+    if (row.subtitle) {
+      ctx.fillStyle = p.secondaryInk;
+      ctx.font = `600 19px ${fontStack}`;
+      ctx.fillText(
+        fitSingleLineText(ctx, row.subtitle, maxNameW),
+        textX,
+        cy + 18,
+      );
+    }
+
+    // Right Score
+    ctx.textAlign = "right";
+    ctx.fillStyle = row.isHighlight ? (theme === "ink" ? "#FBBC04" : "#8C5A00") : p.primaryInk;
+    ctx.font = `900 30px ${fontStack}`;
+    ctx.fillText(`${row.score.toLocaleString()} pts`, scoreRightX, cy + 1);
+  });
+
+  // Optional Outside-Top-10 Self Callout Pill
+  if (outsideSelf) {
+    const selfY = listStartY + restRows.length * (rowH + rowGap) + 10;
+    drawRoundedRect(ctx, marginX, selfY, cardW, 74, 24);
+    ctx.fillStyle = theme === "ink" ? "#3A2D0B" : "#FFDF8C";
+    ctx.fill();
+    ctx.fillStyle = theme === "ink" ? "#FFE082" : "#2B1D00";
+    ctx.font = `800 24px ${fontStack}`;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(
+      fitSingleLineText(
+        ctx,
+        `#${outsideSelf.rank} ${outsideSelf.name}`,
+        cardW - 240,
+      ),
+      marginX + 28,
+      selfY + 38,
+    );
+    ctx.textAlign = "right";
+    ctx.fillText(
+      `${outsideSelf.score.toLocaleString()} pts`,
+      marginX + cardW - 28,
+      selfY + 38,
+    );
+  }
+
+  // 5. Crisp Footer Tagline + URL Pill
+  const footerTaglineY = 1712;
+  ctx.fillStyle = p.primaryInk;
+  ctx.font = `700 28px ${fontStack}`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(
+    "มาร่วมปั๊มใจกู้ศักดิ์ศรีมหาลัย & ยึดแผนที่ 77 จังหวัดไปด้วยกัน!",
+    WIDTH / 2,
+    footerTaglineY,
+  );
+
+  const shareUrlText = fitSingleLineText(
+    ctx,
+    payload.shareUrl || "gsa-buzz-thailand.vercel.app/map",
+    cardW - 80,
+  );
+  ctx.font = `700 25px ${fontStack}`;
+  const urlW = ctx.measureText(shareUrlText).width + 72;
+  const urlY = footerTaglineY + 46;
+  drawRoundedRect(ctx, (WIDTH - urlW) / 2, urlY, urlW, 64, 32);
+  ctx.fillStyle = p.urlPillBg;
+  ctx.fill();
+  ctx.fillStyle = p.urlPillInk;
+  ctx.fillText(shareUrlText, WIDTH / 2, urlY + 33);
+}
+
 export async function renderEditorialStoryCard(
   payload: StoryCardPayload,
   theme: StoryCardTheme,
@@ -344,6 +878,16 @@ export async function renderEditorialStoryCard(
   }
 
   const fontStack = resolveFontStack();
+
+  // If leaderboardRows are present, render the Top 10 + 3-Step Throne Podium Poster!
+  if (payload.leaderboardRows && payload.leaderboardRows.length > 0) {
+    await renderLeaderboardStoryCard(ctx, payload, theme, fontStack);
+    const dataUrl = canvas.toDataURL("image/png");
+    const blob = await new Promise<Blob | null>((resolve) => {
+      canvas.toBlob((b) => resolve(b), "image/png");
+    });
+    return { dataUrl, blob };
+  }
   const p = THEME_PALETTES[theme];
   const marginX = 64;
   const cardW = WIDTH - marginX * 2;
