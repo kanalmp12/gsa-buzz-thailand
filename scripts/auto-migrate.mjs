@@ -50,7 +50,7 @@ async function main() {
 
     const files = fs
       .readdirSync(dir)
-      .filter((f) => f.startsWith("20261201") && f.endsWith(".sql"))
+      .filter((f) => f >= "20261201" && f.endsWith(".sql"))
       .sort();
 
     for (const file of files) {
