@@ -130,10 +130,7 @@ export function ProfileClient({
       wallet.daily_buzz_count,
       profile.total_supports_all_time ?? 0,
     ),
-    streakCount: Math.max(
-      habitState.streakCount,
-      profile.daily_streak_count ?? 0,
-    ),
+    streakCount: profile.daily_streak_count ?? 0,
     referralCount: profile.verified_recruit_count ?? 0,
     verifiedRecruitCount: profile.verified_recruit_count ?? 0,
     foundingSeatNumber: profile.founding_seat_number ?? null,

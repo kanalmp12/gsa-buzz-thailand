@@ -354,7 +354,9 @@ export const GSA_ACHIEVEMENTS: AchievementDefinition[] = [
     unitTh: "Honey",
     unitEn: "Honey",
     evaluate: ({ wallet, myClips }) => {
-      const hasSpotlightClip = myClips.some((c) => Boolean(c.spotlight_expires_at));
+      const hasSpotlightClip = myClips.some(
+        (clip) => Date.parse(clip.spotlight_expires_at ?? "") > Date.now(),
+      );
       return hasSpotlightClip
         ? 5
         : Math.max(wallet.honey_spendable, wallet.weekly_honey_earned);
