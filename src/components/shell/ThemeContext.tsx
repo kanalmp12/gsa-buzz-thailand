@@ -33,7 +33,7 @@ function readStoredPreference(): ThemePreference {
     const raw = window.localStorage.getItem(COLOR_SCHEME_STORAGE_KEY);
     if (raw === "light" || raw === "dark") return raw;
   } catch {
-    // Ignore storage errors in restricted environments.
+    // A blocked storage API should not prevent changing the current theme.
   }
   return "system";
 }
@@ -49,70 +49,62 @@ function getSystemTheme(): ResolvedTheme {
 
 function applyThemeToDocument(
   preference: ThemePreference,
-  resolved: ResolvedTheme,
+  resolvedTheme: ResolvedTheme,
 ) {
   if (typeof document === "undefined") return;
-  const metaContent = preference === "system" ? "light dark" : preference;
-  let meta = document.querySelector<HTMLMetaElement>(
+
+  const colorSchemeMeta = document.querySelector<HTMLMetaElement>(
     'meta[name="color-scheme"]',
   );
-  if (!meta) {
-    meta = document.createElement("meta");
-    meta.name = "color-scheme";
-    document.head.appendChild(meta);
+  if (colorSchemeMeta) {
+    colorSchemeMeta.content = preference === "system" ? "light dark" : preference;
   }
-  meta.content = metaContent;
 
-  document.documentElement.dataset.theme = resolved;
+  document.documentElement.dataset.theme = resolvedTheme;
   document.documentElement.dataset.themePreference = preference;
 
-  // Keep browser chrome theme-color in sync for manual overrides
   const themeColorMeta = document.querySelector<HTMLMetaElement>(
     'meta[name="theme-color"]:not([media])',
   );
-  const nextColor = resolved === "dark" ? "#0B1120" : "#F8FAFC";
   if (themeColorMeta) {
-    themeColorMeta.content = nextColor;
+    themeColorMeta.content = resolvedTheme === "dark" ? "#14120C" : "#FAF8F3";
   }
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [preference, setPreferenceState] = useState<ThemePreference>(() =>
-    readStoredPreference(),
+  const [preference, setPreferenceState] = useState<ThemePreference>(
+    readStoredPreference,
   );
-  const [systemTheme, setSystemTheme] = useState<ResolvedTheme>(() =>
-    getSystemTheme(),
-  );
+  // Keep the server and hydration render stable. The early root script handles
+  // first paint; this state synchronizes M3 components after hydration.
+  const [systemTheme, setSystemTheme] = useState<ResolvedTheme>("light");
+  const resolvedTheme = preference === "system" ? systemTheme : preference;
 
-  const resolvedTheme: ResolvedTheme =
-    preference === "system" ? systemTheme : preference;
+  useEffect(() => {
+    setSystemTheme(getSystemTheme());
+  }, []);
 
-  // Apply to <meta name="color-scheme"> and document dataset on mount & change
   useEffect(() => {
     applyThemeToDocument(preference, resolvedTheme);
   }, [preference, resolvedTheme]);
 
-  // Listen to OS color scheme changes (never retroactively delete user's stored preference)
   useEffect(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
-      return;
-    }
-    const mql = window.matchMedia("(prefers-color-scheme: dark)");
-    const onChange = (e: MediaQueryListEvent) => {
-      setSystemTheme(e.matches ? "dark" : "light");
+    if (typeof window.matchMedia !== "function") return;
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = (event: MediaQueryListEvent) => {
+      setSystemTheme(event.matches ? "dark" : "light");
     };
-    setSystemTheme(mql.matches ? "dark" : "light");
-    mql.addEventListener("change", onChange);
-    return () => mql.removeEventListener("change", onChange);
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
   }, []);
 
-  // Sync preference across browser tabs via storage event
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    const onStorage = (e: StorageEvent) => {
-      if (e.key !== COLOR_SCHEME_STORAGE_KEY) return;
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== COLOR_SCHEME_STORAGE_KEY) return;
       const next: ThemePreference =
-        e.newValue === "light" || e.newValue === "dark" ? e.newValue : "system";
+        event.newValue === "dark" || event.newValue === "light"
+          ? event.newValue
+          : "system";
       setPreferenceState(next);
     };
     window.addEventListener("storage", onStorage);
@@ -128,25 +120,15 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         window.localStorage.setItem(COLOR_SCHEME_STORAGE_KEY, next);
       }
     } catch {
-      // Theme still applies to current session even if storage is blocked.
+      // The selection still applies to this tab if storage is unavailable.
     }
   }, []);
 
-  // Modern Web Guidance 2-state toggle:
-  // Target = opposite of currently rendered scheme.
-  // If target matches system preference, remove stored value (return to system);
-  // otherwise store literal target ("light" or "dark").
   const toggleQuickTheme = useCallback(() => {
-    const currentSys = getSystemTheme();
-    const currentRendered: ResolvedTheme =
-      preference === "system" ? currentSys : preference;
-    const target: ResolvedTheme = currentRendered === "dark" ? "light" : "dark";
-    if (target === currentSys) {
-      setPreference("system");
-    } else {
-      setPreference(target);
-    }
-  }, [preference, setPreference]);
+    const currentSystem = getSystemTheme();
+    const target = resolvedTheme === "dark" ? "light" : "dark";
+    setPreference(target === currentSystem ? "system" : target);
+  }, [resolvedTheme, setPreference]);
 
   const value = useMemo<ThemeContextValue>(
     () => ({
@@ -159,41 +141,31 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     [preference, resolvedTheme, systemTheme, setPreference, toggleQuickTheme],
   );
 
-  return (
-    <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
-  );
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
 export function useTheme(): ThemeContextValue {
-  const ctx = useContext(ThemeContext);
-  if (!ctx) {
-    throw new Error("useTheme must be used inside ThemeProvider");
-  }
-  return ctx;
+  const context = useContext(ThemeContext);
+  if (!context) throw new Error("useTheme must be used inside ThemeProvider");
+  return context;
 }
 
-/**
- * Compact 2-state quick toggle for App Bar / Landing Header.
- * Switches between the opposite of the currently rendered theme and returns to System when matching OS.
- */
 export function ThemeToggleCompact({ className = "" }: { className?: string }) {
   const { resolvedTheme, toggleQuickTheme } = useTheme();
   const { locale } = useLocale();
-  const isTh = locale === "th";
   const [mounted, setMounted] = useState(false);
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  useEffect(() => setMounted(true), []);
 
-  const isDark = mounted ? resolvedTheme === "dark" : false;
-  const label = isDark
-    ? isTh
-      ? "สลับเป็นโหมดสว่าง"
-      : "Switch to light theme"
-    : isTh
-      ? "สลับเป็นโหมดมืด"
-      : "Switch to dark theme";
+  const isDark = mounted && resolvedTheme === "dark";
+  const label =
+    locale === "th"
+      ? isDark
+        ? "สลับเป็นโหมดสว่าง"
+        : "สลับเป็นโหมดมืด"
+      : isDark
+        ? "Switch to light theme"
+        : "Switch to dark theme";
 
   return (
     <button
@@ -201,95 +173,68 @@ export function ThemeToggleCompact({ className = "" }: { className?: string }) {
       onClick={toggleQuickTheme}
       aria-label={label}
       title={label}
-      className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-card)] text-[var(--ink-secondary)] transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)] ${className}`}
+      className={`m3e-morph-pill inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface-container-low text-on-surface-variant hover:bg-primary-container hover:text-on-primary-container focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${className}`}
     >
       {isDark ? (
-        <Sun className="h-4 w-4 stroke-[2] text-[#FBBF24]" aria-hidden="true" />
+        <Sun className="h-4 w-4 text-on-primary-container" aria-hidden="true" />
       ) : (
-        <Moon className="h-4 w-4 stroke-[1.75]" aria-hidden="true" />
+        <Moon className="h-4 w-4" aria-hidden="true" />
       )}
     </button>
   );
 }
 
-/**
- * Full 3-state segmented control (System / Light / Dark) for Profile settings surface.
- */
 export function ThemeModeSegmented() {
   const { preference, systemTheme, setPreference } = useTheme();
   const { locale } = useLocale();
-  const isTh = locale === "th";
   const [mounted, setMounted] = useState(false);
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  const currentSystemLabel =
-    mounted && systemTheme === "dark"
-      ? isTh
-        ? "มืด"
-        : "Dark"
-      : isTh
-        ? "สว่าง"
-        : "Light";
+  useEffect(() => setMounted(true), []);
 
   const options: Array<{
     id: ThemePreference;
     icon: typeof Monitor;
     label: string;
-    sub?: string;
+    detail?: string;
   }> = [
     {
       id: "system",
       icon: Monitor,
-      label: isTh ? "ตามระบบ" : "System",
-      sub: mounted
-        ? isTh
-          ? `ตอนนี้: ${currentSystemLabel}`
-          : `Now: ${currentSystemLabel}`
+      label: locale === "th" ? "ตามระบบ" : "System",
+      detail: mounted
+        ? locale === "th"
+          ? `ตอนนี้: ${systemTheme === "dark" ? "มืด" : "สว่าง"}`
+          : `Now: ${systemTheme}`
         : undefined,
     },
-    {
-      id: "light",
-      icon: Sun,
-      label: isTh ? "สว่าง" : "Light",
-    },
-    {
-      id: "dark",
-      icon: Moon,
-      label: isTh ? "มืด" : "Dark",
-    },
+    { id: "light", icon: Sun, label: locale === "th" ? "สว่าง" : "Light" },
+    { id: "dark", icon: Moon, label: locale === "th" ? "มืด" : "Dark" },
   ];
 
   return (
     <div
-      role="radiogroup"
-      aria-label={isTh ? "ธีมการแสดงผล" : "Appearance theme"}
-      className="grid grid-cols-3 gap-2"
+      role="group"
+      aria-label={locale === "th" ? "ธีมการแสดงผล" : "Appearance theme"}
+      className="grid grid-cols-3 gap-1.5 rounded-[20px] bg-surface-container p-1.5"
     >
-      {options.map((opt) => {
-        const Icon = opt.icon;
-        const active = mounted ? preference === opt.id : opt.id === "system";
+      {options.map(({ id, icon: Icon, label, detail }) => {
+        const active = mounted ? preference === id : id === "system";
         return (
           <button
-            key={opt.id}
+            key={id}
             type="button"
-            role="radio"
-            aria-checked={active}
-            onClick={() => setPreference(opt.id)}
-            className={`thai-safe flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-2xl border px-3 py-2 text-xs font-semibold transition-colors ${
+            aria-pressed={active}
+            onClick={() => setPreference(id)}
+            className={`m3e-morph-pill thai-safe flex min-h-14 flex-col items-center justify-center gap-1 px-2 py-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
               active
-                ? "border-[var(--accent-blue)] bg-[var(--accent-blue-soft)] text-[var(--accent-blue-ink)]"
-                : "border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
+                ? "rounded-[22px] bg-primary text-on-primary shadow-sm"
+                : "rounded-[14px] bg-transparent text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
             }`}
           >
-            <Icon className="h-4 w-4 stroke-[2]" aria-hidden="true" />
-            <span>{opt.label}</span>
-            {opt.sub ? (
-              <span className="text-[10px] font-normal opacity-80">
-                {opt.sub}
-              </span>
+            <Icon className="h-4 w-4 shrink-0 stroke-[2]" aria-hidden="true" />
+            <span>{label}</span>
+            {detail ? (
+              <span className="text-[10px] font-normal opacity-85">{detail}</span>
             ) : null}
           </button>
         );

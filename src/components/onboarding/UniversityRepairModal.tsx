@@ -92,23 +92,23 @@ export function UniversityRepairModal() {
         // Non-dismissible until user picks a verified institution
         e.preventDefault();
       }}
-      className="gsa-native-dialog m-auto w-[min(94vw,480px)] rounded-3xl border border-[#E2E8F0] bg-white p-0 text-[#0F172A] shadow-2xl"
+      className="gsa-native-dialog m-auto w-[min(94vw,480px)] rounded-3xl border border-outline-variant bg-surface-container-high p-0 text-on-surface shadow-2xl"
     >
       <form onSubmit={handleSave} noValidate className="flex flex-col gap-5 p-6">
         <div className="flex items-start gap-3">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FEF7E0] text-[#9A4A00]">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-error-container text-error">
             <ShieldAlert className="h-5 w-5 stroke-[1.75]" aria-hidden="true" />
           </span>
           <div className="min-w-0">
             <h1
               id={titleId}
-              className="thai-safe text-lg font-semibold text-[#0F172A]"
+              className="thai-safe text-lg font-semibold text-on-surface"
             >
               {isTh
                 ? "กรุณายืนยันชื่อมหาวิทยาลัยจริงของคุณ"
                 : "Please verify your university"}
             </h1>
-            <p className="thai-safe mt-1 text-xs leading-relaxed text-[#475569]">
+            <p className="thai-safe mt-1 text-xs leading-relaxed text-on-surface-variant">
               {isTh
                 ? `ชื่อสถาบันเดิมในโปรไฟล์ (“${profile.university || "ยังไม่ระบุ"}”) ไม่ตรงกับรายชื่อสถาบันที่รับรอง ระบบจึงยังไม่นับคะแนนเข้าตารางลีคมหาวิทยาลัย กรุณาเลือกสถาบันจริงของคุณด้านล่าง (รองรับทั้งมหาลัยไทย อาชีวะ/เทคนิค และต่างประเทศ)`
                 : `Your previous institution (“${profile.university || "empty"}”) is not in the verified directory. Please choose your real institution below so your points count on the campus leaderboard.`}
@@ -131,11 +131,11 @@ export function UniversityRepairModal() {
           }
         />
 
-        <div className="flex items-center justify-end gap-2 border-t border-[#E2E8F0] pt-4">
+        <div className="flex items-center justify-end gap-2 border-t border-outline-variant pt-4">
           <button
             type="submit"
             disabled={isPending || !isValidSelection}
-            className="taste-btn thai-safe inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#1A73E8] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#1557B0] disabled:cursor-not-allowed disabled:opacity-50"
+            className="taste-btn thai-safe inline-flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-on-primary transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
           >
             <CheckCircle2 className="h-4 w-4 stroke-[2]" aria-hidden="true" />
             <span>
