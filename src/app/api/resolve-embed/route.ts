@@ -37,6 +37,55 @@ async function fetchWithTimeout(
   }
 }
 
+async function enrichInstagramEmbed(
+  embed: VideoEmbedMeta,
+): Promise<VideoEmbedMeta> {
+  if (embed.platform !== "REELS" || !embed.embedUrl) {
+    return embed;
+  }
+
+  try {
+    const res = await fetchWithTimeout(
+      embed.embedUrl,
+      {
+        method: "GET",
+        headers: {
+          Accept: "text/html,application/xhtml+xml",
+          "User-Agent":
+            "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+        },
+      },
+      2500,
+    );
+
+    if (!res.ok) {
+      return embed;
+    }
+
+    const html = await res.text();
+    const imgMatch = html.match(
+      /class="EmbeddedMediaImage"[^>]+src="([^"]+)"/i,
+    );
+    const thumbnailUrl = imgMatch?.[1]
+      ? imgMatch[1].replace(/&amp;/g, "&")
+      : embed.thumbnailUrl;
+
+    const hasVideoUrl = html.includes("video_url");
+    const hasWatchOnly =
+      /WatchOnInstagram|view_on_instagram|Watch on Instagram|audio_unavailable|embed_disabled/i.test(
+        html,
+      );
+
+    return {
+      ...embed,
+      thumbnailUrl: thumbnailUrl ?? embed.thumbnailUrl,
+      embedPlayable: hasVideoUrl || !hasWatchOnly,
+    };
+  } catch {
+    return embed;
+  }
+}
+
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const rawUrl = (searchParams.get("url") ?? "").trim();
@@ -51,8 +100,35 @@ export async function GET(request: Request) {
   // Fast path: already extractable directly (e.g. full TikTok /video/ID, YouTube Shorts, IG Reels)
   const direct = getVideoEmbedMeta(rawUrl);
   if (direct.embedUrl) {
+    let enrichedDirect = direct;
+    if (direct.platform === "TIKTOK" && !direct.thumbnailUrl) {
+      try {
+        const oembedRes = await fetchWithTimeout(
+          `https://www.tiktok.com/oembed?url=${encodeURIComponent(rawUrl)}`,
+          {
+            method: "GET",
+            headers: {
+              Accept: "application/json",
+              "User-Agent": "Mozilla/5.0 (compatible; GSABuzz/1.0)",
+            },
+          },
+          2500,
+        );
+        if (oembedRes.ok) {
+          const data = (await oembedRes.json()) as { thumbnail_url?: string };
+          if (typeof data.thumbnail_url === "string") {
+            enrichedDirect = { ...direct, thumbnailUrl: data.thumbnail_url };
+          }
+        }
+      } catch {
+        // Thumbnail is best-effort only; fast-path embed still returns immediately
+      }
+    } else if (direct.platform === "REELS") {
+      enrichedDirect = await enrichInstagramEmbed(direct);
+    }
+
     return NextResponse.json(
-      { ok: true, embed: direct, resolvedUrl: rawUrl },
+      { ok: true, embed: enrichedDirect, resolvedUrl: rawUrl },
       {
         headers: {
           "Cache-Control": "public, max-age=3600, s-maxage=3600",
@@ -150,6 +226,10 @@ export async function GET(request: Request) {
         } catch {
           // Thumbnail is optional
         }
+      }
+
+      if (embed.embedUrl && embed.platform === "REELS") {
+        embed = await enrichInstagramEmbed(embed);
       }
     }
   } catch {

@@ -1,4 +1,4 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
+﻿import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   BUZZ_MORE_RETRO_POINTS,
   BUZZ_MORE_STANDARD_POINTS,

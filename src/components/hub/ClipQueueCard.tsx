@@ -7,7 +7,7 @@ import {
   Clock,
   Copy,
   ExternalLink,
-  Flame,
+  Eye,
   Gift,
   Globe2,
   Heart,
@@ -27,8 +27,6 @@ import {
   BUZZ_MORE_STANDARD_POINTS,
   CURRENT_CAMPAIGN_WEEK,
   MIN_WATCH_DURATION_SEC,
-  formatRelativeBangkok,
-  getBuzzPinBountyTier,
   getClipVideoLinks,
   getClipWave,
   getWaveMeta,
@@ -38,9 +36,17 @@ import {
   platformLabel,
 } from "@/lib/buzz";
 import { buildShadowCopyComment } from "@/lib/shadow-codec";
+import { sanitizeAvatarFrameId } from "@/lib/avatar-frames";
+import { useAppShell } from "@/components/shell/AppShellContext";
 import { formatUniversityCompact } from "@/lib/universities";
 import { getVideoEmbedMeta, type VideoEmbedMeta } from "@/lib/video-embed";
-import type { AvatarFrameId } from "@/lib/avatar-frames";
+import {
+  MAX_SINGLE_AWAY_MS,
+  isPageTrulyAway,
+  readWatchState,
+  requestBuzzWatchSession,
+  writeWatchState,
+} from "@/lib/watch-timer";
 import type { ClipItem, SupportKudosItem, SupportSource } from "@/types/buzz";
 
 const PREF_PLATFORM_STORAGE_KEY = "gsa_buzz_pref_platform";
@@ -62,7 +68,7 @@ interface ClipQueueCardProps {
   defaultShowPlayer?: boolean;
   onConfirmClick: (
     clip: ClipItem,
-    watchDurationSec: number,
+    watchSessionId: string,
     source: SupportSource,
   ) => void;
   onWatchRequiredHint?: () => void;
@@ -97,6 +103,7 @@ export function ClipQueueCard({
   void comments;
   const { locale, t } = useLocale();
   const isTh = locale === "th";
+  const { profile, equippedFrame, showToast } = useAppShell();
   const links = useMemo(() => getClipVideoLinks(clip), [clip]);
 
   const [selectedIndex, setSelectedIndex] = useState<number>(0);
@@ -104,14 +111,24 @@ export function ClipQueueCard({
     useState<boolean>(peerPreviewMode);
   const [copiedShadowComment, setCopiedShadowComment] = useState(false);
 
-  // Strict Visibility Timer (`document.hidden`) refs & state
+  // Freeze-proof & reload-proof away-time tracking (shared via sessionStorage)
+  const hasStartedWatchRef = useRef<boolean>(false);
   const accumulatedAwayMsRef = useRef<number>(0);
-  const hiddenSinceRef = useRef<number | null>(null);
+  const awaySinceRef = useRef<number | null>(null);
+  const lastOpenClickAtRef = useRef<number | null>(null);
+  const serverWatchSessionIdRef = useRef<string | null>(null);
+  const serverWatchSessionStartedAtRef = useRef<number | null>(null);
+  const watchSessionRequestRef = useRef<Promise<void> | null>(null);
+  const sawTrulyAwayRef = useRef<boolean>(false);
+  const iframeFocusedAtRef = useRef<number | null>(null);
+  const lastTickAtRef = useRef<number>(Date.now());
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const [hasStartedWatch, setHasStartedWatch] = useState(false);
   const [elapsedAwaySec, setElapsedAwaySec] = useState(0);
   const [secondsLeft, setSecondsLeft] = useState<number>(MIN_WATCH_DURATION_SEC);
   const [isCurrentlyHidden, setIsCurrentlyHidden] = useState(false);
 
+  // Restore saved platform preference (independent from watch timer)
   useEffect(() => {
     let nextIdx = 0;
     try {
@@ -124,32 +141,83 @@ export function ClipQueueCard({
       // Ignore storage errors.
     }
     setSelectedIndex(nextIdx);
+  }, [clip.clip_id, links]);
+
+  // Hydrate or reset watch state strictly when clip.clip_id changes
+  useEffect(() => {
+    const saved = readWatchState(clip.clip_id);
+    serverWatchSessionIdRef.current = saved?.serverSessionId ?? null;
+    serverWatchSessionStartedAtRef.current = saved?.serverSessionStartedAt ?? null;
+    if (saved && saved.started) {
+      let acc = saved.accumulatedMs;
+      let awaySince = saved.awaySince;
+      let sawAway = awaySince !== null;
+
+      if (awaySince !== null && !isPageTrulyAway()) {
+        acc += Math.min(MAX_SINGLE_AWAY_MS, Math.max(0, Date.now() - awaySince));
+        awaySince = null;
+        sawAway = false;
+        writeWatchState(clip.clip_id, {
+          started: true,
+          accumulatedMs: acc,
+          awaySince: null,
+          lastOpenClickAt: saved.lastOpenClickAt,
+        });
+      }
+
+      const totalMs =
+        acc +
+        (awaySince !== null
+          ? Math.min(MAX_SINGLE_AWAY_MS, Math.max(0, Date.now() - awaySince))
+          : 0);
+      const totalSec = Math.floor(totalMs / 1000);
+
+      hasStartedWatchRef.current = true;
+      accumulatedAwayMsRef.current = acc;
+      awaySinceRef.current = awaySince;
+      lastOpenClickAtRef.current = saved.lastOpenClickAt;
+      sawTrulyAwayRef.current = sawAway;
+      setHasStartedWatch(true);
+      setElapsedAwaySec(totalSec);
+      setSecondsLeft(Math.max(0, MIN_WATCH_DURATION_SEC - totalSec));
+      setIsCurrentlyHidden(isPageTrulyAway());
+      return;
+    }
+
+    hasStartedWatchRef.current = false;
     accumulatedAwayMsRef.current = 0;
-    hiddenSinceRef.current = null;
+    awaySinceRef.current = null;
+    lastOpenClickAtRef.current = null;
+    serverWatchSessionIdRef.current = null;
+    serverWatchSessionStartedAtRef.current = null;
+    sawTrulyAwayRef.current = false;
+    iframeFocusedAtRef.current = null;
     setHasStartedWatch(false);
     setElapsedAwaySec(0);
     setSecondsLeft(MIN_WATCH_DURATION_SEC);
     setIsCurrentlyHidden(false);
-  }, [clip.clip_id, links]);
+  }, [clip.clip_id]);
 
   useEffect(() => {
     setSimulatingPeerView(peerPreviewMode);
   }, [peerPreviewMode]);
 
-  // Strict Page Visibility API timer:
-  // Automatically arms on the active Focus Clip (so tapping ANYWHERE inside TikTok/IG/YT
-  // or leaving the web immediately starts counting the 25s away timer — zero button guesswork!).
-  // Pauses IMMEDIATELY when the user switches back to GSA Buzz early.
-  const autoArmVisibility =
-    focusMode && (!isOwnClip || simulatingPeerView) && !alreadySupported;
-
+  // Freeze-proof real-app timer (captures direct links, iframe Watch-on-Instagram,
+  // mobile OS app-switches, and browser suspension)
   useEffect(() => {
-    if (!hasStartedWatch && !autoArmVisibility) return;
+    const persistState = () => {
+      writeWatchState(clip.clip_id, {
+        started: hasStartedWatchRef.current,
+        accumulatedMs: accumulatedAwayMsRef.current,
+        awaySince: awaySinceRef.current,
+        lastOpenClickAt: lastOpenClickAtRef.current,
+      });
+    };
 
     const computeTotalAwayMs = (): number => {
       const runningDelta =
-        document.hidden && hiddenSinceRef.current !== null
-          ? Math.max(0, Date.now() - hiddenSinceRef.current)
+        awaySinceRef.current !== null && (isPageTrulyAway() || sawTrulyAwayRef.current)
+          ? Math.min(MAX_SINGLE_AWAY_MS, Math.max(0, Date.now() - awaySinceRef.current))
           : 0;
       return accumulatedAwayMsRef.current + runningDelta;
     };
@@ -159,45 +227,139 @@ export function ClipQueueCard({
       const totalSec = Math.floor(totalMs / 1000);
       setElapsedAwaySec(totalSec);
       setSecondsLeft(Math.max(0, MIN_WATCH_DURATION_SEC - totalSec));
-      setIsCurrentlyHidden(document.hidden);
+      setIsCurrentlyHidden(isPageTrulyAway());
     };
 
-    const handleVisibilityChange = () => {
-      if (document.hidden) {
-        setHasStartedWatch(true);
-        if (hiddenSinceRef.current === null) {
-          hiddenSinceRef.current = Date.now();
-        }
-      } else {
-        if (hiddenSinceRef.current !== null) {
-          accumulatedAwayMsRef.current += Math.max(
-            0,
-            Date.now() - hiddenSinceRef.current,
-          );
-          hiddenSinceRef.current = null;
-        }
+    const beginAway = (now: number) => {
+      hasStartedWatchRef.current = true;
+      setHasStartedWatch(true);
+      sawTrulyAwayRef.current = true;
+      if (awaySinceRef.current === null) {
+        awaySinceRef.current = now;
       }
+      persistState();
       syncUI();
     };
 
-    if (document.hidden && hiddenSinceRef.current === null) {
-      setHasStartedWatch(true);
-      hiddenSinceRef.current = Date.now();
-    }
+    const flushAwayTime = (now: number) => {
+      if (awaySinceRef.current === null) return;
+      accumulatedAwayMsRef.current += Math.min(
+        MAX_SINGLE_AWAY_MS,
+        Math.max(0, now - awaySinceRef.current),
+      );
+      awaySinceRef.current = null;
+      sawTrulyAwayRef.current = false;
+      persistState();
+      syncUI();
+    };
+
+    const wasLikelyIframeInteraction = (now: number): boolean => {
+      try {
+        if (iframeRef.current && document.activeElement === iframeRef.current) {
+          iframeFocusedAtRef.current = now;
+          return true;
+        }
+      } catch {
+        // Ignore cross-origin checks
+      }
+      return (
+        iframeFocusedAtRef.current !== null &&
+        now - iframeFocusedAtRef.current < 10000
+      );
+    };
+
+    const handleVisibilityChange = () => {
+      const now = Date.now();
+      if (document.hidden) {
+        if (hasStartedWatchRef.current || wasLikelyIframeInteraction(now)) {
+          beginAway(now);
+        }
+      } else if (awaySinceRef.current !== null) {
+        flushAwayTime(now);
+      } else {
+        syncUI();
+      }
+    };
+
+    let blurCheckTimer: number | null = null;
+    const handleWindowBlur = () => {
+      const now = Date.now();
+      const fromIframe = wasLikelyIframeInteraction(now);
+      if (blurCheckTimer !== null) {
+        window.clearTimeout(blurCheckTimer);
+      }
+      blurCheckTimer = window.setTimeout(() => {
+        blurCheckTimer = null;
+        if (isPageTrulyAway() && (hasStartedWatchRef.current || fromIframe)) {
+          beginAway(now);
+        }
+      }, 80);
+    };
+
+    const handleWindowFocusOrPageShow = () => {
+      if (blurCheckTimer !== null) {
+        window.clearTimeout(blurCheckTimer);
+        blurCheckTimer = null;
+      }
+      const now = Date.now();
+      if (awaySinceRef.current !== null && !isPageTrulyAway()) {
+        flushAwayTime(now);
+      } else {
+        syncUI();
+      }
+    };
+
+    const handlePageHide = () => {
+      const now = Date.now();
+      if (hasStartedWatchRef.current || wasLikelyIframeInteraction(now)) {
+        beginAway(now);
+      }
+    };
+
+    lastTickAtRef.current = Date.now();
     syncUI();
 
     const intervalId = window.setInterval(() => {
-      if (document.hidden) {
-        syncUI();
+      const now = Date.now();
+      const tickGap = now - lastTickAtRef.current;
+      lastTickAtRef.current = now;
+
+      if (awaySinceRef.current !== null) {
+        if (isPageTrulyAway()) {
+          sawTrulyAwayRef.current = true;
+          syncUI();
+        } else if (tickGap > 2000 || sawTrulyAwayRef.current) {
+          flushAwayTime(now);
+        } else if (
+          lastOpenClickAtRef.current !== null &&
+          now - lastOpenClickAtRef.current > 1500
+        ) {
+          awaySinceRef.current = null;
+          persistState();
+          syncUI();
+        }
+      } else if (hasStartedWatchRef.current && isPageTrulyAway()) {
+        beginAway(now);
       }
     }, 500);
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("pagehide", handlePageHide);
+    window.addEventListener("pageshow", handleWindowFocusOrPageShow);
+    window.addEventListener("blur", handleWindowBlur);
+    window.addEventListener("focus", handleWindowFocusOrPageShow);
     return () => {
+      if (blurCheckTimer !== null) {
+        window.clearTimeout(blurCheckTimer);
+      }
       window.clearInterval(intervalId);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("pagehide", handlePageHide);
+      window.removeEventListener("pageshow", handleWindowFocusOrPageShow);
+      window.removeEventListener("blur", handleWindowBlur);
+      window.removeEventListener("focus", handleWindowFocusOrPageShow);
     };
-  }, [hasStartedWatch, autoArmVisibility]);
+  }, [clip.clip_id]);
 
   const activeLink = links[selectedIndex] ?? links[0];
   const activeUrl = activeLink?.url ?? clip.video_url;
@@ -214,14 +376,24 @@ export function ClipQueueCard({
   const [isResolvingEmbed, setIsResolvingEmbed] = useState(false);
 
   useEffect(() => {
-    if (directEmbedMeta.embedUrl) {
+    const needsMetaEnrich =
+      Boolean(directEmbedMeta.embedUrl) &&
+      directEmbedMeta.platform === "REELS" &&
+      !directEmbedMeta.thumbnailUrl;
+
+    if (directEmbedMeta.embedUrl && !needsMetaEnrich) {
       setResolvedMeta(null);
       setIsResolvingEmbed(false);
       return;
     }
 
     const cached = resolvedEmbedCache.get(activeUrl);
-    if (cached) {
+    if (
+      cached &&
+      (!needsMetaEnrich ||
+        Boolean(cached.thumbnailUrl) ||
+        typeof cached.embedPlayable === "boolean")
+    ) {
       setResolvedMeta(cached);
       setIsResolvingEmbed(false);
       return;
@@ -241,9 +413,11 @@ export function ClipQueueCard({
     }
 
     let cancelled = false;
-    setIsResolvingEmbed(true);
+    if (!directEmbedMeta.embedUrl) {
+      setIsResolvingEmbed(true);
+    }
 
-    fetch(`/api/resolve-embed?url=${encodeURIComponent(activeUrl)}`)
+    fetch(`/api/resolve-embed?v=5&url=${encodeURIComponent(activeUrl)}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((json: { ok?: boolean; embed?: VideoEmbedMeta } | null) => {
         if (cancelled) return;
@@ -262,7 +436,7 @@ export function ClipQueueCard({
     return () => {
       cancelled = true;
     };
-  }, [activeUrl, directEmbedMeta.embedUrl]);
+  }, [activeUrl, directEmbedMeta.embedUrl, directEmbedMeta.platform, directEmbedMeta.thumbnailUrl]);
 
   const embedMeta = resolvedMeta ?? directEmbedMeta;
 
@@ -279,14 +453,7 @@ export function ClipQueueCard({
   const baseBuzzPoints = isRetroBonus
     ? BUZZ_MORE_RETRO_POINTS
     : BUZZ_MORE_STANDARD_POINTS;
-  const buzzPinTier =
-    vipRemaining !== null && vipRemaining > 0
-      ? getBuzzPinBountyTier(vipRemaining)
-      : null;
-  const standardOrBountyPoints = isBounty ? baseBuzzPoints + 5 : baseBuzzPoints;
-  const buzzMorePoints = buzzPinTier
-    ? Math.max(standardOrBountyPoints, buzzPinTier.totalPoints)
-    : standardOrBountyPoints;
+  const buzzMorePoints = isBounty ? baseBuzzPoints + 5 : baseBuzzPoints;
 
   // Unlimited daily grind — ignore legacy dailyCapReached
   const effectiveCapReached = false && dailyCapReached;
@@ -331,16 +498,77 @@ export function ClipQueueCard({
   };
 
   const handleOpenRealApp = () => {
-    if (!hasStartedWatch) {
-      setHasStartedWatch(true);
+    if (isOwnClip || alreadySupported) return;
+    const now = Date.now();
+    hasStartedWatchRef.current = true;
+    setHasStartedWatch(true);
+    lastOpenClickAtRef.current = now;
+    sawTrulyAwayRef.current = false;
+    if (awaySinceRef.current === null) {
+      awaySinceRef.current = now;
     }
+    writeWatchState(clip.clip_id, {
+      started: true,
+      accumulatedMs: accumulatedAwayMsRef.current,
+      awaySince: awaySinceRef.current,
+      lastOpenClickAt: now,
+    });
+
+    if (watchSessionRequestRef.current) return;
+    watchSessionRequestRef.current = requestBuzzWatchSession(clip.clip_id, source)
+      .then((session) => {
+        const previousStartedAt = serverWatchSessionStartedAtRef.current;
+        const isNewSession =
+          previousStartedAt === null || Math.abs(previousStartedAt - session.startedAt) > 1000;
+        serverWatchSessionIdRef.current = session.sessionId;
+        serverWatchSessionStartedAtRef.current = session.startedAt;
+        if (isNewSession) {
+          const restartedAt = Date.now();
+          accumulatedAwayMsRef.current = 0;
+          awaySinceRef.current = restartedAt;
+          lastOpenClickAtRef.current = restartedAt;
+          sawTrulyAwayRef.current = isPageTrulyAway();
+          setElapsedAwaySec(0);
+          setSecondsLeft(MIN_WATCH_DURATION_SEC);
+          setHasStartedWatch(true);
+        }
+        writeWatchState(clip.clip_id, {
+          started: true,
+          accumulatedMs: accumulatedAwayMsRef.current,
+          awaySince: awaySinceRef.current,
+          lastOpenClickAt: lastOpenClickAtRef.current,
+          serverSessionId: session.sessionId,
+          serverSessionStartedAt: session.startedAt,
+        });
+      })
+      .catch(() => {
+        serverWatchSessionIdRef.current = null;
+        serverWatchSessionStartedAtRef.current = null;
+        writeWatchState(clip.clip_id, {
+          started: hasStartedWatchRef.current,
+          accumulatedMs: accumulatedAwayMsRef.current,
+          awaySince: awaySinceRef.current,
+          lastOpenClickAt: lastOpenClickAtRef.current,
+          serverSessionId: null,
+          serverSessionStartedAt: null,
+        });
+        showToast(
+          isTh
+            ? "เริ่มจับเวลาดูคลิปไม่สำเร็จ แตะเปิดคลิปอีกครั้งแล้วลองใหม่"
+            : "Could not start the secure watch timer. Open the clip again and retry.",
+          "error",
+        );
+      })
+      .finally(() => {
+        watchSessionRequestRef.current = null;
+      });
   };
 
   const handleConfirmButtonClick = () => {
     if (isOwnClip && simulatingPeerView) {
       onConfirmClick(
         clip,
-        Math.max(MIN_WATCH_DURATION_SEC, elapsedAwaySec),
+        serverWatchSessionIdRef.current ?? "",
         source,
       );
       return;
@@ -350,9 +578,19 @@ export function ClipQueueCard({
       onWatchRequiredHint?.();
       return;
     }
+    const watchSessionId = serverWatchSessionIdRef.current;
+    if (!watchSessionId) {
+      showToast(
+        isTh
+          ? "ตัวจับเวลายังไม่เชื่อมต่อ แตะเปิดคลิปในแอปอีกครั้งก่อนส่ง Buzz"
+          : "The secure timer is not connected yet. Open the clip again before sending Buzz.",
+        "warning",
+      );
+      return;
+    }
     onConfirmClick(
       clip,
-      Math.max(MIN_WATCH_DURATION_SEC, elapsedAwaySec),
+      watchSessionId,
       source,
     );
   };
@@ -363,14 +601,14 @@ export function ClipQueueCard({
 
   return (
     <article
-      className={`group flex flex-col overflow-hidden rounded-2xl border bg-white shadow-[0_2px_12px_-4px_rgba(15,23,42,0.08)] transition-[border-color,box-shadow] duration-200 ${
+      className={`group flex flex-col overflow-hidden rounded-2xl border bg-surface-container-lowest shadow-[0_2px_12px_-4px_rgba(15,23,42,0.08)] transition-[border-color,box-shadow] duration-200 ${
         alreadySupported && !simulatingPeerView
-          ? "border-[#E2E8F0] opacity-75"
+          ? "border-outline-variant opacity-75"
           : vipRemaining !== null
-            ? "border-[#FBBC04] shadow-[0_8px_28px_-12px_rgba(251,188,4,0.35)]"
+            ? "border-honey shadow-[0_4px_16px_-8px_rgba(15,23,42,0.1)]"
             : isBounty || isRetroBonus
-              ? "border-[#F5B400]/75 hover:shadow-[0_8px_24px_-10px_rgba(245,180,0,0.28)]"
-              : "border-[#E2E8F0] hover:border-[#CBD5E1] hover:shadow-[0_8px_24px_-10px_rgba(15,23,42,0.12)]"
+              ? "border-honey-hover/75 hover:shadow-[0_6px_18px_-8px_rgba(15,23,42,0.12)]"
+              : "border-outline-variant hover:border-outline hover:shadow-[0_8px_24px_-10px_rgba(15,23,42,0.12)]"
       }`}
     >
       {/* 1. Top Compact Creator + Bounty/Priority/VIP Badges */}
@@ -380,11 +618,15 @@ export function ClipQueueCard({
             src={clip.creator_avatar_url}
             name={clip.creator_name}
             size="md"
-            frame={(clip.creator_frame as AvatarFrameId | undefined) ?? "none"}
+            frame={
+              isOwnClip || clip.creator_uid === profile.uid
+                ? equippedFrame
+                : sanitizeAvatarFrameId(clip.creator_frame)
+            }
           />
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
-              <p className="thai-safe truncate text-sm font-semibold text-[#0F172A]">
+              <p className="thai-safe truncate text-sm font-semibold text-on-surface">
                 {clip.creator_name}
               </p>
               {clip.is_shadow_boost ? (
@@ -398,32 +640,35 @@ export function ClipQueueCard({
                 </span>
               ) : null}
               {isPriorityUniversity ? (
-                <span className="thai-safe inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#E8F0FE] px-2 py-0.5 text-[10px] font-semibold text-[#174EA6]">
+                <span className="thai-safe inline-flex shrink-0 items-center gap-0.5 rounded-full bg-primary-container px-2 py-0.5 text-[10px] font-semibold text-on-primary-container">
                   <ShieldCheck className="h-2.5 w-2.5 stroke-[2.2]" aria-hidden="true" />
                   <span>+Priority</span>
                 </span>
               ) : null}
               {crossUni ? (
-                <span className="thai-safe inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#E6F4EA] px-1.5 py-0.5 text-[10px] font-semibold text-[#137333]">
+                <span className="thai-safe inline-flex shrink-0 items-center gap-0.5 rounded-full bg-secondary-container px-1.5 py-0.5 text-[10px] font-semibold text-on-secondary-container">
                   <Globe2 className="h-2.5 w-2.5 stroke-[2]" aria-hidden="true" />
                   <span>{t.queueCard.crossUniBadge}</span>
                 </span>
               ) : null}
             </div>
-            <p className="tabular-nums truncate text-[11px] text-[#64748B]">
+            <p className="tabular-nums truncate text-[11px] text-muted">
               {compactUni || clip.creator_gsa_id} · W{clipMissionWeek} #{clip.mission_number}
             </p>
           </div>
         </div>
 
         <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-          {buzzPinTier ? (
-            <span className="tabular-nums inline-flex items-center gap-1 rounded-full bg-[#FBBC04] px-2.5 py-1 text-[11px] font-extrabold text-[#451A03] shadow-xs">
-              <Flame className="h-3 w-3 shrink-0 stroke-[2.4]" aria-hidden="true" />
-              <span>{isTh ? buzzPinTier.shortTh : buzzPinTier.shortEn}</span>
+          {vipRemaining !== null && vipRemaining > 0 ? (
+            <span className="tabular-nums inline-flex items-center gap-1 rounded-full bg-inverse-surface px-2.5 py-1 text-[11px] font-semibold text-on-honey-container">
+              <span>
+                {isTh ? `VIP เหลือ ${vipRemaining}/10` : `VIP ${vipRemaining}/10 left`}
+              </span>
             </span>
-          ) : isBounty ? (
-            <span className="tabular-nums inline-flex items-center gap-1 rounded-full bg-[#FEF7E0] px-2.5 py-1 text-[11px] font-semibold text-[#9A4A00] ring-1 ring-[#FBBC04]/60">
+          ) : null}
+
+          {isBounty ? (
+            <span className="tabular-nums inline-flex items-center gap-1 rounded-full bg-honey-container px-2.5 py-1 text-[11px] font-semibold text-tertiary ring-1 ring-honey/60">
               <Target className="h-3 w-3 shrink-0 stroke-[2.2]" aria-hidden="true" />
               <span>Bounty · +{buzzMorePoints} pts</span>
             </span>
@@ -431,89 +676,100 @@ export function ClipQueueCard({
             <span
               className={`tabular-nums inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
                 isRetroBonus
-                  ? "bg-[#FEF7E0] text-[#9A4A00] ring-1 ring-[#FBBC04]/50"
-                  : "bg-[#F0F7FF] text-[#174EA6]"
+                  ? "bg-honey-container text-tertiary ring-1 ring-honey/50"
+                  : "bg-primary-container text-on-primary-container"
               }`}
             >
               <Zap className="h-3 w-3 shrink-0 stroke-[2]" aria-hidden="true" />
               <span>+{buzzMorePoints} pts</span>
             </span>
           )}
+
+          {isOwnClip ? (
+            <button
+              type="button"
+              onClick={() => setSimulatingPeerView((prev) => !prev)}
+              className={`thai-safe inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[10px] font-semibold transition-colors ${
+                simulatingPeerView
+                  ? "border-primary bg-primary-container text-on-primary-container"
+                  : "border-outline-variant bg-surface-container-low text-on-surface-variant hover:text-on-surface"
+              }`}
+            >
+              <Eye className="h-3 w-3 stroke-[2]" aria-hidden="true" />
+              <span>{simulatingPeerView ? (isTh ? "จำลอง" : "Peer") : (isTh ? "มุมมองเพื่อน" : "Preview")}</span>
+            </button>
+          ) : null}
         </div>
       </div>
 
-      {/* 2. Always-Full Vertical Video Stage (Never Collapsed, Zero Fold Button) */}
-      <div className="relative bg-[#0F172A]">
+      {/* 2. Immersive Reels-Style Video Preview Stage */}
+      <div className="relative bg-inverse-surface">
         {canRenderEmbed && embedMeta.embedUrl ? (
-          <div
-            className={`relative w-full bg-black ${
-              focusMode
-                ? "aspect-[9/16] min-h-[540px] max-h-[760px] sm:min-h-[620px]"
-                : "aspect-[9/16] min-h-[480px] max-h-[680px]"
-            }`}
-          >
-            <iframe
-              src={embedMeta.embedUrl}
-              title={`Mission #${clip.mission_number} video`}
-              className="h-full w-full border-0"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-              allowFullScreen
-              loading="lazy"
-            />
-            {showPeerActionControls && !alreadySupported ? (
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-center bg-gradient-to-t from-black/65 via-black/20 to-transparent px-3 pb-4 pt-10">
-                <a
-                  href={activeLink?.url ?? clip.video_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={handleOpenRealApp}
-                  aria-label={isTh ? `เปิดดูใน ${activePlatformName} แล้วเม้นต์จริง` : `Watch & comment in ${activePlatformName}`}
-                  className="pointer-events-auto thai-safe inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full bg-white/95 px-5 text-xs font-semibold text-[#0F172A] shadow-lg transition-colors hover:bg-white sm:text-sm"
-                >
-                  {hasStartedWatch ? (
-                    isWatchUnlocked ? (
-                      <>
-                        <CheckCircle2 className="h-4 w-4 shrink-0 text-[#188038]" aria-hidden="true" />
-                        <span>{isTh ? "ครบ 25 วิแล้ว · กดส่ง Buzz ด้านล่าง" : "25s complete · send Buzz below"}</span>
-                      </>
-                    ) : (
-                      <>
-                        <Clock className="h-4 w-4 shrink-0 text-[#1A73E8]" aria-hidden="true" />
-                        <span className="tabular-nums">
-                          {isTh ? `เหลือ ${secondsLeft} วิ · เปิดดูต่อใน ${activePlatformName}` : `${secondsLeft}s left · continue in ${activePlatformName}`}
-                        </span>
-                      </>
-                    )
-                  ) : (
-                    <>
-                      <Play className="h-4 w-4 shrink-0 fill-current" aria-hidden="true" />
-                      <span>
-                        {isTh
-                          ? `เปิดใน ${activePlatformName} (ดู 25 วิ + เม้นต์ในแอปจริง)`
-                          : `Open ${activePlatformName} (25s + comment in app)`}
-                      </span>
-                    </>
-                  )}
-                </a>
+          <div className="relative w-full bg-black">
+            <div className="flex items-center justify-between bg-inverse-surface px-3 py-1.5 text-[11px] text-white/90">
+              <span className="inline-flex items-center gap-1.5 font-medium">
+                <PlatformIcon platform={activePlatform} className="h-3.5 w-3.5" />
+                <span>
+                  {activePlatformName} · {isTh ? "วิดีโอเต็ม" : "Full video"}
+                </span>
+              </span>
+            </div>
+            {embedMeta.platform === "REELS" ? (
+              <div
+                className={`relative flex w-full justify-center overflow-hidden bg-black [container-type:size] ${
+                  focusMode
+                    ? "aspect-[9/16] min-h-[500px] max-h-[700px] sm:min-h-[580px]"
+                    : "aspect-[9/16] min-h-[420px] max-h-[600px]"
+                }`}
+              >
+                <iframe
+                  ref={iframeRef}
+                  src={embedMeta.embedUrl}
+                  title={`Mission #${clip.mission_number} video preview`}
+                  scrolling="no"
+                  className="pointer-events-auto relative -top-[54px] block h-[calc(100cqh+260px)] w-[max(100cqw,80cqh)] max-w-none shrink-0 border-0 bg-black"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowFullScreen
+                  loading="lazy"
+                />
               </div>
-            ) : null}
+            ) : (
+              <div
+                className={`relative w-full bg-black ${
+                  focusMode
+                    ? "aspect-[9/16] min-h-[500px] max-h-[700px] sm:min-h-[580px]"
+                  : "aspect-[9/16] min-h-[420px] max-h-[600px]"
+                }`}
+              >
+                <iframe
+                  ref={iframeRef}
+                  src={embedMeta.embedUrl}
+                  title={`Mission #${clip.mission_number} video preview`}
+                  className="h-full w-full border-0"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowFullScreen
+                  loading="lazy"
+                />
+              </div>
+            )}
           </div>
         ) : (
-          /* Tap-Anywhere Video Poster Fallback (opens real app & starts 25s timer immediately) */
+          /* Tap anywhere on the fallback poster to open the clip and start its real-app timer. */
           <a
             href={activeLink?.url ?? clip.video_url}
             target="_blank"
             rel="noopener noreferrer"
             onClick={handleOpenRealApp}
-            aria-label={isTh ? `แตะเพื่อดูใน ${activePlatformName}` : `Tap to watch in ${activePlatformName}`}
-            className={`relative flex cursor-pointer flex-col justify-between bg-[#0F172A] p-5 text-white transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#1A73E8] ${
-              focusMode ? "min-h-[460px] sm:min-h-[520px]" : "min-h-[380px]"
+            aria-label={isTh ? `แตะเพื่อเปิดคลิปใน ${activePlatformName}` : `Tap to open clip in ${activePlatformName}`}
+            className={`group relative flex cursor-pointer flex-col justify-between bg-inverse-surface p-4 text-white transition-colors hover:bg-inverse-surface-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary ${
+              focusMode ? "min-h-[380px] sm:min-h-[440px]" : "min-h-[220px]"
             }`}
           >
             {embedMeta.thumbnailUrl ? (
               <img
                 src={embedMeta.thumbnailUrl}
                 alt=""
+                referrerPolicy="no-referrer"
                 className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-40"
               />
             ) : null}
@@ -525,32 +781,32 @@ export function ClipQueueCard({
               </span>
               {isResolvingEmbed ? (
                 <span className="thai-safe inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-medium text-white/90">
-                  <span>{isTh ? "กำลังโหลดวิดีโอ..." : "Loading video..."}</span>
+                  <span>{isTh ? "กำลังโหลดวิดีโอเต็มจอ..." : "Loading full video..."}</span>
                 </span>
               ) : null}
             </div>
 
             <div className="relative z-10 my-4 flex flex-col items-center gap-3 text-center">
-              <span className="inline-flex h-16 w-16 items-center justify-center rounded-full bg-white text-[#0F172A] shadow-lg transition-transform group-hover:scale-105">
-                <Play className="ml-0.5 h-7 w-7 fill-current" aria-hidden="true" />
+              <span className="inline-flex h-14 w-14 items-center justify-center rounded-full bg-surface-container-lowest text-on-surface shadow-md transition-transform group-hover:scale-105">
+                <Play className="ml-0.5 h-6 w-6 fill-current" aria-hidden="true" />
               </span>
-              <span className="thai-safe inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-white/95 px-4 text-xs font-semibold text-[#0F172A] shadow">
+              <span className="thai-safe inline-flex min-h-10 items-center rounded-full bg-white/95 px-4 text-xs font-semibold text-on-surface shadow-sm">
                 {hasStartedWatch
                   ? isWatchUnlocked
                     ? isTh
-                      ? "ดูครบแล้ว กดส่ง Buzz ด้านล่าง"
-                      : "Done — send Buzz below"
+                      ? "ดูครบแล้ว · กดส่ง Buzz ด้านล่าง"
+                      : "Done · send Buzz below"
                     : isTh
                       ? `เหลือ ${secondsLeft} วิ · แตะเพื่อดูต่อ`
                       : `${secondsLeft}s left · tap to continue`
                   : isTh
-                    ? `แตะที่คลิปเพื่อเปิดใน ${activePlatformName} (25 วิ)`
-                    : `Tap clip to watch in ${activePlatformName} (25s)`}
+                    ? `แตะคลิปเพื่อเปิดใน ${activePlatformName} · 25 วิ`
+                    : `Tap to watch in ${activePlatformName} · 25s`}
               </span>
               {stagePrompt ? (
-                <p className="thai-safe line-clamp-2 max-w-[30ch] text-xs font-medium text-white/85">
+                <span className="thai-safe line-clamp-2 max-w-[30ch] text-xs font-medium text-white/85">
                   “{stagePrompt}”
-                </p>
+                </span>
               ) : null}
             </div>
 
@@ -566,10 +822,10 @@ export function ClipQueueCard({
         )}
 
         {/* Thin Buzz Wave Progress Bar */}
-        <div className="h-[3px] w-full bg-[#E2E8F0]" aria-hidden="true">
+        <div className="h-[3px] w-full bg-surface-container-high" aria-hidden="true">
           <div
             className={`h-full transition-[width] duration-300 ${
-              wave >= 2 ? "bg-[#34A853]" : "bg-[#FBBC04]"
+              wave >= 2 ? "bg-secondary" : "bg-honey"
             }`}
             style={{ width: `${progressPct}%` }}
           />
@@ -578,11 +834,11 @@ export function ClipQueueCard({
 
       {/* 3. Card Body: Prompt + Wave/Honey Meta + Step-by-Step Engagement */}
       <div className="flex flex-col gap-3 p-3.5">
-        {/* Creator Prompt + Compact Meta Row */}
+        {/* Creator Prompt (when player is open) + Compact Meta Row */}
         {stagePrompt && canRenderEmbed ? (
-          <div className="flex items-start gap-2 rounded-xl bg-[#F8FAFC] px-3 py-2 text-xs text-[#0F172A]">
+          <div className="flex items-start gap-2 rounded-xl bg-surface-container-low px-3 py-2 text-xs text-on-surface">
             <MessageSquareQuote
-              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1A73E8] stroke-[1.75]"
+              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary stroke-[1.75]"
               aria-hidden="true"
             />
             <p className="thai-safe line-clamp-2 leading-snug">{stagePrompt}</p>
@@ -600,7 +856,7 @@ export function ClipQueueCard({
             >
               {waveMeta.shortLabel}
             </span>
-            <span className="tabular-nums font-semibold text-[#475569]">
+            <span className="tabular-nums font-semibold text-on-surface-variant">
               {waveMeta.nextThreshold
                 ? `${clip.buzz_count}/${waveMeta.nextThreshold} Buzz`
                 : `${clip.buzz_count} Buzz`}
@@ -608,7 +864,7 @@ export function ClipQueueCard({
           </div>
 
           {source === "QUEUE" && hasHoneyBudget ? (
-            <span className="tabular-nums inline-flex items-center gap-1 font-semibold text-[#9A4A00]">
+            <span className="tabular-nums inline-flex items-center gap-1 font-semibold text-tertiary">
               <HoneyIcon className="h-3.5 w-3.5" />
               <span>
                 {bestRemaining > 0
@@ -640,8 +896,8 @@ export function ClipQueueCard({
                   aria-pressed={isSelected}
                   className={`inline-flex min-h-[28px] items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-semibold transition-colors ${
                     isSelected
-                      ? "bg-[#0F172A] text-white"
-                      : "bg-[#F1F5F9] text-[#475569] hover:bg-[#E2E8F0]"
+                      ? "bg-inverse-surface text-white"
+                      : "bg-surface-container text-on-surface-variant hover:bg-surface-container-high"
                   }`}
                 >
                   <PlatformIcon platform={item.platform} className="h-3 w-3 shrink-0" />
@@ -652,41 +908,41 @@ export function ClipQueueCard({
           </div>
         ) : null}
 
-        <ClipSocial
-          clipId={clip.clip_id}
-          isOwnClip={isOwnClip}
-          clipLabel={`W${clipMissionWeek} #${clip.mission_number}`}
-          bestRemaining={clip.best_feedback_remaining}
-          tipRemaining={clip.helpful_tip_remaining}
-        />
+        <ClipSocial clipId={clip.clip_id} isOwnClip={isOwnClip} />
 
         {/* Step-by-Step Engagement Controls */}
         {!showPeerActionControls ? (
-          <a
-            href={activeLink?.url ?? clip.video_url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="taste-btn thai-safe inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-white px-3 text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
-          >
-            <ExternalLink className="h-3.5 w-3.5 stroke-[1.75]" aria-hidden="true" />
-            <span>
-              {isTh
-                ? `เปิดคลิปในแอป ${activePlatformName}`
-                : `Open clip in ${activePlatformName}`}
-            </span>
-          </a>
-        ) : alreadySupported ? (
+          <div className="grid grid-cols-2 gap-2">
+            <a
+              href={activeLink?.url ?? clip.video_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="taste-btn thai-safe inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-outline bg-surface-container-lowest px-3 text-xs font-semibold text-on-surface hover:bg-surface-container-low"
+            >
+              <ExternalLink className="h-3.5 w-3.5 stroke-[1.75]" aria-hidden="true" />
+              <span>{isTh ? "เปิดลิงก์จริง" : "Open link"}</span>
+            </a>
+            <button
+              type="button"
+              onClick={() => setSimulatingPeerView(true)}
+              className="taste-btn thai-safe inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-primary-container px-3 text-xs font-semibold text-on-primary-container hover:bg-primary-container"
+            >
+              <Eye className="h-3.5 w-3.5 stroke-[1.75]" aria-hidden="true" />
+              <span>{isTh ? "จำลองมุมมองเพื่อน" : "Simulate peer"}</span>
+            </button>
+          </div>
+        ) : alreadySupported && !simulatingPeerView ? (
           <div className="flex items-center justify-between gap-2">
             <a
               href={activeLink?.url ?? clip.video_url}
               target="_blank"
               rel="noopener noreferrer"
-              className="thai-safe inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 text-xs font-semibold text-[#475569] hover:text-[#0F172A]"
+              className="thai-safe inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-outline-variant bg-surface-container-low px-3 text-xs font-semibold text-on-surface-variant hover:text-on-surface"
             >
               <ExternalLink className="h-3.5 w-3.5 stroke-[1.75]" aria-hidden="true" />
               <span>{activePlatformName}</span>
             </a>
-            <span className="thai-safe inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#E6F4EA] px-3.5 text-xs font-semibold text-[#137333]">
+            <span className="thai-safe inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-secondary-container px-3.5 text-xs font-semibold text-on-secondary-container">
               <CheckCircle2 className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
               <span>{t.hub.waveSupportedBadge}</span>
             </span>
@@ -748,9 +1004,19 @@ export function ClipQueueCard({
               </div>
             ) : null}
 
+            {/* Unmistakable Real-App Algorithm Prompt */}
+            <div className="flex items-center gap-1.5 rounded-lg bg-surface-container-low px-2.5 py-1.5 text-[11px] font-medium text-on-surface-variant">
+              <Heart className="h-3.5 w-3.5 shrink-0 text-error stroke-[2]" aria-hidden="true" />
+              <span className="thai-safe">
+                {isTh
+                  ? `กดไลก์ + คอมเมนต์ในแอป ${activePlatformName} จริง (25 วิ) แล้วกลับมาส่ง Buzz`
+                  : `Like & comment in ${activePlatformName} app (25s away), then confirm Buzz`}
+              </span>
+            </div>
+
             {/* Paused Early Warning (Strict Visibility Timer) */}
             {isPausedEarly ? (
-              <div className="flex items-center justify-between gap-2 rounded-lg border border-[#FBBC04]/60 bg-[#FFFBEB] px-2.5 py-1.5 text-[11px] font-semibold text-[#9A4A00]">
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-honey/60 bg-honey-subtle px-2.5 py-1.5 text-[11px] font-semibold text-tertiary">
                 <span className="thai-safe inline-flex items-center gap-1.5">
                   <Pause className="h-3 w-3 shrink-0 stroke-[2.2]" aria-hidden="true" />
                   <span>
@@ -763,19 +1029,35 @@ export function ClipQueueCard({
               </div>
             ) : null}
 
-            <div className="grid grid-cols-1 gap-2">
+            {/* 2-Step Action Buttons */}
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <a
+                href={activeLink?.url ?? clip.video_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={handleOpenRealApp}
+                className="taste-btn thai-safe inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-outline/15 bg-inverse-surface px-3 text-xs font-semibold text-white hover:bg-inverse-surface-hover"
+              >
+                <PlatformIcon platform={activePlatform} className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">
+                  {isTh
+                    ? `1. เปิดแอป ${activePlatformName} ↗`
+                    : `1. Open ${activePlatformName} ↗`}
+                </span>
+              </a>
+
               <button
                 type="button"
                 onClick={handleConfirmButtonClick}
                 aria-disabled={!isWatchUnlocked || effectiveCapReached}
                 className={`taste-btn thai-safe inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition-colors ${
                   effectiveCapReached
-                    ? "border border-[#E2E8F0] bg-[#F1F5F9] text-[#64748B]"
+                    ? "border border-outline-variant bg-surface-container text-muted"
                     : isWatchUnlocked || (isOwnClip && simulatingPeerView)
-                      ? "bg-[#188038] text-white shadow-[0_2px_8px_rgba(24,128,56,0.28)] hover:bg-[#137333]"
+                      ? "bg-secondary text-white shadow-[0_2px_8px_rgba(24,128,56,0.28)] hover:bg-secondary"
                       : isPausedEarly
-                        ? "border border-[#FBBC04] bg-[#FEF7E0] text-[#451A03]"
-                        : "border border-[#E2E8F0] bg-[#F1F5F9] text-[#64748B]"
+                        ? "border border-honey bg-honey-container text-on-honey-container"
+                        : "border border-outline-variant bg-surface-container text-muted"
                 }`}
               >
                 {effectiveCapReached ? (
@@ -799,20 +1081,12 @@ export function ClipQueueCard({
                           ? "ทดลองคอมเมนต์"
                           : "Test comment"
                         : isWatchUnlocked
-                          ? buzzPinTier
-                            ? isTh
-                              ? `ยืนยัน & รับ +${buzzMorePoints} PTS (โบนัส Buzz Pin!)`
-                              : `Verify & Claim +${buzzMorePoints} PTS (Buzz Pin!)`
-                            : isTh
-                              ? "ยืนยัน & ส่ง Buzz"
-                              : "Verify & Buzz"
-                          : buzzPinTier
-                            ? isTh
-                              ? `แตะคลิปด้านบนก่อน เพื่อรับ +${buzzMorePoints} PTS`
-                              : `Tap clip first to claim +${buzzMorePoints} PTS`
-                            : isTh
-                              ? "แตะคลิปด้านบนก่อน แล้วส่ง Buzz"
-                              : "Tap the clip first, then send Buzz"}
+                          ? isTh
+                            ? "ยืนยัน & ส่ง Buzz"
+                            : "Verify & Buzz"
+                          : isTh
+                            ? "แตะคลิปด้านบนก่อน แล้วส่ง Buzz"
+                            : "Tap the clip first, then send Buzz"}
                     </span>
                   </>
                 )}

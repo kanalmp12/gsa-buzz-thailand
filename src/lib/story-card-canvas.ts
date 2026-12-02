@@ -7,8 +7,120 @@ export type StoryCardTheme = "paper" | "ink" | "campus";
 const WIDTH = 1080;
 const HEIGHT = 1920;
 
-const FONT_STACK =
+const DEFAULT_FONT_STACK =
   '"Plus Jakarta Sans", "Noto Sans Thai", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+
+interface StoryThemePalette {
+  surface: string;
+  tonalShape: string;
+  tonalShapeAlt: string;
+  identityCard: string;
+  secondaryContainer: string;
+  heroFill: string;
+  heroWatermark: string;
+  heroInk: string;
+  primaryInk: string;
+  secondaryInk: string;
+  eyebrowBg: string;
+  eyebrowInk: string;
+  avatarBadge: string;
+  avatarFallbackBg: string;
+  avatarFallbackInk: string;
+  streakBg: string;
+  streakInk: string;
+  streakFlame: string;
+  badgePillBg: string;
+  badgePillInk: string;
+  badgeDotColors: readonly string[];
+  urlPillBg: string;
+  urlPillInk: string;
+}
+
+const THEME_PALETTES: Record<StoryCardTheme, StoryThemePalette> = {
+  paper: {
+    surface: "#FAF8F3",
+    tonalShape: "#F0EBE0",
+    tonalShapeAlt: "#EBE3D2",
+    identityCard: "#FFFFFF",
+    secondaryContainer: "#F3EFE6",
+    heroFill: "#FBBC04",
+    heroWatermark: "#EAA900",
+    heroInk: "#2B1D00",
+    primaryInk: "#1F1B13",
+    secondaryInk: "#4D4638",
+    eyebrowBg: "#FEF3C7",
+    eyebrowInk: "#4A2E00",
+    avatarBadge: "#FBBC04",
+    avatarFallbackBg: "#F3EFE6",
+    avatarFallbackInk: "#2B1D00",
+    streakBg: "#1F1B13",
+    streakInk: "#FAF8F3",
+    streakFlame: "#FBBC04",
+    badgePillBg: "#FFFFFF",
+    badgePillInk: "#1F1B13",
+    badgeDotColors: ["#4285F4", "#34A853", "#FBBC04"],
+    urlPillBg: "#1F1B13",
+    urlPillInk: "#FAF8F3",
+  },
+  ink: {
+    surface: "#14120C",
+    tonalShape: "#1D1911",
+    tonalShapeAlt: "#231E14",
+    identityCard: "#1F1B13",
+    secondaryContainer: "#282317",
+    heroFill: "#FBBC04",
+    heroWatermark: "#E8A700",
+    heroInk: "#2B1D00",
+    primaryInk: "#F5F0E5",
+    secondaryInk: "#C8C0AE",
+    eyebrowBg: "#2E2616",
+    eyebrowInk: "#FFE082",
+    avatarBadge: "#FBBC04",
+    avatarFallbackBg: "#282317",
+    avatarFallbackInk: "#FBBC04",
+    streakBg: "#FBBC04",
+    streakInk: "#2B1D00",
+    streakFlame: "#2B1D00",
+    badgePillBg: "#1F1B13",
+    badgePillInk: "#F5F0E5",
+    badgeDotColors: ["#FBBC04", "#4ADE80", "#60A5FA"],
+    urlPillBg: "#FBBC04",
+    urlPillInk: "#2B1D00",
+  },
+  campus: {
+    surface: "#EEF4FF",
+    tonalShape: "#DCE8FF",
+    tonalShapeAlt: "#D4EEDF",
+    identityCard: "#FFFFFF",
+    secondaryContainer: "#DCE8FF",
+    heroFill: "#1A73E8",
+    heroWatermark: "#1563CA",
+    heroInk: "#FFFFFF",
+    primaryInk: "#0F172A",
+    secondaryInk: "#334155",
+    eyebrowBg: "#DCE8FF",
+    eyebrowInk: "#0F3D8A",
+    avatarBadge: "#1A73E8",
+    avatarFallbackBg: "#DCE8FF",
+    avatarFallbackInk: "#0F3D8A",
+    streakBg: "#0F172A",
+    streakInk: "#FFFFFF",
+    streakFlame: "#FBBC04",
+    badgePillBg: "#FFFFFF",
+    badgePillInk: "#0F172A",
+    badgeDotColors: ["#1A73E8", "#34A853", "#FBBC04"],
+    urlPillBg: "#0F172A",
+    urlPillInk: "#FFFFFF",
+  },
+};
+
+function resolveFontStack(): string {
+  if (typeof window !== "undefined" && document.body) {
+    const bodyFont = window.getComputedStyle(document.body).fontFamily;
+    if (bodyFont) return `${bodyFont}, ${DEFAULT_FONT_STACK}`;
+  }
+  return DEFAULT_FONT_STACK;
+}
 
 function loadProxiedImage(url: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
@@ -31,6 +143,22 @@ function loadProxiedImage(url: string): Promise<HTMLImageElement | null> {
   });
 }
 
+function loadSameOriginImage(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    const timer = window.setTimeout(() => resolve(null), 4000);
+    img.onload = () => {
+      window.clearTimeout(timer);
+      resolve(img);
+    };
+    img.onerror = () => {
+      window.clearTimeout(timer);
+      resolve(null);
+    };
+    img.src = src;
+  });
+}
+
 function drawRoundedRect(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -49,83 +177,81 @@ function drawRoundedRect(
   ctx.closePath();
 }
 
-function drawHexagon(
+/**
+ * Smooth M3E scalloped cookie path (e.g., 12-sided-cookie) via high-resolution radial sinusoid.
+ */
+function drawScallopedCookie(
   ctx: CanvasRenderingContext2D,
   cx: number,
   cy: number,
-  r: number,
+  outerR: number,
+  innerR: number,
+  lobes = 12,
 ) {
+  const midR = (outerR + innerR) / 2;
+  const amp = (outerR - innerR) / 2;
+  const steps = lobes * 18;
   ctx.beginPath();
-  for (let i = 0; i < 6; i += 1) {
-    const angle = (Math.PI / 3) * i - Math.PI / 6;
-    const px = cx + r * Math.cos(angle);
-    const py = cy + r * Math.sin(angle);
+  for (let i = 0; i <= steps; i += 1) {
+    const theta = (i / steps) * Math.PI * 2;
+    const radius = midR + amp * Math.cos(lobes * theta);
+    const px = cx + radius * Math.cos(theta);
+    const py = cy + radius * Math.sin(theta);
     if (i === 0) ctx.moveTo(px, py);
     else ctx.lineTo(px, py);
   }
   ctx.closePath();
 }
 
-function drawSubtleGrain(ctx: CanvasRenderingContext2D, isDark: boolean) {
-  const grainCanvas = document.createElement("canvas");
-  grainCanvas.width = 128;
-  grainCanvas.height = 128;
-  const gCtx = grainCanvas.getContext("2d");
-  if (!gCtx) return;
-
-  const imgData = gCtx.createImageData(128, 128);
-  const data = imgData.data;
-  for (let i = 0; i < data.length; i += 4) {
-    const v = Math.floor(Math.random() * 255);
-    data[i] = v;
-    data[i + 1] = v;
-    data[i + 2] = v;
-    data[i + 3] = isDark ? 8 : 6;
-  }
-  gCtx.putImageData(imgData, 0, 0);
-
-  const pattern = ctx.createPattern(grainCanvas, "repeat");
-  if (pattern) {
-    ctx.save();
-    ctx.fillStyle = pattern;
-    ctx.fillRect(0, 0, WIDTH, HEIGHT);
-    ctx.restore();
-  }
-}
-
-function drawEditorialBeeMark(
+/**
+ * Smooth M3E 4-leaf-clover path with plump rounded diagonal petals.
+ */
+function drawFourLeafClover(
   ctx: CanvasRenderingContext2D,
   cx: number,
   cy: number,
-  scale: number,
-  inkColor: string,
-  accentColor: string,
+  r: number,
+) {
+  const steps = 144;
+  ctx.beginPath();
+  for (let i = 0; i <= steps; i += 1) {
+    const theta = (i / steps) * Math.PI * 2;
+    const lobeWave = 0.5 + 0.5 * Math.cos(4 * (theta - Math.PI / 4));
+    const radius = r * (0.64 + 0.36 * Math.pow(lobeWave, 0.72));
+    const px = cx + radius * Math.cos(theta);
+    const py = cy + radius * Math.sin(theta);
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+}
+
+/**
+ * Crisp vector flame glyph (replaces raw emoji across headless & platform renderers).
+ */
+function drawFlameIcon(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  size: number,
+  color: string,
 ) {
   ctx.save();
   ctx.translate(cx, cy);
-  ctx.scale(scale, scale);
-
-  ctx.fillStyle = inkColor;
-  ctx.globalAlpha = 0.16;
+  const s = size / 24;
+  ctx.scale(s, s);
+  ctx.fillStyle = color;
   ctx.beginPath();
-  ctx.ellipse(-12, -14, 14, 9, -0.45, 0, Math.PI * 2);
+  ctx.moveTo(0, -11);
+  ctx.bezierCurveTo(2.4, -7.2, 6.2, -5.6, 7.6, -1.6);
+  ctx.bezierCurveTo(8.8, 1.8, 8.2, 6.2, 5.4, 8.8);
+  ctx.bezierCurveTo(3.6, 10.4, 1.8, 11, 0, 11);
+  ctx.bezierCurveTo(-4.6, 11, -8, 7.6, -8, 3);
+  ctx.bezierCurveTo(-8, -0.4, -6.2, -3.2, -4.4, -5.2);
+  ctx.bezierCurveTo(-3.9, -3.4, -3.1, -2.4, -2.1, -2.1);
+  ctx.bezierCurveTo(-2.4, -5.4, -1.4, -8.5, 0, -11);
+  ctx.closePath();
   ctx.fill();
-  ctx.beginPath();
-  ctx.ellipse(12, -14, 14, 9, 0.45, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.globalAlpha = 1;
-  ctx.fillStyle = accentColor;
-  ctx.beginPath();
-  ctx.ellipse(0, 4, 22, 16, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = inkColor;
-  drawRoundedRect(ctx, -9, -11, 6, 30, 3);
-  ctx.fill();
-  drawRoundedRect(ctx, 3, -11, 6, 30, 3);
-  ctx.fill();
-
   ctx.restore();
 }
 
@@ -172,6 +298,20 @@ function wrapTextLines(
   return lines.slice(0, maxLines);
 }
 
+function fitSingleLineText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+): string {
+  const clean = text.trim();
+  if (ctx.measureText(clean).width <= maxWidth) return clean;
+  let truncated = clean;
+  while (truncated.length > 1 && ctx.measureText(`${truncated}…`).width > maxWidth) {
+    truncated = truncated.slice(0, -1);
+  }
+  return `${truncated.trimEnd()}…`;
+}
+
 function getInitials(name: string): string {
   const trimmed = name.trim();
   if (!trimmed) return "GS";
@@ -203,610 +343,106 @@ export async function renderEditorialStoryCard(
     }
   }
 
-  const isDark = theme === "ink";
-  const isCampus = theme === "campus";
+  const fontStack = resolveFontStack();
+  const p = THEME_PALETTES[theme];
+  const marginX = 64;
+  const cardW = WIDTH - marginX * 2;
 
-  // Palette per theme
-  const bgTop = isDark ? "#0A0F1E" : isCampus ? "#F4F8FF" : "#FBF8F1";
-  const bgBottom = isDark ? "#111827" : isCampus ? "#FFFFFF" : "#F5EFE2";
-  const cardBg = isDark
-    ? "rgba(255, 255, 255, 0.05)"
-    : isCampus
-      ? "#FFFFFF"
-      : "#FFFFFF";
-  const cardBorder = isDark
-    ? "rgba(251, 188, 4, 0.25)"
-    : isCampus
-      ? "rgba(26, 115, 232, 0.14)"
-      : "rgba(180, 83, 9, 0.14)";
-  const ink = isDark ? "#F8FAFC" : "#0F172A";
-  const muted = isDark ? "#94A3B8" : "#475569";
-  const accent = isDark ? "#FBBC04" : isCampus ? "#1A73E8" : "#B45309";
-  const accentPillBg = isDark
-    ? "rgba(251, 188, 4, 0.16)"
-    : isCampus
-      ? "rgba(26, 115, 232, 0.10)"
-      : "rgba(251, 188, 4, 0.18)";
-  const hairline = isDark
-    ? "rgba(255,255,255,0.12)"
-    : isCampus
-      ? "rgba(15,23,42,0.08)"
-      : "rgba(120,53,15,0.12)";
-
-  // 1. Rich Editorial Gradient Backdrop
-  const bgGrad = ctx.createLinearGradient(0, 0, WIDTH, HEIGHT);
-  bgGrad.addColorStop(0, bgTop);
-  bgGrad.addColorStop(1, bgBottom);
-  ctx.fillStyle = bgGrad;
+  // 1. Solid M3E Canvas Surface + Cropped Oversized Tonal Shape Silhouettes
+  ctx.fillStyle = p.surface;
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
-  // Soft Ambient Radial Light Blooms (refined, non-slop)
-  const topAura = ctx.createRadialGradient(WIDTH * 0.5, 420, 40, WIDTH * 0.5, 420, 620);
-  if (isDark) {
-    topAura.addColorStop(0, "rgba(251, 188, 4, 0.18)");
-    topAura.addColorStop(0.55, "rgba(26, 115, 232, 0.10)");
-    topAura.addColorStop(1, "rgba(0,0,0,0)");
-  } else if (isCampus) {
-    topAura.addColorStop(0, "rgba(26, 115, 232, 0.12)");
-    topAura.addColorStop(0.6, "rgba(52, 168, 83, 0.06)");
-    topAura.addColorStop(1, "rgba(255,255,255,0)");
-  } else {
-    topAura.addColorStop(0, "rgba(251, 188, 4, 0.22)");
-    topAura.addColorStop(0.6, "rgba(245, 158, 11, 0.06)");
-    topAura.addColorStop(1, "rgba(251,248,241,0)");
-  }
-  ctx.fillStyle = topAura;
-  ctx.fillRect(0, 0, WIDTH, HEIGHT);
-
-  // Subtle Geometric Honeycomb Watermark (top-right & bottom-left)
   ctx.save();
-  ctx.strokeStyle = isDark ? "rgba(251,188,4,0.07)" : "rgba(180,83,9,0.07)";
-  ctx.lineWidth = 2;
-  const hexPositions = [
-    [890, 290, 64],
-    [975, 340, 64],
-    [890, 390, 64],
-    [130, 1510, 68],
-    [215, 1560, 68],
-  ];
-  for (const [hx, hy, hr] of hexPositions) {
-    drawHexagon(ctx, hx, hy, hr);
-    ctx.stroke();
-  }
+  drawScallopedCookie(ctx, WIDTH - 54, 150, 290, 252, 12);
+  ctx.fillStyle = p.tonalShape;
+  ctx.fill();
+
+  drawFourLeafClover(ctx, 88, HEIGHT - 130, 275);
+  ctx.fillStyle = p.tonalShapeAlt;
+  ctx.fill();
   ctx.restore();
 
-  drawSubtleGrain(ctx, isDark);
+  const logoSrc =
+    theme === "ink"
+      ? "/brand/gsa-buzz-horizontal-white.png"
+      : "/brand/gsa-buzz-lockup.png";
+  const [logoImg, avatarImg] = await Promise.all([
+    loadSameOriginImage(logoSrc),
+    payload.avatarUrl ? loadProxiedImage(payload.avatarUrl) : Promise.resolve(null),
+  ]);
 
-  // Signature Google 4-Color Editorial Accent Bar at Very Top (for Campus & Midnight)
-  const barColors = ["#4285F4", "#EA4335", "#FBBC04", "#34A853"];
-  const segW = WIDTH / 4;
-  for (let i = 0; i < 4; i += 1) {
-    ctx.fillStyle = barColors[i];
-    ctx.fillRect(i * segW, 0, segW, isCampus ? 14 : 10);
+  // 2. Top Masthead: Horizontal Brand Lockup + "BATCH 2 · 2026" pill
+  const mastheadY = 122;
+  if (logoImg && logoImg.width > 0 && logoImg.height > 0) {
+    const logoH = 66;
+    const logoW = Math.round(logoH * (logoImg.width / logoImg.height));
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(logoImg, marginX, mastheadY - logoH / 2, logoW, logoH);
+    ctx.restore();
+  } else {
+    ctx.fillStyle = p.primaryInk;
+    ctx.font = `800 36px ${fontStack}`;
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "left";
+    ctx.fillText("GSA Buzz", marginX, mastheadY);
   }
 
-  // Outer Editorial Frame Line
-  ctx.strokeStyle = hairline;
-  ctx.lineWidth = 2;
-  drawRoundedRect(ctx, 56, 56, WIDTH - 112, HEIGHT - 112, 48);
-  ctx.stroke();
-
-  // 2. Top Magazine Masthead
-  drawEditorialBeeMark(ctx, 134, 148, 0.96, ink, "#FBBC04");
-
-  ctx.fillStyle = ink;
-  ctx.font = `800 30px ${FONT_STACK}`;
+  const batchLabel = "BATCH 2 · 2026";
+  ctx.font = `700 22px ${fontStack}`;
+  const batchW = ctx.measureText(batchLabel).width + 44;
+  const batchX = WIDTH - marginX - batchW;
+  drawRoundedRect(ctx, batchX, mastheadY - 26, batchW, 52, 26);
+  ctx.fillStyle = p.secondaryContainer;
+  ctx.fill();
+  ctx.fillStyle = p.secondaryInk;
   ctx.textBaseline = "middle";
-  ctx.textAlign = "left";
-  ctx.fillText("GSA BUZZ THAILAND", 184, 148);
-
-  ctx.fillStyle = muted;
-  ctx.font = `600 22px ${FONT_STACK}`;
-  ctx.textAlign = "right";
-  ctx.fillText("BATCH 2 · 2026", WIDTH - 108, 148);
-
-  ctx.strokeStyle = hairline;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(108, 210);
-  ctx.lineTo(WIDTH - 108, 210);
-  ctx.stroke();
-
-  // =========================================================================
-  // VIRAL TOP 10 LEADERBOARD + TOP 3 PODIUM POSTER MODE
-  // (With overlapping up-to-3 member avatar stacks + "+N" / "และอีก N คน")
-  // =========================================================================
-  if (payload.leaderboardRows && payload.leaderboardRows.length >= 2) {
-    const rows = payload.leaderboardRows.slice(0, 10);
-    const top3 = rows.slice(0, 3);
-    const restRows = rows.slice(3, 10);
-
-    type LoadedAvatar = { name: string; img: HTMLImageElement | null };
-
-    const loadRowAvatars = async (
-      row: (typeof rows)[number],
-    ): Promise<LoadedAvatar[]> => {
-      const sourceList =
-        row.memberAvatars && row.memberAvatars.length > 0
-          ? row.memberAvatars.slice(0, 3)
-          : [{ name: row.name, avatarUrl: row.avatarUrl ?? null }];
-      return Promise.all(
-        sourceList.map(async (item) => ({
-          name: item.name || row.name,
-          img: item.avatarUrl ? await loadProxiedImage(item.avatarUrl) : null,
-        })),
-      );
-    };
-
-    const allRowAvatars = await Promise.all(rows.map(loadRowAvatars));
-
-    const drawCircularAvatar = (
-      cx: number,
-      cy: number,
-      r: number,
-      ringColor: string,
-      ringWidth: number,
-      fallbackBg: string,
-      fallbackInk: string,
-      item: LoadedAvatar,
-    ) => {
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(cx, cy, r + ringWidth, 0, Math.PI * 2);
-      ctx.fillStyle = ringColor;
-      ctx.fill();
-
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.clip();
-      if (item.img) {
-        const scale = Math.max(
-          (r * 2) / Math.max(1, item.img.width),
-          (r * 2) / Math.max(1, item.img.height),
-        );
-        const dw = item.img.width * scale;
-        const dh = item.img.height * scale;
-        ctx.drawImage(item.img, cx - dw / 2, cy - dh / 2, dw, dh);
-      } else {
-        ctx.fillStyle = fallbackBg;
-        ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
-        ctx.fillStyle = fallbackInk;
-        ctx.font = `800 ${Math.max(13, Math.round(r * 0.72))}px ${FONT_STACK}`;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(getInitials(item.name), cx, cy + 1);
-      }
-      ctx.restore();
-    };
-
-    const drawOverflowCircle = (
-      cx: number,
-      cy: number,
-      r: number,
-      ringColor: string,
-      ringWidth: number,
-      extraCount: number,
-    ) => {
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(cx, cy, r + ringWidth, 0, Math.PI * 2);
-      ctx.fillStyle = ringColor;
-      ctx.fill();
-
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.fillStyle = isDark ? "#1E293B" : "#0F172A";
-      ctx.fill();
-
-      ctx.fillStyle = "#FDE68A";
-      ctx.font = `800 ${Math.max(13, Math.round(r * 0.66))}px ${FONT_STACK}`;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(`+${extraCount}`, cx, cy + 1);
-      ctx.restore();
-    };
-
-    const eyText = payload.eyebrow.toUpperCase();
-    ctx.font = `700 22px ${FONT_STACK}`;
-    const eyW = Math.min(WIDTH - 220, ctx.measureText(eyText).width + 52);
-    ctx.fillStyle = accentPillBg;
-    drawRoundedRect(ctx, (WIDTH - eyW) / 2, 230, eyW, 46, 23);
-    ctx.fill();
-    ctx.fillStyle = accent;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(eyText, WIDTH / 2, 254);
-
-    ctx.fillStyle = ink;
-    ctx.font = `800 40px ${FONT_STACK}`;
-    const titleLines = wrapTextLines(ctx, payload.headline, WIDTH - 180, 2);
-    titleLines.forEach((line, i) => {
-      ctx.fillText(line, WIDTH / 2, 318 + i * 48);
-    });
-
-    ctx.fillStyle = muted;
-    ctx.font = `500 23px ${FONT_STACK}`;
-    ctx.fillText(
-      payload.subline.slice(0, 62),
-      WIDTH / 2,
-      titleLines.length > 1 ? 410 : 368,
-    );
-
-    // 3-Step Podium | #2 | #1 | #3 |
-    const podiumBaseY = 804;
-    const slots = [
-      {
-        idx: 1,
-        x: 110,
-        w: 268,
-        h: 214,
-        medalBg: isDark ? "#334155" : "#E2E8F0",
-        medalInk: isDark ? "#F8FAFC" : "#0F172A",
-        pedBg: isDark ? "rgba(255,255,255,0.06)" : "#F8FAFC",
-        pedBorder: isDark ? "rgba(148,163,184,0.34)" : "#CBD5E1",
-      },
-      {
-        idx: 0,
-        x: 396,
-        w: 288,
-        h: 264,
-        medalBg: "#FBBC04",
-        medalInk: "#451A03",
-        pedBg: isDark ? "rgba(251,188,4,0.16)" : "#FFFDF2",
-        pedBorder: "#F59E0B",
-      },
-      {
-        idx: 2,
-        x: 702,
-        w: 268,
-        h: 190,
-        medalBg: isDark ? "#9A3412" : "#FED7AA",
-        medalInk: isDark ? "#FFEDD5" : "#7C2D12",
-        pedBg: isDark ? "rgba(217,119,6,0.10)" : "#FFF7ED",
-        pedBorder: isDark ? "rgba(217,119,6,0.42)" : "#FDBA74",
-      },
-    ];
-
-    for (const s of slots) {
-      const entry = top3[s.idx];
-      if (!entry) continue;
-      const cx = s.x + s.w / 2;
-      const topY = podiumBaseY - s.h;
-
-      ctx.fillStyle = s.pedBg;
-      drawRoundedRect(ctx, s.x, topY, s.w, s.h, 28);
-      ctx.fill();
-      ctx.strokeStyle = entry.isHighlight ? "#1A73E8" : s.pedBorder;
-      ctx.lineWidth = entry.isHighlight ? 4 : s.idx === 0 ? 3 : 2;
-      ctx.stroke();
-
-      // Overlapping Avatar Stack (up to 3 people + "+N" overflow bubble) above each pedestal
-      const avatars = allRowAvatars[s.idx] ?? [];
-      const totalCount = entry.memberCount ?? avatars.length;
-      const extraCount = Math.max(0, totalCount - 3);
-      const isStack = avatars.length > 1 || extraCount > 0;
-      const ringSepColor = isDark ? "#0D1526" : "#FFFFFF";
-
-      if (isStack) {
-        const avR = s.idx === 0 ? 36 : 30;
-        const step = Math.round(avR * 1.28);
-        const circlesCount = avatars.length + (extraCount > 0 ? 1 : 0);
-        const totalSpan = (circlesCount - 1) * step;
-        const startX = cx - totalSpan / 2;
-        const avY = topY - avR - 14;
-
-        avatars.forEach((av, avIdx) => {
-          drawCircularAvatar(
-            startX + avIdx * step,
-            avY,
-            avR,
-            s.idx === 0 && avIdx === 0 ? "#FBBC04" : ringSepColor,
-            4,
-            s.medalBg,
-            s.medalInk,
-            av,
-          );
-        });
-        if (extraCount > 0) {
-          drawOverflowCircle(
-            startX + avatars.length * step,
-            avY,
-            avR,
-            ringSepColor,
-            4,
-            extraCount,
-          );
-        }
-      } else {
-        const avR = s.idx === 0 ? 50 : 40;
-        const avY = topY - avR - 14;
-        const single = avatars[0] ?? { name: entry.name, img: null };
-        drawCircularAvatar(
-          cx,
-          avY,
-          avR,
-          s.idx === 0 ? "#FBBC04" : s.pedBorder,
-          5,
-          s.medalBg,
-          s.medalInk,
-          single,
-        );
-      }
-
-      // Rank pill
-      ctx.fillStyle = s.medalBg;
-      drawRoundedRect(ctx, cx - 34, topY + 16, 68, 32, 16);
-      ctx.fill();
-      ctx.fillStyle = s.medalInk;
-      ctx.font = `800 19px ${FONT_STACK}`;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(`#${entry.rank}`, cx, topY + 33);
-
-      // Name (single clean line with guaranteed room above score)
-      ctx.fillStyle = ink;
-      ctx.font = `700 ${s.idx === 0 ? 24 : 21}px ${FONT_STACK}`;
-      const maxNameChars = s.idx === 0 ? 15 : 14;
-      const nameText =
-        entry.name.length > maxNameChars
-          ? `${entry.name.slice(0, maxNameChars - 1)}…`
-          : entry.name;
-      ctx.fillText(nameText, cx, topY + 78);
-
-      // Subtitle (explicitly shows "และอีก N คน" when > 3)
-      const subDisplay =
-        extraCount > 0
-          ? `และอีก ${extraCount} คน`
-          : entry.subtitle
-            ? entry.subtitle.split(" · ")[0]
-            : "";
-      if (subDisplay) {
-        ctx.fillStyle = muted;
-        ctx.font = `600 17px ${FONT_STACK}`;
-        const cleanSub =
-          subDisplay.length > 18 ? `${subDisplay.slice(0, 17)}…` : subDisplay;
-        ctx.fillText(cleanSub, cx, topY + 110);
-      }
-
-      // Score anchored cleanly at bottom of pedestal
-      ctx.fillStyle = s.idx === 0 ? accent : ink;
-      ctx.font = `800 ${s.idx === 0 ? 32 : 26}px ${FONT_STACK}`;
-      ctx.fillText(
-        `${entry.score.toLocaleString()} PTS`,
-        cx,
-        podiumBaseY - 28,
-      );
-    }
-
-    // Ranks #4–#10 List with Overlapping Mini Member Avatars + "+N"
-    const listTopY = 834;
-    const rowH = 98;
-    const listX = 108;
-    const listW = WIDTH - 216;
-
-    restRows.forEach((entry, idx) => {
-      const y = listTopY + idx * (rowH + 10);
-      const isMe = Boolean(entry.isHighlight);
-      const rowAvatars = allRowAvatars[idx + 3] ?? [];
-      const totalCount = entry.memberCount ?? rowAvatars.length;
-      const extraCount = Math.max(0, totalCount - 3);
-      const rowBg = isMe
-        ? isDark
-          ? "rgba(26, 115, 232, 0.25)"
-          : "#EFF6FF"
-        : cardBg;
-
-      ctx.fillStyle = rowBg;
-      drawRoundedRect(ctx, listX, y, listW, rowH, 24);
-      ctx.fill();
-      ctx.strokeStyle = isMe ? "#1A73E8" : cardBorder;
-      ctx.lineWidth = isMe ? 3 : 2;
-      ctx.stroke();
-
-      // Rank label
-      ctx.fillStyle = isMe ? "#1A73E8" : muted;
-      ctx.font = `800 26px ${FONT_STACK}`;
-      ctx.textAlign = "left";
-      ctx.textBaseline = "middle";
-      ctx.fillText(`#${entry.rank}`, listX + 24, y + rowH / 2);
-
-      // Overlapping Mini Avatar Stack (up to 3 circles + "+N" overflow circle)
-      const avR = 20;
-      const avStep = 26;
-      const stackStartX = listX + 106;
-      const avCenterY = y + rowH / 2;
-      const ringColor = isDark ? "#111827" : "#FFFFFF";
-      const avFallbackBg = isDark ? "#1E293B" : "#E8F0FE";
-      const avFallbackInk = isDark ? "#93C5FD" : "#174EA6";
-
-      rowAvatars.forEach((av, avIdx) => {
-        drawCircularAvatar(
-          stackStartX + avIdx * avStep,
-          avCenterY,
-          avR,
-          ringColor,
-          3,
-          avFallbackBg,
-          avFallbackInk,
-          av,
-        );
-      });
-      if (extraCount > 0) {
-        drawOverflowCircle(
-          stackStartX + rowAvatars.length * avStep,
-          avCenterY,
-          avR,
-          ringColor,
-          3,
-          extraCount,
-        );
-      }
-
-      const drawnCircles = rowAvatars.length + (extraCount > 0 ? 1 : 0);
-      const stackRightEdge =
-        drawnCircles > 0
-          ? stackStartX + (drawnCircles - 1) * avStep + avR + 18
-          : listX + 100;
-
-      // Name + Subtitle
-      const maxTextW = listX + listW - (isMe ? 276 : 168) - stackRightEdge;
-      ctx.fillStyle = ink;
-      ctx.font = `700 24px ${FONT_STACK}`;
-      ctx.textAlign = "left";
-      let cleanName = entry.name;
-      while (cleanName.length > 4 && ctx.measureText(cleanName).width > maxTextW) {
-        cleanName = `${cleanName.slice(0, -2)}…`;
-      }
-      ctx.fillText(
-        cleanName,
-        stackRightEdge,
-        entry.subtitle || extraCount > 0 ? y + 36 : y + rowH / 2,
-      );
-
-      const rowSub =
-        extraCount > 0
-          ? `และอีก ${extraCount} คน`
-          : entry.subtitle || "";
-      if (rowSub) {
-        ctx.fillStyle = muted;
-        ctx.font = `500 18px ${FONT_STACK}`;
-        let cleanSub = rowSub;
-        while (cleanSub.length > 4 && ctx.measureText(cleanSub).width > maxTextW) {
-          cleanSub = `${cleanSub.slice(0, -2)}…`;
-        }
-        ctx.fillText(cleanSub, stackRightEdge, y + 66);
-      }
-
-      if (isMe) {
-        ctx.fillStyle = "#1A73E8";
-        drawRoundedRect(ctx, listX + listW - 252, y + 31, 80, 36, 18);
-        ctx.fill();
-        ctx.fillStyle = "#FFFFFF";
-        ctx.font = `800 16px ${FONT_STACK}`;
-        ctx.textAlign = "center";
-        ctx.fillText("YOU", listX + listW - 212, y + 50);
-      }
-
-      ctx.fillStyle = isMe ? "#1A73E8" : ink;
-      ctx.font = `800 28px ${FONT_STACK}`;
-      ctx.textAlign = "right";
-      ctx.fillText(
-        `${entry.score.toLocaleString()}`,
-        listX + listW - 26,
-        y + rowH / 2,
-      );
-    });
-
-    const footerY = 1664;
-    ctx.fillStyle = accentPillBg;
-    drawRoundedRect(ctx, 108, footerY, WIDTH - 216, 114, 30);
-    ctx.fill();
-
-    const members = payload.communityMembersCount ?? rows.length;
-    const campuses = payload.communityCampusesCount ?? 0;
-    const socialProofLine =
-      campuses > 0
-        ? `GSA THAILAND LIVE · เล่นอยู่จริง ${members} คน จาก ${campuses} สถาบัน`
-        : `GSA THAILAND LIVE · มีเพื่อนร่วมแข่งขัน ${members} คน`;
-
-    ctx.fillStyle = ink;
-    ctx.font = `800 24px ${FONT_STACK}`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(socialProofLine, WIDTH / 2, footerY + 40);
-
-    ctx.fillStyle = accent;
-    ctx.font = `700 22px ${FONT_STACK}`;
-    ctx.fillText(
-      payload.shareUrl || "gsa-buzz-thailand.vercel.app",
-      WIDTH / 2,
-      footerY + 80,
-    );
-
-    const dataUrl = canvas.toDataURL("image/png");
-    const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob((b) => resolve(b), "image/png"),
-    );
-    return { dataUrl, blob };
-  }
-
-  // 3. Eyebrow Category Pill
   ctx.textAlign = "center";
-  const eyebrowText = payload.eyebrow.toUpperCase();
-  ctx.font = `700 24px ${FONT_STACK}`;
-  const eyebrowWidth = Math.max(280, ctx.measureText(eyebrowText).width + 76);
-  drawRoundedRect(ctx, (WIDTH - eyebrowWidth) / 2, 268, eyebrowWidth, 62, 31);
-  ctx.fillStyle = accentPillBg;
+  ctx.fillText(batchLabel, batchX + batchW / 2, mastheadY + 1);
+
+  // 3. Card 1 — Identity Bento Block (rounded-[56px])
+  const card1Y = 204;
+  const card1H = 620;
+  drawRoundedRect(ctx, marginX, card1Y, cardW, card1H, 56);
+  ctx.fillStyle = p.identityCard;
   ctx.fill();
-  ctx.strokeStyle = cardBorder;
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.fillStyle = accent;
-  ctx.fillText(eyebrowText, WIDTH / 2, 300);
 
-  // 4. Elevated Central Hero Poster Card
-  const cardX = 96;
-  const cardY = 382;
-  const cardW = WIDTH - 192;
-  const cardH = 1090;
-
-  ctx.save();
-  if (!isDark) {
-    ctx.shadowColor = "rgba(15, 23, 42, 0.08)";
-    ctx.shadowBlur = 48;
-    ctx.shadowOffsetY = 20;
-  }
-  drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 48);
-  ctx.fillStyle = cardBg;
-  ctx.fill();
-  ctx.restore();
-
-  drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 48);
-  ctx.strokeStyle = cardBorder;
-  ctx.lineWidth = 2.5;
-  ctx.stroke();
-
-  // 5. Glowing Circular Google Avatar with Metallic Double Halo Ring
-  const avatarCx = WIDTH / 2;
-  const avatarCy = cardY + 215;
-  const avatarR = 122;
-
-  // Outer golden/blue halo ring
-  const ringGrad = ctx.createLinearGradient(
-    avatarCx - avatarR,
-    avatarCy - avatarR,
-    avatarCx + avatarR,
-    avatarCy + avatarR,
+  // Eyebrow tonal pill
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  const eyebrowText = fitSingleLineText(
+    ctx,
+    payload.eyebrow.trim().toUpperCase(),
+    cardW - 140,
   );
-  if (isCampus) {
-    ringGrad.addColorStop(0, "#1A73E8");
-    ringGrad.addColorStop(0.5, "#FBBC04");
-    ringGrad.addColorStop(1, "#34A853");
-  } else {
-    ringGrad.addColorStop(0, "#FBBC04");
-    ringGrad.addColorStop(0.5, "#F97316");
-    ringGrad.addColorStop(1, "#FDE68A");
-  }
-  ctx.strokeStyle = ringGrad;
-  ctx.lineWidth = 10;
-  ctx.beginPath();
-  ctx.arc(avatarCx, avatarCy, avatarR + 14, 0, Math.PI * 2);
-  ctx.stroke();
+  ctx.font = `800 22px ${fontStack}`;
+  const eyebrowW = Math.max(240, ctx.measureText(eyebrowText).width + 64);
+  const eyebrowY = card1Y + 46;
+  drawRoundedRect(ctx, (WIDTH - eyebrowW) / 2, eyebrowY, eyebrowW, 52, 26);
+  ctx.fillStyle = p.eyebrowBg;
+  ctx.fill();
+  ctx.fillStyle = p.eyebrowInk;
+  ctx.fillText(eyebrowText, WIDTH / 2, eyebrowY + 27);
 
-  const avatarImg = payload.avatarUrl
-    ? await loadProxiedImage(payload.avatarUrl)
-    : null;
+  // Scalloped 12-sided-cookie Avatar
+  const avatarCx = WIDTH / 2;
+  const avatarCy = card1Y + 252;
+  const outerCookieR = 148;
+  const innerCookieR = 130;
+
+  drawScallopedCookie(ctx, avatarCx, avatarCy, outerCookieR, innerCookieR, 12);
+  ctx.fillStyle = p.avatarBadge;
+  ctx.fill();
 
   ctx.save();
-  ctx.beginPath();
-  ctx.arc(avatarCx, avatarCy, avatarR, 0, Math.PI * 2);
-  ctx.closePath();
+  drawScallopedCookie(ctx, avatarCx, avatarCy, 132, 116, 12);
   ctx.clip();
 
   if (avatarImg) {
     const scale = Math.max(
-      (avatarR * 2) / avatarImg.width,
-      (avatarR * 2) / avatarImg.height,
+      (132 * 2) / avatarImg.width,
+      (132 * 2) / avatarImg.height,
     );
     const drawW = avatarImg.width * scale;
     const drawH = avatarImg.height * scale;
@@ -818,136 +454,319 @@ export async function renderEditorialStoryCard(
       drawH,
     );
   } else {
-    ctx.fillStyle = isDark ? "#1E293B" : "#E8F0FE";
-    ctx.fillRect(avatarCx - avatarR, avatarCy - avatarR, avatarR * 2, avatarR * 2);
-    ctx.fillStyle = isDark ? "#FBBC04" : "#174EA6";
-    ctx.font = `800 76px ${FONT_STACK}`;
+    ctx.fillStyle = p.avatarFallbackBg;
+    ctx.fillRect(avatarCx - 140, avatarCy - 140, 280, 280);
+    ctx.fillStyle = p.avatarFallbackInk;
+    ctx.font = `800 82px ${fontStack}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(getInitials(payload.name), avatarCx, avatarCy + 4);
   }
   ctx.restore();
 
-  // Streak / Crown Mini Pill overlapping bottom of avatar
+  // Vector Flame Streak Pill overlapping avatar base
   if (payload.streakCount && payload.streakCount > 0) {
-    const streakLabel = `🔥 ${payload.streakCount} DAY STREAK`;
-    ctx.font = `700 22px ${FONT_STACK}`;
-    const sw = ctx.measureText(streakLabel).width + 44;
-    drawRoundedRect(ctx, avatarCx - sw / 2, avatarCy + avatarR - 14, sw, 46, 23);
-    ctx.fillStyle = "#0F172A";
+    const streakText = `${payload.streakCount} DAY STREAK`;
+    ctx.font = `800 22px ${fontStack}`;
+    const textW = ctx.measureText(streakText).width;
+    const iconGap = 28;
+    const pillW = textW + iconGap + 56;
+    const pillH = 50;
+    const pillX = avatarCx - pillW / 2;
+    const pillY = avatarCy + 114;
+
+    drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 25);
+    ctx.fillStyle = p.streakBg;
     ctx.fill();
-    ctx.strokeStyle = "#FBBC04";
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
-    ctx.fillStyle = "#FBBC04";
-    ctx.textAlign = "center";
+
+    const contentStartX = pillX + 28;
+    drawFlameIcon(ctx, contentStartX + 10, pillY + pillH / 2, 24, p.streakFlame);
+
+    ctx.fillStyle = p.streakInk;
+    ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    ctx.fillText(streakLabel, avatarCx, avatarCy + avatarR + 10);
+    ctx.fillText(streakText, contentStartX + iconGap, pillY + pillH / 2 + 1);
   }
 
-  // 6. Ambassador Name & Campus Line
+  // Ambassador Name (52px responsive, Thai-safe)
+  const nameY = card1Y + 462;
+  let nameFontSize = 52;
+  ctx.font = `800 ${nameFontSize}px ${fontStack}`;
+  while (
+    nameFontSize > 38 &&
+    ctx.measureText(payload.name.trim()).width > cardW - 112
+  ) {
+    nameFontSize -= 2;
+    ctx.font = `800 ${nameFontSize}px ${fontStack}`;
+  }
+  ctx.fillStyle = p.primaryInk;
   ctx.textAlign = "center";
-  ctx.fillStyle = ink;
-  ctx.font = `800 46px ${FONT_STACK}`;
-  ctx.fillText(payload.name.slice(0, 26), WIDTH / 2, cardY + 418);
+  ctx.textBaseline = "middle";
+  ctx.fillText(
+    fitSingleLineText(ctx, payload.name, cardW - 112),
+    WIDTH / 2,
+    nameY,
+  );
 
-  const uniLine = [payload.university, payload.gsaId]
-    .filter(Boolean)
-    .join(" · ");
-  ctx.fillStyle = muted;
-  ctx.font = `500 28px ${FONT_STACK}`;
-  const uniLines = wrapTextLines(ctx, uniLine, cardW - 120, 2);
-  uniLines.forEach((line, idx) => {
-    ctx.fillText(line, WIDTH / 2, cardY + 474 + idx * 38);
+  // University & GSA ID tonal pills
+  const metaParts = [payload.university.trim(), payload.gsaId?.trim()].filter(
+    Boolean,
+  ) as string[];
+  const metaY = card1Y + 522;
+  if (metaParts.length > 0) {
+    ctx.font = `700 24px ${fontStack}`;
+    const maxRowW = cardW - 96;
+    const gap = 14;
+    const measured = metaParts.map((text) => ({
+      text,
+      width: ctx.measureText(text).width + 48,
+    }));
+    const totalMetaW =
+      measured.reduce((sum, item) => sum + item.width, 0) +
+      gap * (measured.length - 1);
+
+    if (totalMetaW <= maxRowW) {
+      let curX = (WIDTH - totalMetaW) / 2;
+      measured.forEach((item) => {
+        drawRoundedRect(ctx, curX, metaY, item.width, 52, 26);
+        ctx.fillStyle = p.secondaryContainer;
+        ctx.fill();
+        ctx.fillStyle = p.secondaryInk;
+        ctx.textAlign = "center";
+        ctx.fillText(item.text, curX + item.width / 2, metaY + 27);
+        curX += item.width + gap;
+      });
+    } else {
+      const combined = fitSingleLineText(
+        ctx,
+        metaParts.join(" · "),
+        maxRowW - 48,
+      );
+      const pillW = Math.min(maxRowW, ctx.measureText(combined).width + 48);
+      drawRoundedRect(ctx, (WIDTH - pillW) / 2, metaY, pillW, 52, 26);
+      ctx.fillStyle = p.secondaryContainer;
+      ctx.fill();
+      ctx.fillStyle = p.secondaryInk;
+      ctx.textAlign = "center";
+      ctx.fillText(combined, WIDTH / 2, metaY + 27);
+    }
+  }
+
+  // 4. Card 2 — Color-Blocked Hero Stat Poster (rounded-[56px])
+  const statY = card1Y + card1H + 28;
+  const statH = 440;
+  ctx.save();
+  drawRoundedRect(ctx, marginX, statY, cardW, statH, 56);
+  ctx.fillStyle = p.heroFill;
+  ctx.fill();
+  ctx.clip();
+
+  // Cropped tonal corner watermark inside Hero Stat Block
+  drawScallopedCookie(
+    ctx,
+    marginX + cardW - 58,
+    statY + statH - 18,
+    210,
+    182,
+    12,
+  );
+  ctx.fillStyle = p.heroWatermark;
+  ctx.fill();
+  ctx.restore();
+
+  // Oversized emphasized headline (86px-116px responsive)
+  const headlineText = payload.headline.trim();
+  let headlineSize =
+    headlineText.length <= 8 ? 116 : headlineText.length <= 13 ? 100 : 86;
+  ctx.font = `800 ${headlineSize}px ${fontStack}`;
+  while (
+    headlineSize > 62 &&
+    ctx.measureText(headlineText).width > cardW - 104
+  ) {
+    headlineSize -= 4;
+    ctx.font = `800 ${headlineSize}px ${fontStack}`;
+  }
+
+  ctx.fillStyle = p.heroInk;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  const fittedHeadline = fitSingleLineText(ctx, headlineText, cardW - 96);
+  ctx.fillText(fittedHeadline, WIDTH / 2, statY + 162);
+
+  // Crisp subline (32px, wrapped cleanly up to 2 lines with generous Thai line height)
+  ctx.font = `600 32px ${fontStack}`;
+  const subLines = wrapTextLines(ctx, payload.subline, cardW - 128, 2);
+  const subStartY = subLines.length > 1 ? statY + 292 : statY + 312;
+  ctx.fillStyle = p.heroInk;
+  subLines.forEach((line, idx) => {
+    ctx.fillText(line, WIDTH / 2, subStartY + idx * 48);
   });
 
-  // 7. Highlighted Hero Stat Banner inside Card
-  const statBoxY = cardY + 572;
-  const statBoxH = 264;
-  drawRoundedRect(ctx, cardX + 56, statBoxY, cardW - 112, statBoxH, 36);
-  if (isCampus) {
-    const campGrad = ctx.createLinearGradient(cardX + 56, statBoxY, cardX + cardW - 56, statBoxY + statBoxH);
-    campGrad.addColorStop(0, "#1A73E8");
-    campGrad.addColorStop(1, "#174EA6");
-    ctx.fillStyle = campGrad;
-  } else if (isDark) {
-    const darkGrad = ctx.createLinearGradient(cardX + 56, statBoxY, cardX + cardW - 56, statBoxY + statBoxH);
-    darkGrad.addColorStop(0, "rgba(251, 188, 4, 0.16)");
-    darkGrad.addColorStop(1, "rgba(245, 158, 11, 0.06)");
-    ctx.fillStyle = darkGrad;
-  } else {
-    const warmGrad = ctx.createLinearGradient(cardX + 56, statBoxY, cardX + cardW - 56, statBoxY + statBoxH);
-    warmGrad.addColorStop(0, "#FFFBEB");
-    warmGrad.addColorStop(1, "#FEF3C7");
-    ctx.fillStyle = warmGrad;
-  }
+  // 5. Card 3 — Badges / Secondary Metric Strip (rounded-[44px])
+  const stripY = statY + statH + 28;
+  const stripH = 276;
+  drawRoundedRect(ctx, marginX, stripY, cardW, stripH, 44);
+  ctx.fillStyle = p.secondaryContainer;
   ctx.fill();
 
-  const headlineText = payload.headline.trim();
-  const headlineSize =
-    headlineText.length > 18 ? 58 : headlineText.length > 12 ? 74 : 92;
-  ctx.fillStyle = isCampus ? "#FFFFFF" : isDark ? "#FBBC04" : "#0F172A";
-  ctx.font = `800 ${headlineSize}px ${FONT_STACK}`;
-  ctx.fillText(headlineText, WIDTH / 2, statBoxY + 114);
-
-  const subLines = wrapTextLines(ctx, payload.subline, cardW - 180, 2);
-  ctx.fillStyle = isCampus ? "rgba(255,255,255,0.9)" : muted;
-  ctx.font = `600 28px ${FONT_STACK}`;
-  subLines.forEach((line, idx) => {
-    ctx.fillText(line, WIDTH / 2, statBoxY + 190 + idx * 38);
-  });
-
-  // 8. Secondary Metric or Badges Row
   const badges = (payload.badges ?? []).slice(0, 3);
+  const pillAreaY = stripY + 54;
+  const maxStripRowW = cardW - 72;
+
   if (badges.length > 0) {
-    ctx.font = `600 22px ${FONT_STACK}`;
-    const pillWidths = badges.map((b) => Math.min(260, ctx.measureText(b).width + 44));
-    const totalRowW = pillWidths.reduce((a, b) => a + b, 0) + (badges.length - 1) * 16;
-    let curX = (WIDTH - totalRowW) / 2;
-    const pillY = statBoxY + statBoxH + 56;
-    badges.forEach((b, i) => {
-      const pw = pillWidths[i];
-      drawRoundedRect(ctx, curX, pillY, pw, 52, 26);
-      ctx.fillStyle = accentPillBg;
-      ctx.fill();
-      ctx.fillStyle = accent;
-      ctx.fillText(b.slice(0, 22), curX + pw / 2, pillY + 27);
-      curX += pw + 16;
-    });
+    const gap = 14;
+    let badgeFontSize = 24;
+    let pillHeight = 60;
+
+    const computeBadgeMetrics = (fontSize: number) => {
+      ctx.font = `700 ${fontSize}px ${fontStack}`;
+      return badges.map((label) => {
+        const clean = label.trim().slice(0, 24);
+        const textW = ctx.measureText(clean).width;
+        return {
+          label: clean,
+          width: textW + 64,
+        };
+      });
+    };
+
+    let items = computeBadgeMetrics(badgeFontSize);
+    let totalW =
+      items.reduce((acc, it) => acc + it.width, 0) + gap * (items.length - 1);
+
+    if (totalW > maxStripRowW) {
+      badgeFontSize = 21;
+      pillHeight = 56;
+      items = computeBadgeMetrics(badgeFontSize);
+      totalW =
+        items.reduce((acc, it) => acc + it.width, 0) + gap * (items.length - 1);
+    }
+
+    if (totalW <= maxStripRowW) {
+      let curX = (WIDTH - totalW) / 2;
+      items.forEach((item, idx) => {
+        drawRoundedRect(ctx, curX, pillAreaY, item.width, pillHeight, pillHeight / 2);
+        ctx.fillStyle = p.badgePillBg;
+        ctx.fill();
+
+        drawFourLeafClover(
+          ctx,
+          curX + 24,
+          pillAreaY + pillHeight / 2,
+          8.5,
+        );
+        ctx.fillStyle = p.badgeDotColors[idx % p.badgeDotColors.length];
+        ctx.fill();
+
+        ctx.fillStyle = p.badgePillInk;
+        ctx.font = `700 ${badgeFontSize}px ${fontStack}`;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillText(item.label, curX + 42, pillAreaY + pillHeight / 2 + 1);
+        curX += item.width + gap;
+      });
+    } else {
+      // Safe 2-row centered wrap if 3 long Thai+EN badges exceed row width
+      const row1 = items.slice(0, 2);
+      const row2 = items.slice(2);
+      const drawBadgeRow = (
+        rowItems: typeof items,
+        rowY: number,
+        offsetIdx: number,
+      ) => {
+        const rowW =
+          rowItems.reduce((acc, it) => acc + Math.min(it.width, maxStripRowW), 0) +
+          gap * Math.max(0, rowItems.length - 1);
+        let rx = (WIDTH - rowW) / 2;
+        rowItems.forEach((item, idx) => {
+          const pw = Math.min(item.width, maxStripRowW);
+          drawRoundedRect(ctx, rx, rowY, pw, 52, 26);
+          ctx.fillStyle = p.badgePillBg;
+          ctx.fill();
+
+          drawFourLeafClover(ctx, rx + 22, rowY + 26, 8);
+          ctx.fillStyle =
+            p.badgeDotColors[(offsetIdx + idx) % p.badgeDotColors.length];
+          ctx.fill();
+
+          ctx.fillStyle = p.badgePillInk;
+          ctx.font = `700 ${badgeFontSize}px ${fontStack}`;
+          ctx.textAlign = "left";
+          ctx.textBaseline = "middle";
+          ctx.fillText(
+            fitSingleLineText(ctx, item.label, pw - 56),
+            rx + 38,
+            rowY + 27,
+          );
+          rx += pw + gap;
+        });
+      };
+      drawBadgeRow(row1, stripY + 34, 0);
+      drawBadgeRow(row2, stripY + 98, 2);
+    }
   } else if (payload.secondaryMetric) {
-    ctx.font = `700 26px ${FONT_STACK}`;
-    const mw = ctx.measureText(payload.secondaryMetric).width + 64;
-    const pillY = statBoxY + statBoxH + 56;
-    drawRoundedRect(ctx, (WIDTH - mw) / 2, pillY, mw, 56, 28);
-    ctx.fillStyle = accentPillBg;
+    ctx.font = `700 26px ${fontStack}`;
+    const metricText = fitSingleLineText(
+      ctx,
+      payload.secondaryMetric,
+      maxStripRowW - 72,
+    );
+    const mw = ctx.measureText(metricText).width + 72;
+    drawRoundedRect(ctx, (WIDTH - mw) / 2, pillAreaY, mw, 62, 31);
+    ctx.fillStyle = p.badgePillBg;
     ctx.fill();
-    ctx.fillStyle = accent;
-    ctx.fillText(payload.secondaryMetric, WIDTH / 2, pillY + 29);
+    ctx.fillStyle = p.badgePillInk;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(metricText, WIDTH / 2, pillAreaY + 32);
+  } else {
+    const fallbackBadge = "TEAM GOOGLE THAILAND · CAMPUS BUZZ";
+    ctx.font = `700 24px ${fontStack}`;
+    const mw = ctx.measureText(fallbackBadge).width + 64;
+    drawRoundedRect(ctx, (WIDTH - mw) / 2, pillAreaY, mw, 60, 30);
+    ctx.fillStyle = p.badgePillBg;
+    ctx.fill();
+    ctx.fillStyle = p.badgePillInk;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(fallbackBadge, WIDTH / 2, pillAreaY + 31);
   }
 
-  // Subtle Inspirational Tagline Inside Card Bottom
-  ctx.fillStyle = muted;
-  ctx.font = `500 24px ${FONT_STACK}`;
+  ctx.fillStyle = p.secondaryInk;
+  ctx.font = `600 25px ${fontStack}`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
   ctx.fillText(
     "Google Student Ambassador · #TeamGoogle Thailand",
     WIDTH / 2,
-    cardY + cardH - 54,
+    stripY + stripH - 54,
   );
 
-  // 9. Clean Editorial Footer Callout (Outside Card)
-  const footerY = 1612;
-  ctx.fillStyle = ink;
-  ctx.font = `700 32px ${FONT_STACK}`;
-  ctx.fillText("มาร่วมดันฟีด & ใส่ปุ๋ยต้นไม้ Buzz Tree ไปด้วยกัน", WIDTH / 2, footerY);
+  // 6. Footer: Crisp callout tagline + solid URL pill badge
+  const footerTaglineY = 1682;
+  ctx.fillStyle = p.primaryInk;
+  ctx.font = `700 30px ${fontStack}`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(
+    "มาร่วมดันฟีด & รดน้ำ Buzz Tree 10,000 ไปด้วยกัน",
+    WIDTH / 2,
+    footerTaglineY,
+  );
 
-  const shareUrlText = payload.shareUrl || "gsa-buzz-thailand.vercel.app";
-  ctx.font = `600 26px ${FONT_STACK}`;
-  const urlW = ctx.measureText(shareUrlText).width + 72;
-  drawRoundedRect(ctx, (WIDTH - urlW) / 2, footerY + 52, urlW, 60, 30);
-  ctx.fillStyle = isDark ? "rgba(255,255,255,0.08)" : "#0F172A";
+  const shareUrlText = fitSingleLineText(
+    ctx,
+    payload.shareUrl || "gsa-buzz-thailand.vercel.app",
+    cardW - 80,
+  );
+  ctx.font = `700 26px ${fontStack}`;
+  const urlW = ctx.measureText(shareUrlText).width + 76;
+  const urlY = footerTaglineY + 52;
+  drawRoundedRect(ctx, (WIDTH - urlW) / 2, urlY, urlW, 66, 33);
+  ctx.fillStyle = p.urlPillBg;
   ctx.fill();
-  ctx.fillStyle = "#FFFFFF";
-  ctx.fillText(shareUrlText, WIDTH / 2, footerY + 83);
+  ctx.fillStyle = p.urlPillInk;
+  ctx.fillText(shareUrlText, WIDTH / 2, urlY + 34);
 
   const dataUrl = canvas.toDataURL("image/png");
   const blob = await new Promise<Blob | null>((resolve) => {

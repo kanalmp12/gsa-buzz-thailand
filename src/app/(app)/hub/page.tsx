@@ -71,7 +71,20 @@ function normalizeClip(row: Record<string, unknown>): ClipItem {
   });
 }
 
-export default async function HubPage() {
+type HubPageProps = {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+};
+
+export default async function HubPage({ searchParams }: HubPageProps) {
+  const params = await searchParams;
+  const rawWave = Array.isArray(params.wave) ? params.wave[0] : params.wave;
+  const parsedWave = Number(rawWave);
+  const initialWaveFilter =
+    parsedWave === 1 || parsedWave === 2 || parsedWave === 3 || parsedWave === 4
+      ? parsedWave
+      : "all";
+  const rawPanel = Array.isArray(params.panel) ? params.panel[0] : params.panel;
+  const initialOpenPanel = rawPanel === "tools" ? "tools" : null;
   const supabase = await createClient();
   const {
     data: { user },
@@ -85,16 +98,15 @@ export default async function HubPage() {
 
   let initialQueue: ClipItem[] = [];
   let initialSpotlight: SpotlightClipItem | null = null;
-  let initialSpotlightQueue: SpotlightClipItem[] = [];
   let initialWaveFeed: WaveClipItem[] = [];
-  let initialTotalBuzzes = 0;
-  let initialUniversityStanding: UniversityStanding | null = null;
-  let initialTopUniversities: UniversityRankingEntry[] = [];
   let initialRecentKudos: SupportKudosItem[] = [];
   let initialDailyKing: DailyKingInfo | null = null;
   let initialTopUniversityName: string | null = null;
   let initialHelperScoreByUid: Record<string, number> = {};
   let initialSupportedClipIds: string[] = [];
+  let initialTotalBuzzes = 0;
+  let initialTopUniversities: UniversityRankingEntry[] = [];
+  let initialUniversityStanding: UniversityStanding | null = null;
 
   try {
     const [
@@ -109,7 +121,7 @@ export default async function HubPage() {
         .from("clips")
         .select("*")
         .order("created_at", { ascending: false })
-        .limit(300),
+        .limit(80),
       supabase
         .from("supports")
         .select("clip_id")
@@ -145,63 +157,45 @@ export default async function HubPage() {
             : (snapshot.userAvatarByUid[normalized.creator_uid] ?? null),
         creator_frame:
           normalized.is_shadow_boost
-            ? "none"
-            : (snapshot.userFrameByUid[normalized.creator_uid] ?? "none"),
+            ? null
+            : (snapshot.userFrameByUid[normalized.creator_uid] ?? null),
       };
     });
 
     initialDailyKing = snapshot.dailyKing;
     initialTopUniversityName = snapshot.topUniversityName;
-    initialTopUniversities = snapshot.topUniversities;
     initialHelperScoreByUid = snapshot.userPointsByUid;
     initialTotalBuzzes = snapshot.totalSupportsAllTime;
+    initialTopUniversities = snapshot.topUniversities;
 
-    const myUniRow = snapshot.topUniversities.find((u) => u.is_my_university);
-    initialUniversityStanding = myUniRow
+    const myUniversity = initialTopUniversities.find(
+      (entry) => entry.is_my_university,
+    );
+    initialUniversityStanding = myUniversity
       ? {
-          rank: myUniRow.rank,
-          university: myUniRow.university,
-          weekly_buzz_more: myUniRow.weekly_buzz_more,
-          total_universities: snapshot.topUniversities.length,
+          rank: myUniversity.rank,
+          university: myUniversity.university,
+          weekly_buzz_more: myUniversity.weekly_buzz_more,
+          total_universities: initialTopUniversities.length,
         }
       : null;
 
-    // Active Buzz Pin Queue (all active pins for Fair Rotation — client caps visible UI to 1 slot!)
-    const spotlightById = new Map<string, SpotlightClipItem>();
+    // Spotlight / VIP Pin (safe null if RPC not yet migrated)
     if (!spotlightRes.error && Array.isArray(spotlightRes.data)) {
-      for (const spot of spotlightRes.data as SpotlightClipItem[]) {
-        if (!spot?.clip_id) continue;
-        spotlightById.set(spot.clip_id, {
-          ...spot,
-          creator_avatar_url:
-            snapshot.userAvatarByUid[spot.creator_uid] ?? null,
-          creator_frame:
-            snapshot.userFrameByUid[spot.creator_uid] ?? "none",
-        });
-      }
+      const spotlightList = spotlightRes.data as SpotlightClipItem[];
+      const spot = spotlightList[0] ?? null;
+      const pin = spot ? await supabase.from("clips").select("reward_vip_remaining").eq("clip_id", spot.clip_id).maybeSingle() : null;
+      initialSpotlight = spot
+        ? {
+            ...spot,
+            reward_vip_remaining: pin?.data?.reward_vip_remaining ?? null,
+            creator_avatar_url:
+              snapshot.userAvatarByUid[spot.creator_uid] ?? null,
+            creator_frame:
+              snapshot.userFrameByUid[spot.creator_uid] ?? null,
+          }
+        : null;
     }
-    const nowMs = Date.now();
-    for (const c of allClips) {
-      if (spotlightById.has(c.clip_id)) continue;
-      if (c.spotlight_expires_at) {
-        const expMs = Date.parse(c.spotlight_expires_at);
-        if (Number.isFinite(expMs) && expMs > nowMs) {
-          spotlightById.set(c.clip_id, {
-            ...c,
-            spotlight_expires_at: c.spotlight_expires_at,
-            is_supported_by_me: supportedSet.has(c.clip_id),
-            is_own_clip: c.creator_uid === user.id,
-          });
-        }
-      }
-    }
-    initialSpotlightQueue = Array.from(spotlightById.values()).sort((a, b) => {
-      // Closest to completing quota / oldest active first so each pin finishes quickly
-      const bDiff = (b.buzz_count ?? 0) - (a.buzz_count ?? 0);
-      if (bDiff !== 0) return bDiff;
-      return Date.parse(a.created_at) - Date.parse(b.created_at);
-    });
-    initialSpotlight = initialSpotlightQueue[0] ?? null;
 
     // Build wave feed with accurate `is_supported_by_me` and `is_own_clip`
     initialWaveFeed = allClips.map((c) => {
@@ -217,7 +211,7 @@ export default async function HubPage() {
 
     // Focus Queue candidates: peer clips not yet supported by current user
     // Sorted by:
-    // 1. Wave 1 (0–4 Buzzes, newest first — with 0–2 2x Bounty naturally leading!)
+    // 1. Wave 1 (0–4 Buzzes, newest first — early Bounty clips naturally lead.)
     // 2. #1 University Priority Buff
     // 3. Creator's total helper/support score descending
     const topUniLower = (initialTopUniversityName ?? "").trim().toLowerCase();
@@ -297,6 +291,8 @@ export default async function HubPage() {
         supporter_university: row.supporter_university ?? null,
         supporter_avatar_url:
           snapshot.userAvatarByUid[row.supporter_uid] ?? null,
+        supporter_frame:
+          snapshot.userFrameByUid[row.supporter_uid] ?? null,
         creator_uid: row.creator_uid,
         week_id: row.week_id,
         kudos_message: row.kudos_message,
@@ -321,16 +317,17 @@ export default async function HubPage() {
     <BuzzHubLoader
       initialQueue={initialQueue}
       initialSpotlight={initialSpotlight}
-      initialSpotlightQueue={initialSpotlightQueue}
       initialWaveFeed={initialWaveFeed}
       initialRecentKudos={initialRecentKudos}
-      initialTotalBuzzes={initialTotalBuzzes}
-      initialUniversityStanding={initialUniversityStanding}
-      initialTopUniversities={initialTopUniversities}
       initialDailyKing={initialDailyKing}
       initialTopUniversityName={initialTopUniversityName}
       initialHelperScoreByUid={initialHelperScoreByUid}
       initialSupportedClipIds={initialSupportedClipIds}
+      initialWaveFilter={initialWaveFilter}
+      initialTotalBuzzes={initialTotalBuzzes}
+      initialUniversityStanding={initialUniversityStanding}
+      initialTopUniversities={initialTopUniversities}
+      initialOpenPanel={initialOpenPanel}
       weekId={weekId}
     />
   );

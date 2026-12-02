@@ -2,9 +2,11 @@
 
 import { useMemo } from "react";
 import Link from "next/link";
+import { M3eLinearProgressIndicator } from "@m3e/react/progress-indicator";
 import { ArrowRight, CheckCircle2, Flame, GraduationCap, Zap } from "lucide-react";
 import { BUZZER_MILESTONES, TOTAL_CAMPAIGN_WEEKS } from "@/types/buzz";
 import { computeBuzzerHiveStatus } from "@/lib/achievements";
+import { M3eShapeMedallion } from "@/components/profile/M3eExpressivePrimitives";
 import { useLocale } from "@/components/i18n/LocaleContext";
 
 export interface UniversityStanding {
@@ -19,18 +21,19 @@ interface BuzzerHiveBarProps {
   currentCampaignWeek: number;
   universityStanding?: UniversityStanding | null;
   myUniversity?: string;
+  compact?: boolean;
 }
 
 /**
  * Layer-Cake metric #2 (above the fold): Batch 2 collective goal + my
- * university's live rank. Value-first headline, one progress bar, and
- * descriptive left-anchored links (no right-rail actions).
+ * university's live rank formatted with M3 Expressive tonal cards and wavy progress.
  */
 export function BuzzerHiveBar({
   totalBuzzes,
   currentCampaignWeek,
   universityStanding = null,
   myUniversity,
+  compact = false,
 }: BuzzerHiveBarProps) {
   const { locale } = useLocale();
   const isTh = locale === "th";
@@ -43,19 +46,29 @@ export function BuzzerHiveBar({
   const uniName = universityStanding?.university || myUniversity || "";
 
   return (
-    <div className="flex h-full flex-col gap-3.5 rounded-2xl border border-[#E2E8F0] bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+    <div
+      className={`flex h-full flex-col gap-3.5 bg-surface-container-lowest text-on-surface ${
+        compact ? "rounded-[24px] p-3.5" : "rounded-[28px] p-4 sm:p-5"
+      }`}
+    >
       {/* Headline: university rank first (highest signal for the reader) */}
       <div className="flex items-start gap-3">
-        <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E6F4EA] text-[#137333]">
-          <GraduationCap className="h-5 w-5 stroke-[1.75]" aria-hidden="true" />
-        </span>
+        <M3eShapeMedallion
+          shape="4-leaf-clover"
+          hoverShape="8-leaf-clover"
+          size={42}
+          containerColor="var(--md-sys-color-secondary-container)"
+          color="var(--md-sys-color-on-secondary-container)"
+        >
+          <GraduationCap className="h-5 w-5 stroke-[2]" aria-hidden="true" />
+        </M3eShapeMedallion>
         <div className="min-w-0">
-          <p className="thai-safe text-base font-bold leading-snug text-[#0F172A]">
+          <p className="thai-safe text-base font-bold leading-snug text-on-surface">
             {universityStanding && universityStanding.rank > 0 ? (
               <>
                 {uniName} {isTh ? "อันดับ" : "rank"}{" "}
-                <span className="tabular-nums text-[#137333]">{universityStanding.rank}</span>
-                <span className="text-[#94A3B8]"> · </span>
+                <span className="tabular-nums text-on-secondary-container">{universityStanding.rank}</span>
+                <span className="text-on-surface-variant/50"> · </span>
                 <span className="tabular-nums">
                   {universityStanding.weekly_buzz_more.toLocaleString()}
                 </span>{" "}
@@ -68,7 +81,7 @@ export function BuzzerHiveBar({
               </>
             )}
           </p>
-          <p className="thai-safe text-xs text-[#64748B]">
+          <p className="thai-safe text-xs text-on-surface-variant">
             {universityStanding && universityStanding.total_universities > 0
               ? isTh
                 ? `จาก ${universityStanding.total_universities} สถาบัน · Week ${currentCampaignWeek}/${TOTAL_CAMPAIGN_WEEKS}`
@@ -78,16 +91,16 @@ export function BuzzerHiveBar({
         </div>
       </div>
 
-      {/* Collective goal group (soft-tinted container) */}
-      <div className="flex flex-col gap-2.5 rounded-xl bg-[#F8F9FA] p-3">
+      {/* Collective goal group (tonal container) */}
+      <div className="flex flex-col gap-2.5 rounded-[20px] bg-surface-container-low p-3.5">
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <span className="tabular-nums text-lg font-extrabold tracking-tight text-[#0F172A]">
+          <span className="tabular-nums text-lg font-bold tracking-tight text-on-surface">
             {status.total_buzzes.toLocaleString()}
           </span>
-          <span className="tabular-nums text-xs font-semibold text-[#475569]">
+          <span className="tabular-nums text-xs font-semibold text-on-surface-variant">
             / {status.next_milestone.toLocaleString()} Buzzer
           </span>
-          <span className="thai-safe text-xs text-[#64748B]">
+          <span className="thai-safe text-xs text-on-surface-variant">
             {remainingToNext > 0
               ? isTh
                 ? `· Batch 2 ขาดอีก ${remainingToNext.toLocaleString()}`
@@ -98,33 +111,28 @@ export function BuzzerHiveBar({
           </span>
         </div>
 
-        <div
-          className="relative h-2 w-full overflow-hidden rounded-full bg-[#E2E8F0]"
-          role="progressbar"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(status.progress_pct)}
+        <M3eLinearProgressIndicator
+          mode="determinate"
+          variant={remainingToNext > 0 ? "wavy" : "flat"}
+          value={status.progress_pct}
+          max={100}
+          className="progress-indicator-primary"
           aria-label={isTh ? "ความคืบหน้ารัง Buzzer" : "Buzzer Hive progress"}
-        >
-          <div
-            className="h-full rounded-full bg-[#1A73E8] transition-[width] duration-500"
-            style={{ width: `${Math.max(4, status.progress_pct)}%` }}
-          />
-        </div>
+        />
 
-        <ol className="grid grid-cols-5 gap-1" aria-label={isTh ? "เป้าหมาย Buzzer" : "Buzzer milestones"}>
+        <ol className="grid grid-cols-5 gap-1.5" aria-label={isTh ? "เป้าหมาย Buzzer" : "Buzzer milestones"}>
           {BUZZER_MILESTONES.map((milestone) => {
             const reached = status.total_buzzes >= milestone;
             const isNext = status.next_milestone === milestone && !reached;
             return (
               <li
                 key={milestone}
-                className={`flex items-center justify-center gap-1 rounded-lg px-1 py-1 text-[11px] tabular-nums ${
+                className={`flex items-center justify-center gap-1 rounded-full px-1 py-1 text-[11px] tabular-nums ${
                   reached
-                    ? "bg-[#E6F4EA] font-bold text-[#137333]"
+                    ? "bg-secondary-container font-bold text-on-secondary-container"
                     : isNext
-                      ? "bg-[#E8F0FE] font-bold text-[#174EA6]"
-                      : "font-medium text-[#94A3B8]"
+                      ? "bg-[#FBBC04] font-bold text-[#2B1D00]"
+                      : "bg-surface-container-lowest/80 font-medium text-on-surface-variant"
                 }`}
               >
                 {reached ? (
@@ -141,28 +149,28 @@ export function BuzzerHiveBar({
         </ol>
       </div>
 
-      {/* Descriptive, left-anchored links */}
-      <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs font-semibold">
+      {/* Descriptive, left-anchored tonal link pills */}
+      <div className="mt-auto flex flex-wrap items-center gap-2 text-xs font-semibold">
         <Link
           href="/community"
-          className="taste-link thai-safe inline-flex items-center gap-1 text-[#1A73E8] hover:text-[#174EA6]"
+          className="m3e-morph-pill thai-safe inline-flex items-center gap-1 rounded-full bg-surface-container-low px-3 py-1.5 text-on-surface hover:bg-primary-container hover:text-on-primary-container"
         >
-          {isTh ? "ดูทำเนียบบอส W1–W6" : "See Boss Hall of Fame W1–W6"}
-          <ArrowRight className="taste-arrow h-3.5 w-3.5" aria-hidden="true" />
+          {isTh ? "ทำเนียบบอส W1–W6" : "Boss Hall of Fame"}
+          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
         </Link>
         <Link
           href="/guide"
-          className="taste-link thai-safe inline-flex items-center gap-1 text-[#475569] hover:text-[#0F172A]"
+          className="m3e-morph-pill thai-safe inline-flex items-center gap-1 rounded-full bg-surface-container-low px-3 py-1.5 text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
         >
-          {isTh ? "อ่านคัมภีร์ขึ้นฟีด" : "Read the feed playbook"}
-          <ArrowRight className="taste-arrow h-3.5 w-3.5" aria-hidden="true" />
+          {isTh ? "คัมภีร์ขึ้นฟีด" : "Playbook"}
+          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
         </Link>
         <Link
           href="/feedback"
-          className="taste-link thai-safe inline-flex items-center gap-1 text-[#9A4A00] hover:text-[#451A03]"
+          className="m3e-morph-pill thai-safe inline-flex items-center gap-1 rounded-full bg-surface-container-low px-3 py-1.5 text-on-surface-variant hover:bg-primary-container hover:text-on-primary-container"
         >
-          {isTh ? "แจ้งบัครับแต้มพิเศษ" : "Report a bug for bonus points"}
-          <ArrowRight className="taste-arrow h-3.5 w-3.5" aria-hidden="true" />
+          {isTh ? "แจ้งบัครับแต้ม" : "Feedback"}
+          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
         </Link>
       </div>
     </div>

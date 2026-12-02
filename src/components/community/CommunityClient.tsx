@@ -1,56 +1,60 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { toast } from "@yusufceng1z/ding-react";
 import { M3eCard } from "@m3e/react/card";
+import { M3eButton } from "@m3e/react/button";
+import { M3eDialog } from "@m3e/react/dialog";
 import { M3eFilterChip, M3eFilterChipSet } from "@m3e/react/chips";
-import { M3eHeading } from "@m3e/react/heading";
+import styles from "./CommunityClient.module.css";
+import { M3eList, M3eListItem } from "@m3e/react/list";
 import { M3eSearchBar } from "@m3e/react/search";
 import { M3eTab, M3eTabPanel, M3eTabs } from "@m3e/react/tabs";
+import { ActionLoadingIndicator } from "@/components/shared/ActionLoadingIndicator";
 import type { M3eFilterChipSetElement } from "@m3e/web/chips";
-import type { M3eTabsElement } from "@m3e/web/tabs";
 import {
   Award,
+  ArrowDown,
+  ArrowUpRight,
+  ArrowUp,
+  ArrowUpDown,
   Building2,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  Clock,
   Crown,
   Flame,
   Gift,
   Heart,
+  HeartHandshake,
   Lock,
   Medal,
-  Pencil,
+  Radar,
   Search,
   Share2,
   ShieldCheck,
   Sparkles,
-  TableProperties,
   Trophy,
+  TreePine,
   Users,
   Video,
   X,
 } from "lucide-react";
 import { fetchDirectoryClipsAction } from "@/app/actions";
-import { OwnerLeaderboardModal } from "@/components/community/OwnerLeaderboardModal";
 import { ClipQueueCard } from "@/components/hub/ClipQueueCard";
 import {
-  KudosDrawer,
+  KudosPage,
   type ConfirmBuzzSuccessPayload,
-} from "@/components/hub/KudosDrawer";
+} from "@/components/hub/KudosPage";
 import { useLocale } from "@/components/i18n/LocaleContext";
 import {
   BuzzBoltIcon,
   HoneyIcon,
   SocialLinkIconRow,
 } from "@/components/icons/PlatformIcons";
-import { AchievementShowcasePill } from "@/components/profile/AchievementBadgeFrame";
+import { AchievementSvgIcon } from "@/components/profile/AchievementsShowcase";
 import { RivalAlertStrip } from "@/components/shared/RivalAlertStrip";
 import { SquadReferralButton } from "@/components/shared/SquadReferralButton";
-import { FrameFlairBadge, UserAvatar } from "@/components/shared/UserAvatar";
-import { getAvatarFrameDef, type AvatarFrameId } from "@/lib/avatar-frames";
+import { UserAvatar } from "@/components/shared/UserAvatar";
 import { useAppShell } from "@/components/shell/AppShellContext";
 import {
   computePublicShowcaseBadges,
@@ -58,16 +62,10 @@ import {
   type AchievementDefinition,
 } from "@/lib/achievements";
 import {
-  MIN_WATCH_DURATION_SEC,
-  formatRelativeBangkok,
   getBangkokWeekCountdown,
 } from "@/lib/buzz";
-import {
-  hasCheeredFriendToday,
-  mergeUniversitiesWithLocalPoints,
-  recordCheerFriend,
-} from "@/lib/local-backup";
 import { computeRivalAlert } from "@/lib/shadow-codec";
+import { sanitizeAvatarFrameId, type AvatarFrameId } from "@/lib/avatar-frames";
 import {
   formatUniversityCompact,
   formatUniversityDisplay,
@@ -78,7 +76,6 @@ import type {
   DirectoryClipItem,
   DirectoryMember,
   HallOfFameEntry,
-  StoryLeaderboardRow,
   SupportSource,
   ThreeTierLeaderboards,
 } from "@/types/buzz";
@@ -87,138 +84,53 @@ export interface CommunityClientProps {
   leaderboards: ThreeTierLeaderboards;
   directory: DirectoryMember[];
   weekId: string;
-  isOwnerAdmin?: boolean;
 }
 
-interface RankSnapshot {
-  uniRanks: Record<string, number>;
-  bossRanks: Record<string, number>;
-  seasonRanks?: Record<string, number>;
-  lastUniDeltas?: Record<string, number>;
-  lastBossDeltas?: Record<string, number>;
-  lastSeasonDeltas?: Record<string, number>;
-}
+type RankShiftSection = "uniWeekly" | "bossWeekly" | "uniSeason";
 
-type ArrowSectionKey = "uniThrone" | "uniTable" | "bossWeekly" | "uniSeason";
-
-function readRankSnapshot(uid: string): RankSnapshot | null {
-  if (typeof window === "undefined" || !uid) return null;
-  const key = `gsa_buzz_rank_snap_v1:${uid}`;
-  try {
-    const raw = window.localStorage.getItem(key);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<RankSnapshot>;
-      if (parsed && typeof parsed === "object") {
-        return {
-          uniRanks: parsed.uniRanks ?? {},
-          bossRanks: parsed.bossRanks ?? {},
-          seasonRanks: parsed.seasonRanks ?? {},
-          lastUniDeltas: parsed.lastUniDeltas ?? {},
-          lastBossDeltas: parsed.lastBossDeltas ?? {},
-          lastSeasonDeltas: parsed.lastSeasonDeltas ?? {},
-        };
+function RankShiftBadge({
+  delta,
+  visible,
+  locale,
+}: {
+  delta: number | undefined;
+  visible: boolean;
+  locale: "th" | "en";
+}) {
+  if (!visible || !delta) return null;
+  const movedUp = delta > 0;
+  return (
+    <span
+      className={`tabular-nums inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
+        movedUp
+          ? "bg-secondary-container text-on-secondary-container"
+          : "bg-error-container text-error"
+      }`}
+      aria-label={
+        locale === "th"
+          ? `อันดับ${movedUp ? "ขึ้น" : "ลง"} ${Math.abs(delta)} อันดับ`
+          : `Moved ${movedUp ? "up" : "down"} ${Math.abs(delta)} rank${Math.abs(delta) === 1 ? "" : "s"}`
       }
-    }
-  } catch {
-    // fallback to cookie
-  }
-  try {
-    const cookieKey = `gsa_rs_${uid.slice(0, 8)}=`;
-    const match = document.cookie
-      .split("; ")
-      .find((row) => row.startsWith(cookieKey));
-    if (match) {
-      const parsed = JSON.parse(
-        decodeURIComponent(match.slice(cookieKey.length)),
-      ) as Partial<RankSnapshot>;
-      if (parsed && typeof parsed === "object") {
-        return {
-          uniRanks: parsed.uniRanks ?? {},
-          bossRanks: parsed.bossRanks ?? {},
-          seasonRanks: parsed.seasonRanks ?? {},
-          lastUniDeltas: parsed.lastUniDeltas ?? {},
-          lastBossDeltas: parsed.lastBossDeltas ?? {},
-          lastSeasonDeltas: parsed.lastSeasonDeltas ?? {},
-        };
-      }
-    }
-  } catch {
-    // ignore
-  }
-  return null;
-}
-
-function writeRankSnapshot(uid: string, snap: RankSnapshot): void {
-  if (typeof window === "undefined" || !uid) return;
-  const key = `gsa_buzz_rank_snap_v1:${uid}`;
-  try {
-    window.localStorage.setItem(key, JSON.stringify(snap));
-  } catch {
-    // ignore
-  }
-  try {
-    const compact: RankSnapshot = {
-      uniRanks: Object.fromEntries(Object.entries(snap.uniRanks).slice(0, 15)),
-      bossRanks: Object.fromEntries(Object.entries(snap.bossRanks).slice(0, 15)),
-      seasonRanks: snap.seasonRanks
-        ? Object.fromEntries(Object.entries(snap.seasonRanks).slice(0, 15))
-        : {},
-      lastUniDeltas: snap.lastUniDeltas
-        ? Object.fromEntries(Object.entries(snap.lastUniDeltas).slice(0, 10))
-        : {},
-      lastBossDeltas: snap.lastBossDeltas
-        ? Object.fromEntries(Object.entries(snap.lastBossDeltas).slice(0, 10))
-        : {},
-      lastSeasonDeltas: snap.lastSeasonDeltas
-        ? Object.fromEntries(Object.entries(snap.lastSeasonDeltas).slice(0, 10))
-        : {},
-    };
-    const encoded = encodeURIComponent(JSON.stringify(compact));
-    if (encoded.length < 3400) {
-      document.cookie = `gsa_rs_${uid.slice(0, 8)}=${encoded}; path=/; max-age=2592000; SameSite=Lax`;
-    }
-  } catch {
-    // ignore
-  }
-}
-
-function getPodiumTheme(rank: number) {
-  if (rank === 1) {
-    return {
-      cardClass: "border-[#FBBC04] bg-[#FEF7E0] text-[#451A03]",
-      badgeClass: "bg-[#FBBC04] text-[#451A03]",
-      avatarColor: "#FBBC04",
-      avatarInk: "#451A03",
-    };
-  }
-  if (rank === 2) {
-    return {
-      cardClass: "border-[#CBD5E1] bg-[#FFFFFF] text-[#0F172A]",
-      badgeClass: "bg-[#F1F5F9] text-[#0F172A]",
-      avatarColor: "#E2E8F0",
-      avatarInk: "#0F172A",
-    };
-  }
-  return {
-    cardClass: "border-[#E2E8F0] bg-[#FFFFFF] text-[#0F172A]",
-    badgeClass: "bg-[#F1F5F9] text-[#475569]",
-    avatarColor: "#F1F5F9",
-    avatarInk: "#475569",
-  };
+    >
+      {movedUp ? (
+        <ArrowUp className="h-3 w-3" aria-hidden="true" />
+      ) : (
+        <ArrowDown className="h-3 w-3" aria-hidden="true" />
+      )}
+      {movedUp ? "+" : ""}{delta}
+    </span>
+  );
 }
 
 export function CommunityClient({
   leaderboards,
   directory,
-  isOwnerAdmin = false,
 }: CommunityClientProps) {
   const { locale, t } = useLocale();
   const isTh = locale === "th";
   const {
     profile,
-    prestige,
     equippedFrame,
-    pinnedBadgeIds,
     myClips,
     wallet,
     setWallet,
@@ -231,45 +143,24 @@ export function CommunityClient({
     refreshAppData,
   } = useAppShell();
 
-  const [activeTab, setActiveTab] = useState<
-    "live" | "hall-of-fame" | "season" | "directory"
-  >("live");
   const [searchQuery, setSearchQuery] = useState("");
+  const [showFullStandings, setShowFullStandings] = useState(false);
   const [selectedUniversity, setSelectedUniversity] = useState<string>("ALL");
-  const [showAllUniversities, setShowAllUniversities] = useState(false);
 
-  // Change-only Rank-Shift FLIP Animation state (never replays on refresh when ranks are unchanged)
-  const [uniRankDeltas, setUniRankDeltas] = useState<Record<string, number>>({});
-  const [bossRankDeltas, setBossRankDeltas] = useState<Record<string, number>>({});
-  const [seasonRankDeltas, setSeasonRankDeltas] = useState<Record<string, number>>(
-    {},
-  );
-  const [flipPhase, setFlipPhase] = useState<"idle" | "offset" | "settling">("idle");
-  const [rankUpNotice, setRankUpNotice] = useState<{
-    kind: "UNIVERSITY" | "LEADERBOARD";
-    label: string;
-    fromRank: number;
-    toRank: number;
-  } | null>(null);
-
-  // Live leaderboards & Hall of Fame state (supports immediate update after Owner edits)
-  const [liveLeaderboards, setLiveLeaderboards] =
-    useState<ThreeTierLeaderboards>(leaderboards);
+  // Local Hall of Fame state (supports immediate update after admin backfill)
   const [hallOfFame, setHallOfFame] = useState<HallOfFameEntry[]>(
     leaderboards.weeklyHallOfFame,
   );
-  const [ownerModalOpen, setOwnerModalOpen] = useState(false);
-  const [ownerModalTab, setOwnerModalTab] = useState<
-    "universities" | "users" | "week-hof" | "overrides"
-  >("universities");
-  const [ownerEditHof, setOwnerEditHof] = useState<HallOfFameEntry | null>(
-    null,
-  );
-
-  useEffect(() => {
-    setLiveLeaderboards(leaderboards);
-    setHallOfFame(leaderboards.weeklyHallOfFame);
-  }, [leaderboards]);
+  const [showBackfillForm, setShowBackfillForm] = useState(false);
+  const [backfillWeek, setBackfillWeek] = useState("1");
+  const [backfillBossGsa, setBackfillBossGsa] = useState("");
+  const [backfillBossName, setBackfillBossName] = useState("");
+  const [backfillBossUni, setBackfillBossUni] = useState("");
+  const [backfillBossHoney, setBackfillBossHoney] = useState("20");
+  const [backfillTopUni, setBackfillTopUni] = useState("");
+  const [backfillTopUniPts, setBackfillTopUniPts] = useState("500");
+  const [backfillSecret, setBackfillSecret] = useState("");
+  const [isSavingHof, setIsSavingHof] = useState(false);
 
   // Full Ambassador Profile Modal + Directory clips lookup
   const [selectedMember, setSelectedMember] = useState<DirectoryMember | null>(
@@ -281,271 +172,106 @@ export function CommunityClient({
   const [loadingClipsUid, setLoadingClipsUid] = useState<string | null>(null);
   const [selectedDirectoryBuzz, setSelectedDirectoryBuzz] = useState<{
     clip: ClipItem;
-    watchDurationSec: number;
+    watchSessionId: string;
     source: SupportSource;
   } | null>(null);
+  const [myPinnedBadgeIds, setMyPinnedBadgeIds] = useState<string[]>([]);
   const [cheerVersion, setCheerVersion] = useState(0);
+  const [cheeredTodayUids, setCheeredTodayUids] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const [cheerAllPending, setCheerAllPending] = useState(false);
+  const [visibleRankSections, setVisibleRankSections] = useState<
+    Partial<Record<RankShiftSection, boolean>>
+  >({});
+  const rankShiftTimers = useRef<Partial<Record<RankShiftSection, number>>>({});
+
+  const rankDeltasBySection: Record<RankShiftSection, Record<string, number>> = {
+    uniWeekly: leaderboards.liveWeeklyArena.recentUniDeltas ?? {},
+    bossWeekly: leaderboards.liveWeeklyArena.recentBossDeltas ?? {},
+    uniSeason: leaderboards.recentSeasonDeltas ?? {},
+  };
+
+  useEffect(
+    () => () => {
+      Object.values(rankShiftTimers.current).forEach((timer) => {
+        if (timer) window.clearTimeout(timer);
+      });
+    },
+    [],
+  );
+
+  const revealRankShifts = (section: RankShiftSection) => {
+    const currentTimer = rankShiftTimers.current[section];
+    if (currentTimer) window.clearTimeout(currentTimer);
+    setVisibleRankSections((current) => ({ ...current, [section]: true }));
+    rankShiftTimers.current[section] = window.setTimeout(() => {
+      setVisibleRankSections((current) => ({ ...current, [section]: false }));
+      delete rankShiftTimers.current[section];
+    }, 5000);
+  };
+
+  const renderRankShiftPeek = (
+    section: RankShiftSection,
+    extraClassName = "",
+  ) => {
+    const hasShifts = Object.values(rankDeltasBySection[section]).some(Boolean);
+    if (!hasShifts) {
+      return (
+        <span
+          className={`thai-safe inline-flex h-11 items-center justify-center whitespace-nowrap rounded-full bg-surface-container px-3.5 text-xs font-medium text-on-surface-variant ${extraClassName}`}
+        >
+          {isTh ? "อันดับคงที่" : "No shifts"}
+        </span>
+      );
+    }
+    return (
+      <button
+        type="button"
+        onClick={() => revealRankShifts(section)}
+        aria-label={
+          isTh
+            ? "แตะเพื่อดูอันดับที่เปลี่ยนใน 5 วินาที"
+            : "Reveal recent rank changes for 5 seconds"
+        }
+        className={`m3e-morph-pill thai-safe inline-flex h-11 min-w-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+          visibleRankSections[section]
+            ? "bg-secondary-container text-on-secondary-container"
+            : "bg-surface-container text-on-surface hover:bg-surface-container-high"
+        } ${extraClassName}`}
+      >
+        <ArrowUpDown className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+        <span className="truncate">
+          {visibleRankSections[section] ? (
+            isTh ? "กำลังแสดง" : "Showing"
+          ) : isTh ? (
+            <>
+              อันดับขยับ<span className="hidden sm:inline"> · 5 วิ</span>
+            </>
+          ) : (
+            <>
+              Shifts<span className="hidden sm:inline"> · 5s</span>
+            </>
+          )}
+        </span>
+      </button>
+    );
+  };
+
+  useEffect(() => {
+    setMyPinnedBadgeIds(profile.pinned_badge_ids ?? []);
+  }, [profile.uid, profile.pinned_badge_ids]);
+
+  useEffect(() => {
+    setCheeredTodayUids(new Set(profile.cheered_today_uids ?? []));
+  }, [profile.uid, profile.cheered_today_uids]);
 
   const countdown = useMemo(() => getBangkokWeekCountdown(), []);
   const isDailyCapped = false;
 
   const { topBosses, topUniversities: serverTopUniversities } =
-    liveLeaderboards.liveWeeklyArena;
-  const seasonGrandRanking = liveLeaderboards.seasonGrandRanking;
-  const topUniversities = useMemo(
-    () =>
-      mergeUniversitiesWithLocalPoints(
-        profile.uid,
-        profile.university,
-        serverTopUniversities,
-      ),
-    [profile.uid, profile.university, serverTopUniversities],
-  );
-
-  // Independent per-section 5-second inline green/red rank-shift arrows (▲+X / ▼-X):
-  // Tapping any leaderboard table reveals arrows ONLY for that specific table — never all at once!
-  const [visibleArrowSections, setVisibleArrowSections] = useState<
-    Record<ArrowSectionKey, boolean>
-  >({
-    uniThrone: false,
-    uniTable: false,
-    bossWeekly: false,
-    uniSeason: false,
-  });
-  const [quietCheckSections, setQuietCheckSections] = useState<
-    Record<ArrowSectionKey, boolean>
-  >({
-    uniThrone: false,
-    uniTable: false,
-    bossWeekly: false,
-    uniSeason: false,
-  });
-  const arrowTimersRef = useRef<Partial<Record<ArrowSectionKey, number>>>({});
-  const quietTimersRef = useRef<Partial<Record<ArrowSectionKey, number>>>({});
-
-  const revealSectionArrows = useCallback(
-    (section: ArrowSectionKey, hasDeltas: boolean, showQuietHint = true) => {
-      const existingArrowTimer = arrowTimersRef.current[section];
-      if (existingArrowTimer !== undefined) {
-        window.clearTimeout(existingArrowTimer);
-        delete arrowTimersRef.current[section];
-      }
-      const existingQuietTimer = quietTimersRef.current[section];
-      if (existingQuietTimer !== undefined) {
-        window.clearTimeout(existingQuietTimer);
-        delete quietTimersRef.current[section];
-      }
-
-      if (hasDeltas) {
-        setQuietCheckSections((prev) =>
-          prev[section] ? { ...prev, [section]: false } : prev,
-        );
-        setVisibleArrowSections((prev) => ({ ...prev, [section]: true }));
-        arrowTimersRef.current[section] = window.setTimeout(() => {
-          setVisibleArrowSections((prev) => ({ ...prev, [section]: false }));
-          delete arrowTimersRef.current[section];
-        }, 5000);
-      } else if (showQuietHint) {
-        setVisibleArrowSections((prev) =>
-          prev[section] ? { ...prev, [section]: false } : prev,
-        );
-        setQuietCheckSections((prev) => ({ ...prev, [section]: true }));
-        quietTimersRef.current[section] = window.setTimeout(() => {
-          setQuietCheckSections((prev) => ({ ...prev, [section]: false }));
-          delete quietTimersRef.current[section];
-        }, 2500);
-      }
-    },
-    [],
-  );
-
-  useEffect(() => {
-    const arrowTimers = arrowTimersRef.current;
-    const quietTimers = quietTimersRef.current;
-    return () => {
-      for (const id of Object.values(arrowTimers)) {
-        if (typeof id === "number") window.clearTimeout(id);
-      }
-      for (const id of Object.values(quietTimers)) {
-        if (typeof id === "number") window.clearTimeout(id);
-      }
-    };
-  }, []);
-
-  // Auto-peek Season arrows for 5s when opening the Season tab if Season shifts exist
-  useEffect(() => {
-    if (activeTab === "season" && Object.keys(seasonRankDeltas).length > 0) {
-      revealSectionArrows("uniSeason", true, false);
-    }
-  }, [activeTab, seasonRankDeltas, revealSectionArrows]);
-
-  // Detect real rank changes since user's last visit (cookie + localStorage) independently per table.
-  // Plays FLIP slide animation ONLY when ranks genuinely shifted; never replays on refresh.
-  useEffect(() => {
-    if (
-      !profile.uid ||
-      (topUniversities.length === 0 &&
-        topBosses.length === 0 &&
-        seasonGrandRanking.length === 0)
-    ) {
-      return;
-    }
-    const prevSnap = readRankSnapshot(profile.uid);
-    const currentSnapBase: RankSnapshot = {
-      uniRanks: Object.fromEntries(
-        topUniversities.map((u) => [u.university, u.rank]),
-      ),
-      bossRanks: Object.fromEntries(topBosses.map((b) => [b.uid, b.rank])),
-      seasonRanks: Object.fromEntries(
-        seasonGrandRanking.map((s) => [s.university, s.rank]),
-      ),
-    };
-
-    const serverUniDeltas =
-      liveLeaderboards.liveWeeklyArena.recentUniDeltas ?? {};
-    const serverBossDeltas =
-      liveLeaderboards.liveWeeklyArena.recentBossDeltas ?? {};
-    const serverSeasonDeltas = liveLeaderboards.recentSeasonDeltas ?? {};
-
-    if (!prevSnap) {
-      writeRankSnapshot(profile.uid, {
-        ...currentSnapBase,
-        lastUniDeltas: serverUniDeltas,
-        lastBossDeltas: serverBossDeltas,
-        lastSeasonDeltas: serverSeasonDeltas,
-      });
-      setUniRankDeltas(serverUniDeltas);
-      setBossRankDeltas(serverBossDeltas);
-      setSeasonRankDeltas(serverSeasonDeltas);
-      if (Object.keys(serverUniDeltas).length > 0) {
-        revealSectionArrows("uniThrone", true, false);
-        revealSectionArrows("uniTable", true, false);
-      }
-      if (Object.keys(serverBossDeltas).length > 0) {
-        revealSectionArrows("bossWeekly", true, false);
-      }
-      if (Object.keys(serverSeasonDeltas).length > 0) {
-        revealSectionArrows("uniSeason", true, false);
-      }
-      return;
-    }
-
-    const nextUniDeltas: Record<string, number> = {};
-    const nextBossDeltas: Record<string, number> = {};
-    const nextSeasonDeltas: Record<string, number> = {};
-    let uniChanged = false;
-    let bossChanged = false;
-    let seasonChanged = false;
-
-    for (const u of topUniversities) {
-      const prevRank = prevSnap.uniRanks[u.university];
-      if (typeof prevRank === "number" && prevRank !== u.rank) {
-        nextUniDeltas[u.university] = prevRank - u.rank;
-        uniChanged = true;
-      }
-    }
-    for (const b of topBosses) {
-      const prevRank = prevSnap.bossRanks[b.uid];
-      if (typeof prevRank === "number" && prevRank !== b.rank) {
-        nextBossDeltas[b.uid] = prevRank - b.rank;
-        bossChanged = true;
-      }
-    }
-    for (const s of seasonGrandRanking) {
-      const prevRank = prevSnap.seasonRanks?.[s.university];
-      if (typeof prevRank === "number" && prevRank !== s.rank) {
-        nextSeasonDeltas[s.university] = prevRank - s.rank;
-        seasonChanged = true;
-      }
-    }
-
-    const savedUniDeltas = uniChanged
-      ? nextUniDeltas
-      : Object.keys(prevSnap.lastUniDeltas ?? {}).length > 0
-        ? (prevSnap.lastUniDeltas ?? {})
-        : serverUniDeltas;
-    const savedBossDeltas = bossChanged
-      ? nextBossDeltas
-      : Object.keys(prevSnap.lastBossDeltas ?? {}).length > 0
-        ? (prevSnap.lastBossDeltas ?? {})
-        : serverBossDeltas;
-    const savedSeasonDeltas = seasonChanged
-      ? nextSeasonDeltas
-      : Object.keys(prevSnap.lastSeasonDeltas ?? {}).length > 0
-        ? (prevSnap.lastSeasonDeltas ?? {})
-        : serverSeasonDeltas;
-
-    // Persist latest snapshot + independent per-table deltas immediately
-    writeRankSnapshot(profile.uid, {
-      ...currentSnapBase,
-      lastUniDeltas: savedUniDeltas,
-      lastBossDeltas: savedBossDeltas,
-      lastSeasonDeltas: savedSeasonDeltas,
-    });
-
-    setUniRankDeltas(savedUniDeltas);
-    setBossRankDeltas(savedBossDeltas);
-    setSeasonRankDeltas(savedSeasonDeltas);
-
-    // Auto-show for 5s on entry ONLY for sections that have recorded shifts
-    if (Object.keys(savedUniDeltas).length > 0) {
-      revealSectionArrows("uniThrone", true, false);
-      revealSectionArrows("uniTable", true, false);
-    }
-    if (Object.keys(savedBossDeltas).length > 0) {
-      revealSectionArrows("bossWeekly", true, false);
-    }
-    if (Object.keys(savedSeasonDeltas).length > 0) {
-      revealSectionArrows("uniSeason", true, false);
-    }
-
-    const changed = uniChanged || bossChanged;
-    if (!changed) return;
-
-    // Check if user's own university or personal rank climbed
-    const myUni = topUniversities.find((u) => u.is_my_university);
-    const myBoss = topBosses.find((b) => b.is_self);
-    if (myUni && (nextUniDeltas[myUni.university] ?? 0) > 0) {
-      const delta = nextUniDeltas[myUni.university];
-      setRankUpNotice({
-        kind: "UNIVERSITY",
-        label:
-          formatUniversityCompact(myUni.university, locale) || myUni.university,
-        fromRank: myUni.rank + delta,
-        toRank: myUni.rank,
-      });
-    } else if (myBoss && (nextBossDeltas[myBoss.uid] ?? 0) > 0) {
-      const delta = nextBossDeltas[myBoss.uid];
-      setRankUpNotice({
-        kind: "LEADERBOARD",
-        label: myBoss.nickname,
-        fromRank: myBoss.rank + delta,
-        toRank: myBoss.rank,
-      });
-    }
-
-    const reducedMotion =
-      typeof window !== "undefined" &&
-      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    if (reducedMotion) return;
-
-    setFlipPhase("offset");
-    const raf1 = window.requestAnimationFrame(() => {
-      window.requestAnimationFrame(() => {
-        setFlipPhase("settling");
-      });
-    });
-    const doneTimer = window.setTimeout(() => {
-      setFlipPhase("idle");
-    }, 1100);
-
-    return () => {
-      window.cancelAnimationFrame(raf1);
-      window.clearTimeout(doneTimer);
-    };
-    // Run once per session load / profile change against stored snapshot
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profile.uid]);
+    leaderboards.liveWeeklyArena;
+  const topUniversities = serverTopUniversities;
   const rivalAlert = useMemo(
     () => computeRivalAlert(topUniversities, profile.university),
     [topUniversities, profile.university],
@@ -554,7 +280,8 @@ export function CommunityClient({
     () => shadowClips.filter((c) => !c.claimed_by_uid),
     [shadowClips],
   );
-  const campaignWeek = liveLeaderboards.currentCampaignWeek;
+  const seasonGrandRanking = leaderboards.seasonGrandRanking;
+  const campaignWeek = leaderboards.currentCampaignWeek;
 
   const directoryAvatarByUid = useMemo(() => {
     const map = new Map<string, string | null>();
@@ -569,60 +296,30 @@ export function CommunityClient({
     return map;
   }, [directory, profile.uid, profile.avatar_url]);
 
-  const frameByUid = useMemo(() => {
+  const directoryFrameByUid = useMemo(() => {
     const map = new Map<string, AvatarFrameId>();
     for (const m of directory) {
-      if (m.uid && m.avatar_frame && m.avatar_frame !== "none") {
-        map.set(m.uid, m.avatar_frame as AvatarFrameId);
-      }
-    }
-    for (const b of topBosses) {
-      if (b.uid && b.avatar_frame && b.avatar_frame !== "none") {
-        map.set(b.uid, b.avatar_frame as AvatarFrameId);
+      if (m.uid && m.avatar_frame) {
+        map.set(m.uid, sanitizeAvatarFrameId(m.avatar_frame));
       }
     }
     if (profile.uid) {
       map.set(profile.uid, equippedFrame);
     }
     return map;
-  }, [directory, topBosses, profile.uid, equippedFrame]);
+  }, [directory, profile.uid, equippedFrame]);
 
-  const seatByUid = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const m of directory) {
-      if (m.uid && typeof m.founding_seat_number === "number") {
-        map.set(m.uid, m.founding_seat_number);
-      }
-    }
-    for (const b of topBosses) {
-      if (b.uid && typeof b.founding_seat_number === "number") {
-        map.set(b.uid, b.founding_seat_number);
-      }
-    }
-    if (profile.uid && typeof prestige.foundingSeatNumber === "number") {
-      map.set(profile.uid, prestige.foundingSeatNumber);
-    }
-    return map;
-  }, [directory, topBosses, profile.uid, prestige.foundingSeatNumber]);
-
-  const resolveFrame = (
+  const resolveAvatarFrame = (
     uid: string | null | undefined,
-    direct?: string | null,
+    rawFrame?: string | null,
   ): AvatarFrameId => {
-    if (uid && uid === profile.uid) return equippedFrame;
-    if (direct && direct !== "none") return direct as AvatarFrameId;
-    return (uid ? frameByUid.get(uid) : undefined) ?? "none";
-  };
-
-  const resolveSeatNumber = (
-    uid: string | null | undefined,
-    direct?: number | null,
-  ): number | null => {
-    if (typeof direct === "number" && direct >= 1 && direct <= 100) return direct;
-    if (uid && uid === profile.uid && typeof prestige.foundingSeatNumber === "number") {
-      return prestige.foundingSeatNumber;
+    if (uid && uid === profile.uid) {
+      return equippedFrame;
     }
-    return (uid ? seatByUid.get(uid) : null) ?? null;
+    const direct = sanitizeAvatarFrameId(rawFrame);
+    if (direct !== "none") return direct;
+    if (uid) return directoryFrameByUid.get(uid) ?? "none";
+    return "none";
   };
 
   const resolveAvatarUrl = (
@@ -637,40 +334,17 @@ export function CommunityClient({
     return null;
   };
 
-  const pinnedBadgesByUid = useMemo(() => {
-    const map = new Map<string, string[]>();
-    for (const m of directory) {
-      if (m.uid && Array.isArray(m.pinned_badge_ids) && m.pinned_badge_ids.length > 0) {
-        map.set(m.uid, m.pinned_badge_ids);
-      }
-    }
-    for (const b of topBosses) {
-      if (b.uid && Array.isArray(b.pinned_badge_ids) && b.pinned_badge_ids.length > 0) {
-        map.set(b.uid, b.pinned_badge_ids);
-      }
-    }
-    if (profile.uid) {
-      if (pinnedBadgeIds.length > 0) {
-        map.set(profile.uid, pinnedBadgeIds);
-      } else {
-        map.delete(profile.uid);
-      }
-    }
-    return map;
-  }, [directory, topBosses, profile.uid, pinnedBadgeIds]);
-
-  // Only show badges the member explicitly pinned — never force badges onto users who prefer a clean look!
   const resolveMemberBadges = (
     uid: string,
-    stats?: { totalSupports: number; weeklyPoints?: number; weeklyHoney?: number },
+    stats: { totalSupports: number; weeklyPoints?: number; weeklyHoney?: number },
   ): AchievementDefinition[] => {
-    void stats;
-    const serverPinned = pinnedBadgesByUid.get(uid);
-    if (!serverPinned || serverPinned.length === 0) return [];
-    return serverPinned
-      .map((id) => getAchievementById(id))
-      .filter((b): b is AchievementDefinition => Boolean(b))
-      .slice(0, 3);
+    if (uid === profile.uid && myPinnedBadgeIds.length > 0) {
+      const pinned = myPinnedBadgeIds
+        .map((id) => getAchievementById(id))
+        .filter((b): b is AchievementDefinition => Boolean(b));
+      if (pinned.length > 0) return pinned.slice(0, 3);
+    }
+    return computePublicShowcaseBadges(stats);
   };
 
   const topThreeBosses = useMemo(
@@ -723,14 +397,6 @@ export function CommunityClient({
     });
   }, [directory, searchQuery, selectedUniversity]);
 
-  const handleTabsChange = (e: Event) => {
-    const idx = (e.currentTarget as M3eTabsElement).selectedIndex;
-    if (idx === 1) setActiveTab("hall-of-fame");
-    else if (idx === 2) setActiveTab("season");
-    else if (idx === 3) setActiveTab("directory");
-    else setActiveTab("live");
-  };
-
   const handleUniversityFilterChange = (e: Event) => {
     const val = (e.currentTarget as M3eFilterChipSetElement).value;
     if (typeof val === "string" && val.length > 0) {
@@ -744,13 +410,78 @@ export function CommunityClient({
     if (e.nativeEvent.isComposing || e.keyCode === 229) return;
   };
 
-  const openOwnerManager = (
-    tab: "universities" | "users" | "week-hof" | "overrides" = "universities",
-    editHof: HallOfFameEntry | null = null,
-  ) => {
-    setOwnerModalTab(tab);
-    setOwnerEditHof(editHof);
-    setOwnerModalOpen(true);
+  const handleBackfillSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (isSavingHof) return;
+
+    setIsSavingHof(true);
+    const toastId = toast.loading(
+      locale === "th" ? "กำลังบันทึกทำเนียบแชมป์..." : "Saving champion record...",
+    );
+
+    try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (backfillSecret.trim()) {
+        headers["x-admin-secret"] = backfillSecret.trim();
+      }
+
+      const res = await fetch("/api/admin/hall-of-fame", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          action: "upsert",
+          week_number: Number(backfillWeek),
+          boss_gsa_id: backfillBossGsa.trim(),
+          boss_nickname: backfillBossName.trim(),
+          boss_university: backfillBossUni.trim(),
+          boss_honey_earned: Number(backfillBossHoney),
+          top_university: backfillTopUni.trim(),
+          top_university_buzz_more: Number(backfillTopUniPts),
+        }),
+      });
+      const json = (await res.json()) as {
+        ok: boolean;
+        data?: HallOfFameEntry;
+        error?: string;
+      };
+
+      if (!res.ok || !json.ok || !json.data) {
+        toast.update(toastId, {
+          type: "error",
+          title: json.error ?? "Failed to save Hall of Fame entry",
+          duration: 5500,
+        });
+        setIsSavingHof(false);
+        return;
+      }
+
+      const saved = json.data;
+      setHallOfFame((prev) =>
+        [...prev.filter((h) => h.week_number !== saved.week_number), saved].sort(
+          (a, b) => a.week_number - b.week_number,
+        ),
+      );
+      toast.update(toastId, {
+        type: "success",
+        title: `Week ${saved.week_number} Hall of Fame saved`,
+        duration: 4000,
+      });
+      setBackfillBossGsa("");
+      setBackfillBossName("");
+      setBackfillBossUni("");
+      setBackfillTopUni("");
+      refreshAppData();
+    } catch {
+      toast.update(toastId, {
+        type: "error",
+        title: "Network error while saving Hall of Fame entry",
+        duration: 5000,
+      });
+    } finally {
+      setIsSavingHof(false);
+    }
   };
 
   const handleOpenMemberProfile = async (member: DirectoryMember) => {
@@ -782,13 +513,55 @@ export function CommunityClient({
     }));
   };
 
-  const [cheeringAll, setCheeringAll] = useState(false);
-  const [cheeringUid, setCheeringUid] = useState<string | null>(null);
+  const handleSendCheers = async (targetUids: string[], recipientLabel: string) => {
+    if (cheerAllPending) return;
+    setCheerAllPending(true);
+    try {
+      const response = await fetch("/api/cheer", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ targetUids }),
+      });
+      const result = (await response.json()) as {
+        ok?: boolean;
+        error?: string;
+        newlyCheeredCount?: number;
+        senderPointsAwarded?: number;
+        cheeredTodayUids?: string[];
+      };
+      if (!response.ok || !result.ok) {
+        showToast(result.error ?? (isTh ? "ส่งกำลังใจไม่สำเร็จ" : "Unable to send cheers"), "error");
+        return;
+      }
+      setCheeredTodayUids(new Set(result.cheeredTodayUids ?? []));
+      setCheerVersion((version) => version + 1);
+      if ((result.senderPointsAwarded ?? 0) > 0) {
+        setWallet((prev) => ({
+          ...prev,
+          weekly_buzz_more: prev.weekly_buzz_more + (result.senderPointsAwarded ?? 0),
+          season_buzz_more: prev.season_buzz_more + (result.senderPointsAwarded ?? 0),
+        }));
+      }
+      refreshHabitState();
+      await refreshAppData();
+      showToast(
+        result.newlyCheeredCount
+        ? (isTh
+              ? `ส่งกำลังใจให้ ${recipientLabel} แล้ว${result.senderPointsAwarded ? ` · +${result.senderPointsAwarded} แต้ม` : ""}`
+              : `Cheered ${recipientLabel}${result.senderPointsAwarded ? ` · +${result.senderPointsAwarded} pts` : ""}`)
+          : (isTh ? "ส่งกำลังใจให้ทุกคนแล้ววันนี้" : "Everyone has already received your cheer today"),
+        "success",
+      );
+    } catch {
+      showToast(isTh ? "เชื่อมต่อไม่สำเร็จ ลองอีกครั้ง" : "Network error. Please try again.", "error");
+    } finally {
+      setCheerAllPending(false);
+    }
+  };
 
-  const handleCheerMember = async (member: DirectoryMember) => {
-    if (member.uid === profile.uid || cheeringUid) return;
-    const alreadyLocal = hasCheeredFriendToday(profile.uid, member.uid);
-    if (alreadyLocal) {
+  const handleCheerMember = (member: DirectoryMember) => {
+    if (member.uid === profile.uid) return;
+    if (cheeredTodayUids.has(member.uid)) {
       showToast(
         isTh
           ? `คุณส่งกำลังใจให้ ${member.nickname} ไปแล้ววันนี้`
@@ -797,127 +570,7 @@ export function CommunityClient({
       );
       return;
     }
-
-    setCheeringUid(member.uid);
-    try {
-      const res = await fetch("/api/cheer", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ targetUids: [member.uid] }),
-      });
-      const json = (await res.json().catch(() => ({}))) as {
-        ok?: boolean;
-        newlyCheeredCount?: number;
-        senderPointsAwarded?: number;
-      };
-      recordCheerFriend(profile.uid, member.uid, profile.university);
-      setCheerVersion((v) => v + 1);
-
-      const awarded = Number(json.senderPointsAwarded ?? 0);
-      if (awarded > 0) {
-        setWallet((prev) => ({
-          ...prev,
-          weekly_buzz_more: prev.weekly_buzz_more + awarded,
-          season_buzz_more: prev.season_buzz_more + awarded,
-        }));
-      }
-      refreshHabitState();
-      refreshAppData();
-      showToast(
-        isTh
-          ? awarded > 0
-            ? `ส่งกำลังใจให้ ${member.nickname} แล้ว! คุณได้ +${awarded} แต้ม · เพื่อนได้ +3 แต้ม & ปุ๋ยต้นไม้ในกล่องจดหมาย!`
-            : `ส่งกำลังใจให้ ${member.nickname} แล้ว! เพื่อนได้ +3 แต้ม & ปุ๋ยต้นไม้ในกล่องจดหมาย!`
-          : awarded > 0
-            ? `Cheered ${member.nickname}! +${awarded} pts for you · +3 pts & Tree fertilizer sent to their Inbox!`
-            : `Cheered ${member.nickname}! +3 pts & Tree fertilizer sent to their Inbox!`,
-        "success",
-      );
-    } catch {
-      showToast(
-        isTh ? "ส่งกำลังใจไม่สำเร็จ ลองใหม่อีกครั้ง" : "Could not send cheer right now",
-        "error",
-      );
-    } finally {
-      setCheeringUid(null);
-    }
-  };
-
-  const handleCheerAll = async () => {
-    if (cheeringAll) return;
-    const candidates = directory.filter(
-      (m) =>
-        m.uid &&
-        m.uid !== profile.uid &&
-        !hasCheeredFriendToday(profile.uid, m.uid),
-    );
-    if (candidates.length === 0) {
-      showToast(
-        isTh
-          ? "คุณส่งกำลังใจให้เพื่อนทุกคนครบแล้ววันนี้ 💛 พรุ่งนี้มาส่งใหม่นะ!"
-          : "You already cheered everyone today 💛 Come back tomorrow!",
-        "info",
-      );
-      return;
-    }
-
-    setCheeringAll(true);
-    try {
-      const targetUids = candidates.map((m) => m.uid);
-      const res = await fetch("/api/cheer", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ targetUids }),
-      });
-      const json = (await res.json().catch(() => ({}))) as {
-        ok?: boolean;
-        newlyCheeredCount?: number;
-        senderPointsAwarded?: number;
-      };
-
-      if (!json.ok) {
-        showToast(
-          isTh ? "ส่งกำลังใจไม่สำเร็จ ลองใหม่อีกครั้ง" : "Unable to send cheers right now",
-          "error",
-        );
-        return;
-      }
-
-      for (const uid of targetUids) {
-        recordCheerFriend(profile.uid, uid, profile.university);
-      }
-      setCheerVersion((v) => v + 1);
-
-      const count = Number(json.newlyCheeredCount ?? targetUids.length);
-      const awarded = Number(json.senderPointsAwarded ?? 0);
-      if (awarded > 0) {
-        setWallet((prev) => ({
-          ...prev,
-          weekly_buzz_more: prev.weekly_buzz_more + awarded,
-          season_buzz_more: prev.season_buzz_more + awarded,
-        }));
-      }
-      refreshHabitState();
-      refreshAppData();
-
-      showToast(
-        isTh
-          ? `ส่งกำลังใจให้เพื่อนทั้งรุ่น ${count} คนสำเร็จ! ${
-              awarded > 0 ? `คุณได้ +${awarded} แต้มทันที · ` : ""
-            }ทุกคนได้รับ +3 แต้ม & ปุ๋ยรดน้ำต้นไม้ในกล่องจดหมาย 💛🌳`
-          : `Cheered all ${count} peers! ${
-              awarded > 0 ? `+${awarded} pts for you · ` : ""
-            }Everyone received +3 pts & Tree fertilizer in their Inbox 💛🌳`,
-        "success",
-      );
-    } catch {
-      showToast(
-        isTh ? "ส่งกำลังใจไม่สำเร็จ ลองใหม่อีกครั้ง" : "Unable to send cheers right now",
-        "error",
-      );
-    } finally {
-      setCheeringAll(false);
-    }
+    void handleSendCheers([member.uid], member.nickname);
   };
 
   const handleDirectoryBuzzConfirmed = (
@@ -931,10 +584,8 @@ export function CommunityClient({
       daily_buzz_count: result.daily_buzz_count,
       daily_buzz_limit: result.daily_buzz_limit,
       weekly_buzz_earned: result.weekly_support_count,
-      weekly_buzz_more:
-        result.weekly_buzz_more || prev.weekly_buzz_more + result.buzz_more_awarded,
-      season_buzz_more:
-        result.season_buzz_more || prev.season_buzz_more + result.buzz_more_awarded,
+      weekly_buzz_more: result.weekly_buzz_more,
+      season_buzz_more: result.season_buzz_more,
       backlog_unlocked: result.weekly_support_count >= 1,
     }));
 
@@ -952,966 +603,331 @@ export function CommunityClient({
     });
 
     const bonusLabel = result.is_retro_bonus
-      ? `+${result.buzz_more_awarded} Buzz More (1.5x Retro!)`
+      ? `+${result.buzz_more_awarded} Buzz More (1.5x Retro)`
       : `+${result.buzz_more_awarded} Buzz More`;
     showToast(`${t.hub.buzzToastDone} · ${bonusLabel}`, "success");
     refreshAppData();
   };
 
   return (
-    <div className="flex flex-col gap-5 pb-8">
-      {/* Page Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <M3eHeading
-            variant="headline"
-            size="small"
-            emphasized
-            level={1}
-            className="thai-safe text-[#0F172A]"
-          >
-            {t.community.title}
-          </M3eHeading>
-          <p className="thai-safe text-sm text-[#475569]">
-            {t.community.subtitle}
-          </p>
+    <div className={styles.page}>
+      <header className={styles.overview}>
+        <div className={styles.intro}>
+          <h1 className={styles.title}>{t.nav.community}</h1>
+          <p className={styles.subtitle}>{t.community.subtitle}</p>
+          <div className={styles.shortcuts}>
+            <Link href="/tree" className={styles.treeLink}>
+              <TreePine size={20} aria-hidden="true" />
+              <span>Buzz Tree</span>
+              <ArrowUpRight size={17} aria-hidden="true" />
+            </Link>
+            <Link href="/dex" className={styles.dexLink}>
+              <Radar size={20} aria-hidden="true" />
+              <span>Mystery Dex</span>
+              <ArrowUpRight size={17} aria-hidden="true" />
+            </Link>
+          </div>
         </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {isOwnerAdmin ? (
-            <button
-              type="button"
-              onClick={() => openOwnerManager("universities")}
-              className="thai-safe inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#1A73E8] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#1557B0]"
-            >
-              <TableProperties className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
-              <span>
-                {isTh ? "อัปเดตตารางคะแนน (Owner)" : "Update Scoreboard"}
-              </span>
-            </button>
-          ) : null}
-          {liveLeaderboards.lastUpdatedAt ? (
-            <span className="thai-safe inline-flex items-center gap-1 rounded-xl border border-[#34A853]/30 bg-[#E6F4EA] px-2.5 py-2 text-xs font-medium text-[#188038]">
-              <Clock className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
-              <span>
-                {isTh ? "อัปเดตล่าสุด " : "Updated "}
-                {formatRelativeBangkok(liveLeaderboards.lastUpdatedAt, locale)}
-              </span>
-            </span>
-          ) : null}
-          <Link
-            href="/dex"
-            className="taste-btn thai-safe inline-flex items-center gap-1.5 rounded-xl border border-[#1A73E8]/35 bg-[#E8F0FE] px-3 py-2 text-xs font-bold text-[#174EA6] transition-colors hover:bg-[#D2E3FC]"
-          >
-            <Sparkles className="h-3.5 w-3.5 stroke-[2.2]" aria-hidden="true" />
-            <span>{isTh ? "สมุดตามหารุ่น (+30)" : "Mystery Dex (+30)"}</span>
-          </Link>
-          <span className="tabular-nums rounded-xl border border-[#FBBC04]/45 bg-[#FEF7E0] px-3 py-2 text-xs font-semibold text-[#B45309]">
-            Week {campaignWeek} Live · {wallet.weekly_buzz_more} Buzz More
-          </span>
-          <span className="tabular-nums rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] px-3 py-2 text-xs font-medium text-[#0F172A]">
-            {directory.length} {t.community.ambassadorsCountSuffix}
-          </span>
+        <div className={styles.snapshot}>
+          <div className={styles.snapshotLabel}>
+            <span>{isTh ? "สัปดาห์ที่" : "Week"} {campaignWeek}</span>
+            <BuzzBoltIcon className={styles.snapshotIcon} />
+          </div>
+          <p className={styles.score}>{wallet.weekly_buzz_more.toLocaleString(locale)}</p>
+          <p className={styles.scoreCaption}>{isTh ? "Buzz More ของคุณสัปดาห์นี้" : "Your Buzz More this week"}</p>
         </div>
-      </div>
+      </header>
 
       {/* 3-Tier Leaderboard + Ambassador Directory Tabs */}
-      <M3eTabs variant="primary" stretch onChange={handleTabsChange}>
-        <M3eTab selected={activeTab === "live"} htmlFor="panel-live">
+      <M3eTabs className={styles.tabs} variant="secondary" stretch>
+        <M3eTab selected htmlFor="panel-live">
           <Trophy slot="icon" className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
           {locale === "th"
-            ? `Week ${campaignWeek} สด`
-            : `Week ${campaignWeek} Live`}
+            ? `สัปดาห์ ${campaignWeek}`
+            : `Week ${campaignWeek}`}
         </M3eTab>
         <M3eTab
-          selected={activeTab === "hall-of-fame"}
           htmlFor="panel-hall-of-fame"
         >
           <Crown slot="icon" className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
           {locale === "th"
-            ? `แชมป์ W1–W${Math.max(1, campaignWeek - 1)}`
+            ? "แชมป์เก่า"
             : `Hall of Fame`}
         </M3eTab>
-        <M3eTab selected={activeTab === "season"} htmlFor="panel-season">
+        <M3eTab htmlFor="panel-season">
           <Flame slot="icon" className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
           {locale === "th" ? "รวมซีซัน" : "Season War"}
         </M3eTab>
-        <M3eTab selected={activeTab === "directory"} htmlFor="panel-directory">
+        <M3eTab htmlFor="panel-directory">
           <Users slot="icon" className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
-          {t.community.tabDirectory}
+          {isTh ? "สมาชิก" : "Members"}
         </M3eTab>
 
-        {/* TIER 1: Week 7 Live Arena (University Podium First -> Individual Top 10 Bosses) */}
+        {/* TIER 1: Week 7 Live Arena (Bosses + Live University Arena) */}
         <M3eTabPanel slot="panel" id="panel-live">
-          <div className="flex flex-col gap-8 pt-4">
-            {/* Section 1A: White Light-Mode Championship University Throne + Collapsible Top 10 League */}
-            <section className="flex flex-col gap-5">
-              {/* Live Rank-Up Celebration Banner (Only shown when user's rank genuinely climbed since last visit) */}
-              {rankUpNotice ? (
-                <div className="gsa-card-rise flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#34A853]/40 bg-[#E6F4EA] px-4 py-3 text-xs">
-                  <div className="flex items-center gap-2.5">
-                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#188038] text-white">
-                      <Trophy className="h-4 w-4 stroke-[2.2]" aria-hidden="true" />
+          <div className={styles.livePanel}>
+            {/* Section 1B: Live Weekly University Arena — 3-Step Sports Podium | 2 | 1 | 3 | */}
+            <section className="flex flex-col gap-4">
+              <div className={styles.rivalAlert}>
+                <RivalAlertStrip
+                  alert={rivalAlert}
+                  locale={locale}
+                  actionHref="/hub"
+                />
+              </div>
+
+              <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+                <div>
+                  <h2 className="thai-safe inline-flex items-center gap-2 text-xl font-bold text-on-surface">
+                    <Building2 className="h-4 w-4 text-primary stroke-[2]" aria-hidden="true" />
+                    <span>
+                      {locale === "th"
+                        ? `โพเดียมชิงแชมป์มหาลัย · Week ${campaignWeek}`
+                        : `Week ${campaignWeek} University Podium`}
                     </span>
-                    <div className="min-w-0">
-                      <p className="thai-safe font-bold text-[#0F172A]">
-                        {rankUpNotice.kind === "UNIVERSITY"
-                          ? isTh
-                            ? `${rankUpNotice.label} ขยับขึ้นอันดับ #${rankUpNotice.fromRank} → #${rankUpNotice.toRank} (+${rankUpNotice.fromRank - rankUpNotice.toRank} อันดับ)`
-                            : `${rankUpNotice.label} climbed #${rankUpNotice.fromRank} → #${rankUpNotice.toRank}`
-                          : isTh
-                            ? `อันดับของคุณขยับขึ้น #${rankUpNotice.fromRank} → #${rankUpNotice.toRank} (+${rankUpNotice.fromRank - rankUpNotice.toRank} อันดับ)`
-                            : `You climbed #${rankUpNotice.fromRank} → #${rankUpNotice.toRank}`}
-                      </p>
-                      <p className="thai-safe text-[11px] text-[#137333]">
-                        {isTh
-                          ? "โมเมนต์แซงอันดับมาแล้ว แชร์ตาราง Top 10 ลง IG Story ให้เพื่อนเห็นเลย!"
-                          : "Fresh overtake — share the live Top 10 standings to IG Story!"}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
+                  </h2>
+                  <p className="thai-safe text-xs text-muted">
+                    {locale === "th"
+                      ? "คะแนนมหาวิทยาลัยรวมจากการช่วยเพื่อน ส่งคลิป และแจก Honey"
+                      : "Buzzing, submitting clips, and sending Honey earn points for your university."}
+                  </p>
+                </div>
+                <div
+                  className={`grid w-full shrink-0 gap-2 ${
+                    topUniversities.length > 0
+                      ? "grid-cols-3 lg:w-[456px]"
+                      : "grid-cols-2 lg:w-[304px]"
+                  }`}
+                >
+                  {renderRankShiftPeek("uniWeekly", "w-full px-2 sm:px-3.5")}
+                  {topUniversities.length > 0 ? (
                     <button
                       type="button"
                       onClick={() => {
                         const myUni =
                           topUniversities.find((u) => u.is_my_university) ??
                           topUniversities[0];
-                        const shortUni = myUni
-                          ? formatUniversityCompact(myUni.university, locale) ||
-                            myUni.university
-                          : "GSA Thailand";
-                        const storyRows: StoryLeaderboardRow[] = topUniversities
-                          .slice(0, 10)
-                          .map((u) => {
-                            const seen = new Set<string>();
-                            const avatars: Array<{ name: string; avatarUrl?: string | null }> = [];
-                            for (const c of u.top_contributor_avatars ?? []) {
-                              if (seen.has(c.uid) || avatars.length >= 3) continue;
-                              seen.add(c.uid);
-                              avatars.push({
-                                name: c.nickname,
-                                avatarUrl: resolveAvatarUrl(c.uid, c.avatar_url),
-                              });
-                            }
-                            if (avatars.length < 3) {
-                              for (const m of directory) {
-                                if (avatars.length >= 3) break;
-                                if (m.university !== u.university || seen.has(m.uid)) continue;
-                                seen.add(m.uid);
-                                avatars.push({
-                                  name: m.nickname,
-                                  avatarUrl: resolveAvatarUrl(m.uid, m.avatar_url),
-                                });
-                              }
-                            }
-                            const memberCount = Math.max(u.contributor_count, avatars.length);
-                            const extra = Math.max(0, memberCount - 3);
-                            return {
-                              rank: u.rank,
-                              name:
-                                formatUniversityCompact(u.university, locale) ||
-                                u.university,
-                              subtitle:
-                                extra > 0
-                                  ? isTh
-                                    ? `และอีก ${extra} คน · ${u.total_honey} Honey`
-                                    : `+${extra} more · ${u.total_honey} Honey`
-                                  : `${memberCount} ${isTh ? "คนร่วมดัน" : "members"}`,
-                              score: u.weekly_buzz_more,
-                              avatarUrl: avatars[0]?.avatarUrl ?? null,
-                              memberAvatars: avatars,
-                              memberCount,
-                              isHighlight: u.is_my_university,
-                            };
-                          });
+                        const shortUni =
+                          formatUniversityCompact(myUni.university, locale) ||
+                          myUni.university;
                         openStoryModal({
                           kind: "UNIVERSITY",
-                          eyebrow: `WEEK ${campaignWeek} UNIVERSITY TOP 10`,
-                          headline: myUni
-                            ? `#${myUni.rank} ${shortUni}`
-                            : "GSA University Top 10",
+                          eyebrow: `WEEK ${campaignWeek} UNIVERSITY PODIUM`,
+                          headline: `#${myUni.rank} ${shortUni} · ${myUni.weekly_buzz_more.toLocaleString()} PTS`,
                           subline: isTh
-                            ? `อัปเดตล่าสุด · แซงขึ้นจาก #${rankUpNotice.fromRank} สู่ #${rankUpNotice.toRank}`
-                            : `Climbed from #${rankUpNotice.fromRank} to #${rankUpNotice.toRank}`,
+                            ? `รวมพลังเพื่อน ${myUni.contributor_count} คน ช่วยดันคะแนนมหาลัย`
+                            : `${myUni.contributor_count} campus ambassadors carrying the leaderboard`,
                           name:
                             profile.nickname ||
                             profile.email.split("@")[0] ||
                             "GSA Ambassador",
-                          university: myUni?.university || "GSA Thailand",
+                          university: myUni.university,
                           gsaId: profile.gsa_id,
                           avatarUrl: profile.avatar_url,
                           streakCount: habitState.streakCount,
-                          leaderboardRows: storyRows,
-                          communityMembersCount: Math.max(
-                            prestige.totalMemberCount,
-                            directory.length,
-                          ),
-                          communityCampusesCount: topUniversities.length,
                         });
                       }}
-                      className="taste-btn thai-safe inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full bg-[#188038] px-3.5 text-xs font-bold text-white hover:bg-[#137333]"
+                      className="buzz-btn-honey m3e-morph-pill thai-safe inline-flex h-11 w-full min-w-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-2 text-xs font-bold shadow-xs sm:px-3.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                     >
-                      <Share2 className="h-3.5 w-3.5 stroke-[2.2]" aria-hidden="true" />
-                      <span>{isTh ? "แชร์ตาราง Top 10" : "Share Top 10"}</span>
+                      <Share2 className="h-3.5 w-3.5 shrink-0 stroke-[2.1]" aria-hidden="true" />
+                      <span className="truncate sm:hidden">{isTh ? "แชร์ Story" : "IG Story"}</span>
+                      <span className="hidden truncate sm:inline">{isTh ? "แชร์ลง IG Story" : "IG Story"}</span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setRankUpNotice(null)}
-                      aria-label={isTh ? "ปิดแถบแจ้งเตือน" : "Dismiss"}
-                      className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-[#137333] hover:bg-black/5"
-                    >
-                      <X className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-                  </div>
+                  ) : null}
+                  <SquadReferralButton
+                    variant="compact"
+                    shortLabel
+                    className="h-11 w-full min-w-0 px-2 sm:px-3.5"
+                  />
                 </div>
-              ) : null}
+              </div>
 
-              <RivalAlertStrip
-                alert={rivalAlert}
-                locale={locale}
-                actionHref="/hub"
-              />
+              {/* #1 University Priority Buff Banner */}
+              <div className={`${styles.priorityNote} flex flex-wrap items-center justify-between gap-2 rounded-[24px] bg-secondary-container px-4 py-3 text-sm text-on-secondary-container`}>
+                <span className="thai-safe inline-flex items-center gap-2 font-semibold">
+                  <ShieldCheck className="h-4 w-4 shrink-0 stroke-[2]" aria-hidden="true" />
+                  <span>
+                    {locale === "th"
+                      ? `บัฟพิเศษมหาลัยอันดับ 1 (+Priority): สมาชิกทุกคนของ${topUniversities[0] ? ` ${formatUniversityCompact(topUniversities[0].university, locale) || topUniversities[0].university}` : "มหาลัยอันดับ 1"} จะได้สิทธิ์ดันคลิปขึ้นคิวหน้าสุด`
+                      : `#1 University Priority Buff (+Priority): All members of ${topUniversities[0] ? formatUniversityCompact(topUniversities[0].university, locale) || topUniversities[0].university : "the #1 university"} get boosted Focus Queue priority.`}
+                  </span>
+                </span>
+              </div>
 
               {topUniversities.length === 0 ? (
-                <div className="rounded-2xl border border-[#E2E8F0] bg-white px-4 py-8 text-center">
-                  <p className="thai-safe text-sm font-semibold text-[#0F172A]">
+                <div className="rounded-2xl border border-outline-variant bg-surface-container-lowest px-4 py-8 text-center">
+                  <p className="thai-safe text-sm font-semibold text-on-surface">
                     {t.community.emptyUniTitle}
                   </p>
-                  <p className="thai-safe mt-1 text-xs text-[#475569]">
+                  <p className="thai-safe mt-1 text-xs text-on-surface-variant">
                     {t.community.emptyUniDesc}
                   </p>
                 </div>
               ) : (
                 <>
-                  {/* Clean White Editorial Championship Throne Stage (Auto-Obsidian in Dark Mode) */}
-                  {(() => {
-                    const first = topUniversities[0] ?? null;
-                    const second = topUniversities[1] ?? null;
-                    const third = topUniversities[2] ?? null;
-                    const leaderPts = first?.weekly_buzz_more ?? 0;
-
-                    const openUniversityTop10Story = () => {
-                      const myUni =
-                        topUniversities.find((u) => u.is_my_university) ??
-                        topUniversities[0];
-                      const shortUni =
-                        formatUniversityCompact(myUni.university, locale) ||
-                        myUni.university;
-                      const storyRows: StoryLeaderboardRow[] = topUniversities
-                        .slice(0, 10)
-                        .map((u) => {
-                          const seen = new Set<string>();
-                          const avatars: Array<{ name: string; avatarUrl?: string | null }> = [];
-                          for (const c of u.top_contributor_avatars ?? []) {
-                            if (seen.has(c.uid) || avatars.length >= 3) continue;
-                            seen.add(c.uid);
-                            avatars.push({
-                              name: c.nickname,
-                              avatarUrl: resolveAvatarUrl(c.uid, c.avatar_url),
-                            });
-                          }
-                          if (avatars.length < 3) {
-                            for (const m of directory) {
-                              if (avatars.length >= 3) break;
-                              if (m.university !== u.university || seen.has(m.uid)) continue;
-                              seen.add(m.uid);
-                              avatars.push({
-                                name: m.nickname,
-                                avatarUrl: resolveAvatarUrl(m.uid, m.avatar_url),
-                              });
-                            }
-                          }
-                          const memberCount = Math.max(u.contributor_count, avatars.length);
-                          const extra = Math.max(0, memberCount - 3);
-                          return {
-                            rank: u.rank,
-                            name:
-                              formatUniversityCompact(u.university, locale) ||
-                              u.university,
-                            subtitle:
-                              extra > 0
-                                ? isTh
-                                  ? `และอีก ${extra} คน · ${u.total_honey} Honey`
-                                  : `+${extra} more · ${u.total_honey} Honey`
-                                : `${memberCount} ${isTh ? "คนร่วมดัน" : "members"} · ${u.total_honey} Honey`,
-                            score: u.weekly_buzz_more,
-                            avatarUrl: avatars[0]?.avatarUrl ?? null,
-                            memberAvatars: avatars,
-                            memberCount,
-                            isHighlight: u.is_my_university,
-                          };
-                        });
-                      openStoryModal({
-                        kind: "UNIVERSITY",
-                        eyebrow: `WEEK ${campaignWeek} UNIVERSITY TOP 10`,
-                        headline: isTh
-                          ? `อันดับ #${myUni.rank} ${shortUni} · บัลลังก์ Top 10`
-                          : `#${myUni.rank} ${shortUni} · Top 10 Throne`,
-                        subline: isTh
-                          ? `${myUni.weekly_buzz_more.toLocaleString()} PTS · รวมพลังเพื่อน ${myUni.contributor_count} คน`
-                          : `${myUni.weekly_buzz_more.toLocaleString()} PTS · ${myUni.contributor_count} campus ambassadors`,
-                        name:
-                          profile.nickname ||
-                          profile.email.split("@")[0] ||
-                          "GSA Ambassador",
-                        university: myUni.university,
-                        gsaId: profile.gsa_id,
-                        avatarUrl: profile.avatar_url,
-                        streakCount: habitState.streakCount,
-                        leaderboardRows: storyRows,
-                        communityMembersCount: Math.max(
-                          prestige.totalMemberCount,
-                          directory.length,
-                        ),
-                        communityCampusesCount: topUniversities.length,
-                      });
-                    };
-
-                    const podiumSlots = [
-                      {
-                        place: 2 as const,
-                        entry: second,
-                        stepHeight: "min-h-[138px] sm:min-h-[164px]",
-                        pedestalClass: "gsa-throne-pedestal-2",
-                        rankClass: "text-[#334155]",
-                        badgeClass: "bg-[#E2E8F0] text-[#0F172A]",
-                        labelTh: "รองแชมป์",
-                        labelEn: "Runner-up",
-                      },
-                      {
-                        place: 1 as const,
-                        entry: first,
-                        stepHeight: "min-h-[182px] sm:min-h-[214px]",
-                        pedestalClass: "gsa-throne-pedestal-1",
-                        rankClass: "text-[#B45309]",
-                        badgeClass:
-                          "bg-[#FBBC04] text-[#451A03] shadow-[0_4px_14px_rgba(251,188,4,0.4)]",
-                        labelTh: "ครองบัลลังก์ #1",
-                        labelEn: "Reigning #1",
-                      },
-                      {
-                        place: 3 as const,
-                        entry: third,
-                        stepHeight: "min-h-[118px] sm:min-h-[140px]",
-                        pedestalClass: "gsa-throne-pedestal-3",
-                        rankClass: "text-[#9A3412]",
-                        badgeClass: "bg-[#FED7AA] text-[#7C2D12]",
-                        labelTh: "อันดับ 3",
-                        labelEn: "3rd Place",
-                      },
-                    ];
-
-                    return (
-                      <div
-                        aria-label={
-                          isTh
-                            ? "บัลลังก์ชิงแชมป์มหาวิทยาลัยอันดับ 1 ถึง 3"
-                            : "Championship University Throne Stage"
-                        }
-                        className="gsa-throne-stage relative overflow-hidden rounded-3xl border px-4 pb-0 pt-5 shadow-[0_4px_24px_-12px_rgba(15,23,42,0.08)] sm:px-6 sm:pt-6"
-                      >
-                        {/* Subtle warm champagne accent glow at top center */}
-                        <div
-                          aria-hidden="true"
-                          className="pointer-events-none absolute -top-20 left-1/2 h-44 w-72 -translate-x-1/2 rounded-full bg-[#FBBC04]/15 blur-3xl"
-                        />
-
-                        {/* Throne Header + Share Top 10 CTA */}
-                        <div className="relative z-10 flex flex-wrap items-start justify-between gap-3 pb-5">
-                          <div>
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF7E0] px-2.5 py-0.5 text-[10px] font-bold tracking-wider text-[#9A4A00] ring-1 ring-[#FBBC04]/50">
-                                <Crown className="h-3 w-3 stroke-[2.2]" aria-hidden="true" />
-                                <span>WEEK {campaignWeek} THRONE</span>
-                              </span>
-                              <span className="tabular-nums text-[11px] font-medium text-[#64748B]">
-                                {Math.max(prestige.totalMemberCount, directory.length)}{" "}
-                                {isTh ? "คน" : "members"} · {topUniversities.length}{" "}
-                                {isTh ? "สถาบันร่วมชิงชัย" : "campuses"}
-                              </span>
-                            </div>
-                            <h2 className="thai-safe mt-1.5 text-lg font-bold tracking-tight text-[#0F172A] sm:text-xl">
-                              {isTh
-                                ? "บัลลังก์รางวัลมหาวิทยาลัย GSA Thailand"
-                                : "GSA Thailand University Throne"}
-                            </h2>
-                            <p className="thai-safe mt-0.5 text-xs text-[#64748B]">
-                              {isTh
-                                ? "สูตรแฟร์สากล: ตัวตึง #1 ของม. คิด 100% + เพื่อนร่วมทีมเสริม +40% / +25% / +15% · อันดับ #1 รับบัฟ +Priority คิวหน้าทั้งสถาบัน"
-                                : "Fair Squad Formula: #1 ace 100% + teammates +40% / +25% / +15% · #1 campus unlocks +Priority Focus Queue."}
-                            </p>
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={openUniversityTop10Story}
-                              className="taste-btn thai-safe inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full bg-[#FBBC04] px-3.5 text-xs font-bold text-[#451A03] transition-colors hover:bg-[#F59E0B]"
-                            >
-                              <Share2 className="h-3.5 w-3.5 stroke-[2.2]" aria-hidden="true" />
-                              <span>
-                                {isTh ? "แชร์ตาราง Top 10 ลงสตอรี่" : "Share Top 10 Story"}
-                              </span>
-                            </button>
-                            <SquadReferralButton variant="compact" tone="light" />
-                          </div>
-                        </div>
-
-                        {/* 3-Step Championship Podium | 2 | 1 | 3 | (Tap pedestals to reveal ▲/▼ shift arrows for 5s on Throne ONLY) */}
-                        <div
-                          onClick={() =>
-                            revealSectionArrows(
-                              "uniThrone",
-                              Object.keys(uniRankDeltas).length > 0,
-                            )
-                          }
-                          title={
-                            isTh
-                              ? "แตะแท่นบัลลังก์เพื่อดูลูกศรอันดับขึ้น/ลงล่าสุด (5 วินาที)"
-                              : "Tap the throne to peek at recent rank-shift arrows (5s)"
-                          }
-                          className="relative z-10 grid touch-manipulation cursor-pointer grid-cols-3 items-end gap-2 sm:gap-4"
-                        >
-                          {quietCheckSections.uniThrone ? (
-                            <span className="gsa-card-rise thai-safe pointer-events-none absolute -top-2 right-0 rounded-full border border-[#E2E8F0] bg-white/95 px-2.5 py-0.5 text-[10px] font-semibold text-[#64748B] shadow-xs">
-                              {isTh ? "อันดับคงที่ล่าสุด" : "No recent shifts"}
+                  <ol className={styles.podium} aria-label={isTh ? "มหาวิทยาลัยสามอันดับแรก" : "Top three universities"}>
+                    {topUniversities.slice(0, 3).map((uni, index) => {
+                      const RankIcon = [Trophy, Medal, Award][index];
+                      return (
+                        <li key={uni.university} className={styles.rankCard} data-place={index + 1}>
+                          <div className={styles.rankHeader}>
+                            <span className={styles.rankMarker}>
+                              <RankIcon size={18} aria-hidden="true" /> #{uni.rank}
                             </span>
-                          ) : null}
-                          {podiumSlots.map((slot) => {
-                            const uni = slot.entry;
-                            const shortName = uni
-                              ? formatUniversityCompact(uni.university, locale) ||
-                                uni.university
-                              : "—";
-                            const gapToFirst =
-                              uni && slot.place > 1
-                                ? Math.max(0, leaderPts - uni.weekly_buzz_more)
-                                : 0;
-                            const delta = uni ? uniRankDeltas[uni.university] ?? 0 : 0;
-
-                            return (
-                              <div
-                                key={slot.place}
-                                className="flex flex-col items-center gap-2.5"
-                              >
-                                {/* Floating Crest + University Name */}
-                                <div className="flex flex-col items-center text-center">
-                                  <span
-                                    className={`inline-flex h-9 w-9 items-center justify-center rounded-full ${slot.badgeClass}`}
-                                  >
-                                    {slot.place === 1 ? (
-                                      <Trophy className="h-4 w-4 stroke-[2.2]" aria-hidden="true" />
-                                    ) : slot.place === 2 ? (
-                                      <Medal className="h-4 w-4 stroke-[2]" aria-hidden="true" />
-                                    ) : (
-                                      <Award className="h-4 w-4 stroke-[2]" aria-hidden="true" />
-                                    )}
-                                  </span>
-                                  <div className="mt-1.5 flex flex-wrap items-center justify-center gap-1">
-                                    {visibleArrowSections.uniThrone && delta !== 0 ? (
-                                      <span
-                                        className={`gsa-card-rise tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${
-                                          delta > 0
-                                            ? "bg-[#E6F4EA] text-[#137333]"
-                                            : "bg-[#FCE8E6] text-[#C5221F]"
-                                        }`}
-                                      >
-                                        {delta > 0 ? `▲ +${delta}` : `▼ ${delta}`}
-                                      </span>
-                                    ) : null}
-                                    <p className="thai-safe line-clamp-2 max-w-[14ch] text-xs font-bold text-[#0F172A] sm:text-sm">
-                                      {shortName}
-                                    </p>
-                                  </div>
-                                  <div className="mt-0.5 flex flex-wrap items-center justify-center gap-1">
-                                    {uni?.is_my_university ? (
-                                      <span className="rounded-full bg-[#1A73E8] px-2 py-0.5 text-[10px] font-semibold text-white">
-                                        {t.community.myUniBadge}
-                                      </span>
-                                    ) : (
-                                      <span className="thai-safe text-[10px] font-medium text-[#64748B]">
-                                        {isTh ? slot.labelTh : slot.labelEn}
-                                      </span>
-                                    )}
-                                  </div>
-                                </div>
-
-                                {/* Pedestal Block */}
-                                <div
-                                  className={`flex w-full flex-col items-center justify-between rounded-t-2xl border border-b-0 px-2 py-3.5 text-center sm:px-4 sm:py-4 ${slot.stepHeight} ${slot.pedestalClass} ${
-                                    uni?.is_my_university
-                                      ? "ring-2 ring-[#1A73E8]/50"
-                                      : ""
-                                  }`}
-                                >
-                                  <div className="flex flex-col items-center gap-1">
-                                    <span
-                                      className={`tabular-nums text-2xl font-extrabold tracking-tight sm:text-3xl ${slot.rankClass}`}
-                                    >
-                                      #{slot.place}
-                                    </span>
-                                    {slot.place === 1 && uni ? (
-                                      <span className="inline-flex items-center gap-1 rounded-full bg-[#FBBC04]/25 px-2 py-0.5 text-[10px] font-bold text-[#9A4A00]">
-                                        <ShieldCheck className="h-2.5 w-2.5 stroke-[2.2]" aria-hidden="true" />
-                                        <span>+Priority</span>
-                                      </span>
-                                    ) : null}
-                                  </div>
-
-                                  <div className="flex flex-col items-center gap-1">
-                                    <span className="tabular-nums text-base font-extrabold text-[#0F172A] sm:text-lg">
-                                      {uni
-                                        ? uni.weekly_buzz_more.toLocaleString()
-                                        : "0"}
-                                    </span>
-                                    <span className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
-                                      PTS
-                                    </span>
-
-                                    {gapToFirst > 0 ? (
-                                      <span className="tabular-nums text-[10px] font-medium text-[#64748B]">
-                                        {isTh
-                                          ? `ตาม #1 · ${gapToFirst.toLocaleString()}`
-                                          : `-${gapToFirst.toLocaleString()} to #1`}
-                                      </span>
-                                    ) : null}
-
-                                    {uni ? (
-                                      <div className="mt-1 flex flex-col items-center gap-1">
-                                        {uni.top_contributor_avatars &&
-                                        uni.top_contributor_avatars.length > 0 ? (
-                                          <div className="flex items-center -space-x-1.5">
-                                            {uni.top_contributor_avatars
-                                              .slice(0, 3)
-                                              .map((c) => (
-                                                <UserAvatar
-                                                  key={c.uid}
-                                                  src={resolveAvatarUrl(
-                                                    c.uid,
-                                                    c.avatar_url,
-                                                  )}
-                                                  name={c.nickname}
-                                                  size="xs"
-                                                  frame={resolveFrame(
-                                                    c.uid,
-                                                    c.avatar_frame,
-                                                  )}
-                                                  seatNumber={resolveSeatNumber(
-                                                    c.uid,
-                                                    c.founding_seat_number,
-                                                  )}
-                                                  className="ring-2 ring-white"
-                                                />
-                                              ))}
-                                          </div>
-                                        ) : null}
-                                        <span className="tabular-nums text-[10px] text-[#64748B]">
-                                          {uni.contributor_count}{" "}
-                                          {isTh ? "คน" : "peers"}
-                                        </span>
-                                      </div>
-                                    ) : null}
-                                  </div>
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    );
-                  })()}
-
-                  {/* Collapsible Top 10 University League Table with Independent Tap-to-Reveal ▲/▼ Arrows */}
-                  {(() => {
-                    const TOP_LIMIT = 10;
-                    const visibleUniversities = showAllUniversities
-                      ? topUniversities
-                      : topUniversities.slice(0, TOP_LIMIT);
-                    const hiddenCount = Math.max(
-                      0,
-                      topUniversities.length - TOP_LIMIT,
-                    );
-                    const myUniOutsideTop10 =
-                      !showAllUniversities
-                        ? topUniversities.find(
-                            (u) => u.is_my_university && u.rank > TOP_LIMIT,
-                          ) ?? null
-                        : null;
-                    const tenthUniScore =
-                      topUniversities[TOP_LIMIT - 1]?.weekly_buzz_more ?? 0;
-
-                    return (
-                      <div className="flex flex-col gap-3">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            <Building2
-                              className="h-4 w-4 text-[#1A73E8] stroke-[2]"
-                              aria-hidden="true"
+                            <RankShiftBadge
+                              delta={rankDeltasBySection.uniWeekly[uni.university]}
+                              visible={Boolean(visibleRankSections.uniWeekly)}
+                              locale={locale}
                             />
-                            <h3 className="thai-safe text-sm font-bold text-[#0F172A]">
-                              {isTh
-                                ? `ตารางลีคมหาวิทยาลัย · Top ${Math.min(TOP_LIMIT, topUniversities.length)}`
-                                : `University League · Top ${Math.min(TOP_LIMIT, topUniversities.length)}`}
-                            </h3>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              revealSectionArrows(
-                                "uniTable",
-                                Object.keys(uniRankDeltas).length > 0,
-                              )
-                            }
-                            className="thai-safe touch-manipulation cursor-pointer rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 text-[11px] font-medium text-[#475569] hover:bg-[#F1F5F9]"
-                          >
-                            {quietCheckSections.uniTable
-                              ? isTh
-                                ? "อันดับคงที่ล่าสุด"
-                                : "No recent shifts"
-                              : isTh
-                                ? "ดูอันดับขยับ ▲▼"
-                                : "Peek shifts ▲▼"}
-                          </button>
-                        </div>
+                          <div className={styles.rankBody}>
+                            <h3>{formatUniversityCompact(uni.university, locale) || uni.university}</h3>
+                            {uni.is_my_university && <span className={styles.myUniversity}>{t.community.myUniBadge}</span>}
+                            <strong className={styles.rankPoints}>{uni.weekly_buzz_more.toLocaleString(locale)}</strong>
+                            <span>Buzz More</span>
+                          </div>
+                          <div className={styles.rankPeers}>
+                            {uni.top_contributor_avatars?.slice(0, 3).map((person) => (
+                              <UserAvatar
+                                key={person.uid}
+                                src={resolveAvatarUrl(person.uid, person.avatar_url)}
+                                name={person.nickname}
+                                size="xs"
+                                frame={resolveAvatarFrame(person.uid, person.avatar_frame)}
+                                seatNumber={person.founding_seat_number}
+                              />
+                            ))}
+                            <span>{uni.contributor_count} {isTh ? "คน" : "peers"}</span>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ol>
 
-                        <div
-                          onClick={() =>
-                            revealSectionArrows(
-                              "uniTable",
-                              Object.keys(uniRankDeltas).length > 0,
-                            )
-                          }
-                          title={
-                            isTh
-                              ? "แตะตารางนี้เพื่อดูลูกศรอันดับขึ้น/ลงล่าสุด (5 วินาที)"
-                              : "Tap this table to peek at recent rank-shift arrows (5s)"
-                          }
-                          className="touch-manipulation cursor-pointer overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
-                        >
-                          <table className="w-full border-collapse text-left text-sm">
-                            <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs font-semibold text-[#475569]">
-                              <tr>
-                                <th className="px-4 py-3">#</th>
-                                <th className="px-4 py-3">
-                                  {isTh ? "มหาวิทยาลัย" : "University"}
-                                </th>
-                                <th className="px-4 py-3 text-right">
-                                  {isTh ? "ผู้ร่วมดัน" : "Members"}
-                                </th>
-                                <th className="px-4 py-3 text-right">Honey</th>
-                                <th className="px-4 py-3 text-right">
-                                  {isTh ? "คะแนนมหาลัย" : "Score"}
-                                </th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-[#F1F5F9]">
-                              {visibleUniversities.map((uni) => {
-                                const displayName =
-                                  formatUniversityDisplay(uni.university, locale) ||
-                                  uni.university;
-                                const delta = uniRankDeltas[uni.university] ?? 0;
-                                const offsetPx =
-                                  delta !== 0
-                                    ? Math.max(-132, Math.min(132, delta * 44))
-                                    : 0;
-                                const rowStyle: React.CSSProperties | undefined =
-                                  delta !== 0 && flipPhase === "offset"
-                                    ? {
-                                        transform: `translateY(${offsetPx}px)`,
-                                        transition: "none",
-                                      }
-                                    : delta !== 0 && flipPhase === "settling"
-                                      ? {
-                                          transform: "translateY(0px)",
-                                          transition:
-                                            "transform 850ms cubic-bezier(0.22, 1, 0.36, 1)",
-                                        }
-                                      : undefined;
-
-                                return (
-                                  <tr
-                                    key={uni.university}
-                                    style={rowStyle}
-                                    className={`${
-                                      uni.is_my_university
-                                        ? "bg-[#FFFBEB]"
-                                        : uni.rank <= 3
-                                          ? "bg-[#FAFCFF]"
-                                          : ""
-                                    } ${delta > 0 ? "gsa-rank-climb-flash" : ""}`}
-                                  >
-                                    <td className="tabular-nums px-4 py-3 font-bold text-[#0F172A]">
-                                      <div className="inline-flex items-center gap-1.5">
-                                        <span
-                                          className={`inline-flex h-6 min-w-[26px] items-center justify-center rounded-md px-1.5 text-xs font-bold ${
-                                            uni.rank === 1
-                                              ? "bg-[#FBBC04] text-[#451A03]"
-                                              : uni.rank === 2
-                                                ? "bg-[#E2E8F0] text-[#1E293B]"
-                                                : uni.rank === 3
-                                                  ? "bg-[#FFEDD5] text-[#9A3412]"
-                                                  : "text-[#475569]"
-                                          }`}
-                                        >
-                                          #{uni.rank}
-                                        </span>
-                                        {visibleArrowSections.uniTable && delta !== 0 ? (
-                                          <span
-                                            className={`gsa-card-rise tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
-                                              delta > 0
-                                                ? "bg-[#E6F4EA] text-[#137333]"
-                                                : "bg-[#FCE8E6] text-[#C5221F]"
-                                            }`}
-                                          >
-                                            {delta > 0 ? `▲ +${delta}` : `▼ ${delta}`}
-                                          </span>
-                                        ) : null}
-                                      </div>
-                                    </td>
-                                    <td className="thai-safe px-4 py-3 font-semibold text-[#0F172A]">
-                                      <div className="flex flex-wrap items-center gap-2">
-                                        <span>{displayName}</span>
-                                        {uni.is_my_university ? (
-                                          <span className="rounded-md bg-[#FBBC04] px-1.5 py-0.5 text-[11px] font-bold text-[#451A03]">
-                                            {t.community.myUniBadge}
-                                          </span>
-                                        ) : null}
-                                        {uni.contributor_count === 1 ? (
-                                          <span className="rounded-md bg-[#E8F0FE] px-1.5 py-0.5 text-[10px] font-semibold text-[#174EA6]">
-                                            Solo Hero
-                                          </span>
-                                        ) : null}
-                                      </div>
-                                    </td>
-                                    <td className="tabular-nums px-4 py-3 text-right text-[#475569]">
-                                      <div className="inline-flex items-center justify-end gap-2">
-                                        {uni.top_contributor_avatars &&
-                                        uni.top_contributor_avatars.length > 0 ? (
-                                          <span className="hidden items-center -space-x-1.5 sm:inline-flex">
-                                            {uni.top_contributor_avatars
-                                              .slice(0, 3)
-                                              .map((c) => (
-                                                <UserAvatar
-                                                  key={c.uid}
-                                                  src={resolveAvatarUrl(
-                                                    c.uid,
-                                                    c.avatar_url,
-                                                  )}
-                                                  name={c.nickname}
-                                                  size="xs"
-                                                  frame={resolveFrame(
-                                                    c.uid,
-                                                    c.avatar_frame,
-                                                  )}
-                                                  seatNumber={resolveSeatNumber(
-                                                    c.uid,
-                                                    c.founding_seat_number,
-                                                  )}
-                                                  className="ring-2 ring-white"
-                                                />
-                                              ))}
-                                          </span>
-                                        ) : null}
-                                        <span>{uni.contributor_count}</span>
-                                      </div>
-                                    </td>
-                                    <td className="tabular-nums px-4 py-3 text-right font-medium text-[#B45309]">
-                                      {uni.total_honey}
-                                    </td>
-                                    <td className="tabular-nums px-4 py-3 text-right font-bold text-[#1A73E8]">
-                                      {uni.weekly_buzz_more.toLocaleString()}
-                                    </td>
-                                  </tr>
-                                );
-                              })}
-                            </tbody>
-                          </table>
-
-                          {/* Pinned Own-University Strip if Ranked #11+ while Collapsed */}
-                          {myUniOutsideTop10 ? (
-                            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#FBBC04]/50 bg-[#FFFBEB] px-4 py-3 text-xs">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="tabular-nums rounded-md bg-[#FBBC04] px-2 py-0.5 font-bold text-[#451A03]">
-                                  #{myUniOutsideTop10.rank}
-                                </span>
-                                {visibleArrowSections.uniTable &&
-                                (uniRankDeltas[myUniOutsideTop10.university] ?? 0) !== 0 ? (
-                                  <span
-                                    className={`gsa-card-rise tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
-                                      (uniRankDeltas[myUniOutsideTop10.university] ?? 0) > 0
-                                        ? "bg-[#E6F4EA] text-[#137333]"
-                                        : "bg-[#FCE8E6] text-[#C5221F]"
-                                    }`}
-                                  >
-                                    {(uniRankDeltas[myUniOutsideTop10.university] ?? 0) > 0
-                                      ? `▲ +${uniRankDeltas[myUniOutsideTop10.university]}`
-                                      : `▼ ${uniRankDeltas[myUniOutsideTop10.university]}`}
-                                  </span>
-                                ) : null}
-                                <span className="thai-safe font-bold text-[#0F172A]">
-                                  {formatUniversityDisplay(
-                                    myUniOutsideTop10.university,
-                                    locale,
-                                  ) || myUniOutsideTop10.university}
-                                </span>
-                                <span className="thai-safe text-[#9A4A00]">
-                                  {isTh
-                                    ? `อีก ${Math.max(1, tenthUniScore - myUniOutsideTop10.weekly_buzz_more + 1).toLocaleString()} แต้มติด Top 10`
-                                    : `${Math.max(1, tenthUniScore - myUniOutsideTop10.weekly_buzz_more + 1).toLocaleString()} pts to Top 10`}
-                                </span>
-                              </div>
-                              <span className="tabular-nums font-bold text-[#1A73E8]">
-                                {myUniOutsideTop10.weekly_buzz_more.toLocaleString()} pts
-                              </span>
-                            </div>
-                          ) : null}
-
-                          {/* Expand / Collapse All Universities Button */}
-                          {hiddenCount > 0 ? (
-                            <div
-                              onClick={(e) => e.stopPropagation()}
-                              className="border-t border-[#F1F5F9] bg-[#F8FAFC] px-4 py-2.5 text-center"
+                  {/* Full University Standings Table */}
+                  <button
+                    type="button"
+                    className={styles.standingsToggle}
+                    aria-expanded={showFullStandings}
+                    aria-controls="community-weekly-standings"
+                    onClick={() => setShowFullStandings((open) => !open)}
+                  >
+                    {showFullStandings
+                      ? (isTh ? "ซ่อนอันดับทั้งหมด" : "Hide full standings")
+                      : (isTh ? "ดูอันดับมหาวิทยาลัยทั้งหมด" : "View all university standings")}
+                    <ArrowDown size={16} aria-hidden="true" />
+                  </button>
+                  <div
+                    id="community-weekly-standings"
+                    className={`${styles.standings} overflow-hidden rounded-2xl border border-outline-variant bg-surface-container-lowest`}
+                    data-expanded={showFullStandings}
+                  >
+                    <div className="overflow-x-auto">
+                    <table className="w-full border-collapse text-left text-sm">
+                      <thead className="border-b border-outline-variant bg-surface-container-low text-xs font-semibold text-on-surface-variant">
+                        <tr>
+                          <th className="px-4 py-3">#</th>
+                          <th className="px-4 py-3">
+                            {locale === "th" ? "มหาวิทยาลัย" : "University"}
+                          </th>
+                          <th className="px-4 py-3 text-right">
+                            {locale === "th" ? "ผู้ร่วมดัน" : "Contributors"}
+                          </th>
+                          <th className="px-4 py-3 text-right">Honey</th>
+                          <th className="px-4 py-3 text-right">Buzz More</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-outline-variant">
+                        {topUniversities.map((uni) => {
+                          const displayName =
+                            formatUniversityDisplay(uni.university, locale) ||
+                            uni.university;
+                          return (
+                            <tr
+                              key={uni.university}
+                              className={
+                                uni.is_my_university ? "bg-honey-subtle" : ""
+                              }
                             >
-                              <button
-                                type="button"
-                                aria-expanded={showAllUniversities}
-                                onClick={() =>
-                                  setShowAllUniversities((prev) => !prev)
-                                }
-                                className="taste-btn thai-safe inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full border border-[#CBD5E1] bg-white px-4 text-xs font-semibold text-[#0F172A] hover:bg-[#F1F5F9]"
-                              >
-                                {showAllUniversities ? (
-                                  <>
-                                    <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
-                                    <span>
-                                      {isTh ? "พับเหลือ Top 10" : "Collapse to Top 10"}
+                              <td className="tabular-nums px-4 py-3 font-semibold text-on-surface">
+                                <span className="inline-flex items-center gap-1.5">
+                                  #{uni.rank}
+                                  <RankShiftBadge
+                                    delta={rankDeltasBySection.uniWeekly[uni.university]}
+                                    visible={Boolean(visibleRankSections.uniWeekly)}
+                                    locale={locale}
+                                  />
+                                </span>
+                              </td>
+                              <td className="thai-safe px-4 py-3 font-semibold text-on-surface">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span>{displayName}</span>
+                                  {uni.is_my_university ? (
+                                    <span className="rounded-md bg-honey px-1.5 py-0.5 text-[11px] font-semibold text-on-honey-container">
+                                      {t.community.myUniBadge}
                                     </span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-                                    <span>
-                                      {isTh
-                                        ? `ดูอันดับมหาลัยทั้งหมด (+${hiddenCount} มหาลัย)`
-                                        : `Show all universities (+${hiddenCount} more)`}
+                                  ) : null}
+                                </div>
+                              </td>
+                              <td className="tabular-nums px-4 py-3 text-right text-on-surface-variant">
+                                <div className="inline-flex items-center justify-end gap-2">
+                                  {uni.top_contributor_avatars &&
+                                  uni.top_contributor_avatars.length > 0 ? (
+                                    <span className="hidden items-center -space-x-1.5 sm:inline-flex">
+                                      {uni.top_contributor_avatars
+                                        .slice(0, 3)
+                                        .map((c) => (
+                                          <UserAvatar
+                                            key={c.uid}
+                                            src={resolveAvatarUrl(
+                                              c.uid,
+                                              c.avatar_url,
+                                            )}
+                                            name={c.nickname}
+                                            size="xs"
+                                            frame={resolveAvatarFrame(c.uid, c.avatar_frame)}
+                                            seatNumber={c.founding_seat_number}
+                                            className="ring-2 ring-white"
+                                          />
+                                        ))}
                                     </span>
-                                  </>
-                                )}
-                              </button>
-                            </div>
-                          ) : null}
-                        </div>
-                      </div>
-                    );
-                  })()}
+                                  ) : null}
+                                  <span>{uni.contributor_count}</span>
+                                </div>
+                              </td>
+                              <td className="tabular-nums px-4 py-3 text-right font-medium text-tertiary">
+                                {uni.total_honey}
+                              </td>
+                              <td className="tabular-nums px-4 py-3 text-right font-semibold text-primary">
+                                {uni.weekly_buzz_more.toLocaleString()}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                    </div>
+                  </div>
                 </>
               )}
             </section>
-
-            {/* Section 1B: Top 10 League Aces (White Light-Mode Championship Spotlight) */}
+            {/* Section 1A: Top 10 Live Weekly Bosses */}
             <section className="flex flex-col gap-4">
-              <div
-                onClick={() =>
-                  revealSectionArrows(
-                    "bossWeekly",
-                    Object.keys(bossRankDeltas).length > 0,
-                  )
-                }
-                title={
-                  isTh
-                    ? "แตะหัวตารางหรือป้ายอันดับเพื่อดูลูกศรขึ้น/ลงรายบุคคล (5 วินาที)"
-                    : "Tap header or rank pill to peek at individual rank shifts (5s)"
-                }
-                className="flex touch-manipulation cursor-pointer flex-wrap items-center justify-between gap-2"
-              >
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="thai-safe inline-flex items-center gap-2 text-base font-bold text-[#0F172A]">
-                    <Crown className="h-4 w-4 text-[#B45309] stroke-[2]" aria-hidden="true" />
-                    <span>
-                      {isTh
-                        ? `ทำเนียบคนเก่งของลีค · Week ${campaignWeek} (Top 10)`
-                        : `Week ${campaignWeek} League Aces (Top 10)`}
-                    </span>
+                  <h2 className="thai-safe inline-flex items-center gap-2 text-xl font-bold text-on-surface">
+                    <Crown className="h-4 w-4 text-tertiary stroke-[2]" aria-hidden="true" />
+                    <span>Week {campaignWeek} Live Weekly Boss (Top 10)</span>
                   </h2>
-                  <p className="thai-safe text-xs text-[#64748B]">
-                    {isTh
-                      ? "Top 3 รายบุคคลปลดล็อกกรอบราชันย์บัลลังก์ (Throne Sovereign) ตลอดสัปดาห์"
-                      : "Top 3 weekly individual leaders unlock the dynamic Throne Sovereign frame."}
+                  <p className="thai-safe text-xs text-on-surface-variant">
+                    {isTh ? "จัดอันดับตาม Honey ที่ได้รับในสัปดาห์นี้ ก่อนแลก Spotlight" : "Ranked by Honey earned this week, before Spotlight redemptions."}
                   </p>
                 </div>
-                <div
-                  className="flex flex-wrap items-center gap-2"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <button
-                    type="button"
-                    onClick={() =>
-                      revealSectionArrows(
-                        "bossWeekly",
-                        Object.keys(bossRankDeltas).length > 0,
-                      )
-                    }
-                    className="thai-safe touch-manipulation cursor-pointer rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1.5 text-[11px] font-medium text-[#475569] hover:bg-[#F1F5F9]"
-                  >
-                    {quietCheckSections.bossWeekly
-                      ? isTh
-                        ? "อันดับคงที่ล่าสุด"
-                        : "No recent shifts"
-                      : isTh
-                        ? "ดูอันดับขยับ ▲▼"
-                        : "Peek shifts ▲▼"}
-                  </button>
-                  {topBosses.length >= 2 ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const myEntry =
-                          topBosses.find((b) => b.is_self) ?? topBosses[0];
-                        const storyRows: StoryLeaderboardRow[] = topBosses
-                          .slice(0, 10)
-                          .map((b) => ({
-                            rank: b.rank,
-                            name: b.nickname,
-                            subtitle:
-                              formatUniversityCompact(b.university, locale) ||
-                              b.university ||
-                              b.gsa_id,
-                            score: b.weekly_buzz_more,
-                            avatarUrl: resolveAvatarUrl(b.uid, b.avatar_url),
-                            isHighlight: b.is_self,
-                          }));
-                        openStoryModal({
-                          kind: "LEADERBOARD",
-                          eyebrow: `WEEK ${campaignWeek} LEAGUE ACES TOP 10`,
-                          headline: isTh
-                            ? `อันดับ #${myEntry.rank} ${myEntry.nickname} · Top 10 ลีค`
-                            : `#${myEntry.rank} ${myEntry.nickname} · League Top 10`,
-                          subline: `${myEntry.weekly_buzz_more.toLocaleString()} PTS · ${myEntry.weekly_honey_earned} Honey · ${myEntry.weekly_support_count} Buzzes`,
-                          name: myEntry.nickname,
-                          university: myEntry.university || "GSA Thailand",
-                          gsaId: myEntry.gsa_id,
-                          avatarUrl: resolveAvatarUrl(myEntry.uid, myEntry.avatar_url),
-                          streakCount: myEntry.is_self
-                            ? habitState.streakCount
-                            : myEntry.streak_count,
-                          leaderboardRows: storyRows,
-                          communityMembersCount: Math.max(
-                            prestige.totalMemberCount,
-                            directory.length,
-                          ),
-                          communityCampusesCount: topUniversities.length,
-                        });
-                      }}
-                      className="taste-btn thai-safe inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full border border-[#CBD5E1] bg-white px-3.5 text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
-                    >
-                      <Share2 className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
-                      <span>{isTh ? "แชร์ Top 10 รายบุคคล" : "Share Top 10"}</span>
-                    </button>
-                  ) : null}
-                  <span className="tabular-nums rounded-full border border-[#E2E8F0] bg-white px-3 py-1 text-xs font-medium text-[#475569]">
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  {renderRankShiftPeek("bossWeekly")}
+                  <span className="tabular-nums rounded-lg bg-surface-container px-2.5 py-1 text-xs font-medium text-on-surface-variant">
                     {t.ticketBar.endsIn}{" "}
-                    {isTh ? countdown.formattedTh : countdown.formatted}
+                    {locale === "th" ? countdown.formattedTh : countdown.formatted}
                   </span>
                 </div>
               </div>
@@ -1922,8 +938,10 @@ export function CommunityClient({
                   className="w-full"
                   style={
                     {
-                      "--m3e-outlined-card-container-color": "var(--surface-card)",
-                      "--m3e-outlined-card-outline-color": "var(--border-hairline)",
+                      "--m3e-outlined-card-container-color":
+                        "var(--md-sys-color-surface-container-lowest)",
+                      "--m3e-outlined-card-outline-color":
+                        "var(--md-sys-color-outline-variant)",
                     } as React.CSSProperties
                   }
                 >
@@ -1931,32 +949,20 @@ export function CommunityClient({
                     slot="content"
                     className="flex flex-col items-center justify-center gap-2 py-8 text-center"
                   >
-                    <Trophy className="h-5 w-5 text-[#B45309]" aria-hidden="true" />
-                    <p className="thai-safe text-base font-semibold text-[#0F172A]">
+                    <Trophy className="h-5 w-5 text-tertiary" aria-hidden="true" />
+                    <p className="thai-safe text-base font-semibold text-on-surface">
                       {t.community.emptyLeaderboardTitle}
                     </p>
-                    <p className="thai-safe max-w-md text-sm text-[#475569]">
+                    <p className="thai-safe max-w-md text-sm text-on-surface-variant">
                       {t.community.emptyLeaderboardDesc}
                     </p>
                   </div>
                 </M3eCard>
               ) : (
                 <>
-                  {/* Top 3 Championship Individual Spotlight Cards (White in Light Mode, Obsidian in Dark Mode) */}
-                  <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
+                  {/* Top 3 Boss Podium */}
+                  <div className={styles.podium}>
                     {topThreeBosses.map((entry) => {
-                      const isChampion = entry.rank === 1;
-                      const isSecond = entry.rank === 2;
-                      const cardSurface = isChampion
-                        ? "gsa-ace-card-1 text-[#0F172A]"
-                        : isSecond
-                          ? "gsa-ace-card-2 text-[#0F172A]"
-                          : "gsa-ace-card-3 text-[#0F172A]";
-                      const rankPill = isChampion
-                        ? "bg-[#FBBC04] text-[#451A03]"
-                        : isSecond
-                          ? "bg-[#E2E8F0] text-[#0F172A]"
-                          : "bg-[#FED7AA] text-[#9A3412]";
                       const compactUni =
                         formatUniversityCompact(entry.university, locale) ||
                         entry.university;
@@ -1968,250 +974,130 @@ export function CommunityClient({
                       const matchedDirMember = directory.find(
                         (m) => m.uid === entry.uid,
                       );
-                      const resolvedFrameId = resolveFrame(
-                        entry.uid,
-                        entry.avatar_frame,
-                      );
-                      const frameDef =
-                        resolvedFrameId !== "none"
-                          ? getAvatarFrameDef(resolvedFrameId)
-                          : null;
-                      const bossDelta = bossRankDeltas[entry.uid] ?? 0;
 
                       return (
-                        <div
+                        <article
                           key={entry.uid}
-                          onClick={() => {
-                            if (matchedDirMember) {
-                              void handleOpenMemberProfile(matchedDirMember);
-                            }
-                          }}
-                          className={`taste-card-interactive gsa-card-rise flex flex-col justify-between gap-3.5 rounded-2xl border p-4 transition-all ${cardSurface} ${
-                            matchedDirMember ? "cursor-pointer" : ""
-                          } ${entry.is_self ? "ring-2 ring-[#1A73E8]" : ""}`}
+                          className={`${styles.rankCard} ${styles.bossCard}`}
+                          data-place={entry.rank}
                         >
-                          <div className="flex items-center justify-between gap-2">
-                            <div
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                revealSectionArrows(
-                                  "bossWeekly",
-                                  Object.keys(bossRankDeltas).length > 0,
-                                );
-                              }}
-                              className="flex cursor-pointer items-center gap-1.5"
+                          <div className={styles.bossRank}>
+                            <span
+                              className={styles.rankMarker}
                             >
-                              <span
-                                className={`tabular-nums inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${rankPill}`}
-                              >
-                                {isChampion ? (
-                                  <Crown className="h-3.5 w-3.5 stroke-[2.2]" aria-hidden="true" />
-                                ) : isSecond ? (
-                                  <Medal className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
-                                ) : (
-                                  <Award className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
-                                )}
-                                <span>
-                                  {isChampion
-                                    ? isTh
-                                      ? "แชมป์อันดับ #1"
-                                      : "Champion #1"
-                                    : `${t.community.rankLabel}${entry.rank}`}
-                                </span>
+                              {entry.rank === 1 ? (
+                                <Crown className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+                              ) : null}
+                              <span>
+                                {t.community.rankLabel}
+                                {entry.rank}
                               </span>
-                              {visibleArrowSections.bossWeekly && bossDelta !== 0 ? (
-                                <span
-                                  className={`gsa-card-rise tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
-                                    bossDelta > 0
-                                      ? "bg-[#E6F4EA] text-[#137333]"
-                                      : "bg-[#FCE8E6] text-[#C5221F]"
-                                  }`}
-                                >
-                                  {bossDelta > 0 ? `▲ +${bossDelta}` : `▼ ${bossDelta}`}
-                                </span>
-                              ) : null}
-                            </div>
-
-                            <div
-                              className="flex items-center gap-1.5"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              {entry.is_self ? (
-                                <span className="rounded-full bg-[#1A73E8] px-2.5 py-0.5 text-[11px] font-semibold text-white">
-                                  {t.community.youBadge}
-                                </span>
-                              ) : null}
-                              <button
-                                type="button"
-                                aria-label={isTh ? "แชร์ตาราง Top 10 ลง IG Story" : "Share Top 10 to IG Story"}
-                                title={isTh ? "แชร์ตาราง Top 10 ลง IG Story" : "Share Top 10 to IG Story"}
-                                onClick={() => {
-                                  const storyRows: StoryLeaderboardRow[] = topBosses
-                                    .slice(0, 10)
-                                    .map((b) => ({
-                                      rank: b.rank,
-                                      name: b.nickname,
-                                      subtitle:
-                                        formatUniversityCompact(b.university, locale) ||
-                                        b.university ||
-                                        b.gsa_id,
-                                      score: b.weekly_buzz_more,
-                                      avatarUrl: resolveAvatarUrl(b.uid, b.avatar_url),
-                                      isHighlight: b.uid === entry.uid,
-                                    }));
-                                  openStoryModal({
-                                    kind: "LEADERBOARD",
-                                    eyebrow: `WEEK ${campaignWeek} LEAGUE TOP 10`,
-                                    headline: `#${entry.rank} ${entry.nickname} · ${entry.weekly_buzz_more.toLocaleString()} PTS`,
-                                    subline: `${entry.weekly_honey_earned} Honey · ${entry.weekly_support_count} Buzzes`,
-                                    name: entry.nickname,
-                                    university: entry.university || "GSA Thailand",
-                                    gsaId: entry.gsa_id,
-                                    avatarUrl: resolveAvatarUrl(entry.uid, entry.avatar_url),
-                                    streakCount: entry.is_self
-                                      ? habitState.streakCount
-                                      : entry.streak_count,
-                                    badges: badges.map((b) => (isTh ? b.titleTh : b.titleEn)),
-                                    leaderboardRows: storyRows,
-                                    communityMembersCount: Math.max(
-                                      prestige.totalMemberCount,
-                                      directory.length,
-                                    ),
-                                    communityCampusesCount: topUniversities.length,
-                                    shareUrl: entry.gsa_id
-                                      ? `gsa-buzz-thailand.vercel.app/u/${entry.gsa_id}`
-                                      : "gsa-buzz-thailand.vercel.app",
-                                  });
-                                }}
-                                className="taste-btn flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#E2E8F0] bg-white text-[#0F172A] transition-colors hover:bg-[#F8FAFC]"
-                              >
-                                <Share2 className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
-                              </button>
-                            </div>
+                            </span>
+                            <RankShiftBadge
+                              delta={rankDeltasBySection.bossWeekly[entry.uid]}
+                              visible={Boolean(visibleRankSections.bossWeekly)}
+                              locale={locale}
+                            />
+                            {entry.is_self ? (
+                              <span className="rounded-md bg-primary px-2 py-1 text-xs font-medium text-white">
+                                {t.community.youBadge}
+                              </span>
+                            ) : null}
                           </div>
 
-                          <div className="flex min-w-0 items-center gap-3.5">
+                          <div className={styles.bossIdentity}>
                             <UserAvatar
                               src={resolveAvatarUrl(entry.uid, entry.avatar_url)}
                               name={entry.nickname}
                               size="lg"
-                              frame={resolvedFrameId}
-                              seatNumber={resolveSeatNumber(
-                                entry.uid,
-                                entry.founding_seat_number,
-                              )}
-                              highlight={isChampion ? "gold" : entry.is_self ? "blue" : "none"}
+                              frame={resolveAvatarFrame(entry.uid, entry.avatar_frame)}
+                              seatNumber={entry.founding_seat_number}
+                              highlight={entry.rank === 1 ? "gold" : entry.is_self ? "blue" : "none"}
                             />
                             <div className="min-w-0">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <p className="thai-safe truncate text-base font-bold text-[#0F172A]">
-                                  {entry.nickname}
-                                </p>
-                                <FrameFlairBadge
-                                  frame={resolvedFrameId}
-                                  seatNumber={resolveSeatNumber(
-                                    entry.uid,
-                                    entry.founding_seat_number,
-                                  )}
-                                  locale={locale}
-                                />
+                              <div className="flex items-center gap-1.5">
+                                {matchedDirMember ? (
+                                  <button
+                                    type="button"
+                                    className={styles.memberLink}
+                                    onClick={() => void handleOpenMemberProfile(matchedDirMember)}
+                                  >
+                                    {entry.nickname}
+                                  </button>
+                                ) : (
+                                  <p className="thai-safe text-base font-bold">{entry.nickname}</p>
+                                )}
                                 {(() => {
                                   const streak = entry.is_self
                                     ? habitState.streakCount
                                     : (entry.streak_count ?? 0);
                                   return streak > 0 ? (
-                                    <span className="tabular-nums inline-flex shrink-0 items-center gap-0.5 rounded-md bg-[#FCE8E6] px-1.5 py-0.5 text-[10px] font-semibold text-[#C5221F]">
+                                    <span className="tabular-nums inline-flex shrink-0 items-center gap-0.5 rounded-md bg-error-container px-1.5 py-0.5 text-[10px] font-semibold text-error">
                                       <Flame className="h-2.5 w-2.5 stroke-[2.2]" aria-hidden="true" />
                                       <span>{streak}</span>
                                     </span>
                                   ) : null;
                                 })()}
                               </div>
-                              <p className="tabular-nums truncate text-xs text-[#64748B]">
+                              <p className="tabular-nums truncate text-xs opacity-80">
                                 {entry.gsa_id}
                                 {compactUni ? ` · ${compactUni}` : ""}
                               </p>
-                              {frameDef &&
-                              resolvedFrameId !== "founding-100" &&
-                              resolvedFrameId !== "throne-sovereign" &&
-                              resolvedFrameId !== "squad-recruiter" ? (
-                                <span className="thai-safe mt-1 inline-block rounded-full bg-[#F1F5F9] px-2 py-0.5 text-[10px] font-semibold text-[#475569]">
-                                  {isTh ? frameDef.nameTh : frameDef.nameEn}
-                                </span>
-                              ) : null}
                             </div>
                           </div>
 
                           {badges.length > 0 ? (
-                            <div className="flex flex-wrap items-center gap-1.5">
+                            <div className={styles.bossBadges}>
                               {badges.map((b) => (
-                                <AchievementShowcasePill
+                                <span
                                   key={b.id}
-                                  badge={b}
-                                  locale={locale}
-                                  size="xs"
-                                  maxChars={13}
-                                />
+                                  title={isTh ? b.titleTh : b.titleEn}
+                                  className="inline-flex items-center gap-1 rounded-full border border-black/10 bg-surface-container-lowest/80 px-2 py-0.5 text-[10px] font-semibold text-on-surface"
+                                >
+                                  <AchievementSvgIcon
+                                    iconKey={b.iconKey}
+                                    unlocked={true}
+                                    sizeClass="h-3 w-3"
+                                  />
+                                  <span className="thai-safe max-w-[11ch] truncate">
+                                    {isTh ? b.titleTh : b.titleEn}
+                                  </span>
+                                </span>
                               ))}
                             </div>
                           ) : null}
 
-                          <div
-                            onClick={(e) => e.stopPropagation()}
-                            className="w-fit"
-                          >
+                          <div className={styles.bossSocial}>
                             <SocialLinkIconRow
                               links={entry.social_links}
                               legacyHandle={entry.social_handle}
                             />
                           </div>
 
-                          <div className="flex items-center justify-between border-t border-[#E2E8F0] pt-3 text-xs">
-                            <span className="tabular-nums inline-flex items-center gap-1.5 font-bold text-[#9A4A00]">
+                          <div className={styles.bossStats}>
+                            <span className="tabular-nums inline-flex items-center gap-1.5 font-semibold">
                               <HoneyIcon className="h-3.5 w-3.5" />
                               <span>
                                 {entry.weekly_honey_earned} {t.community.honeyUnit}
                               </span>
                             </span>
-                            <span className="tabular-nums inline-flex items-center gap-1 font-bold text-[#1A73E8]">
+                            <span className="tabular-nums inline-flex items-center gap-1 font-semibold">
                               <BuzzBoltIcon className="h-3.5 w-3.5" />
-                              <span>{entry.weekly_buzz_more.toLocaleString()} pts</span>
+                              <span>{entry.weekly_buzz_more} Buzz More</span>
                             </span>
                           </div>
-                        </div>
+                        </article>
                       );
                     })}
                   </div>
 
                   {/* Ranks #4 - #10 */}
                   {ranksFourToTenBosses.length > 0 ? (
-                    <div className="rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] p-2">
-                      <div
-                        role="button"
-                        tabIndex={0}
-                        onClick={() =>
-                          revealSectionArrows(
-                            "bossWeekly",
-                            Object.keys(bossRankDeltas).length > 0,
-                          )
-                        }
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault();
-                            revealSectionArrows(
-                              "bossWeekly",
-                              Object.keys(bossRankDeltas).length > 0,
-                            );
-                          }
-                        }}
-                        className="flex cursor-pointer items-center justify-between px-3 py-2 text-xs font-medium text-[#64748B]"
-                      >
-                        <span>{t.community.ranks4To10}</span>
-                        <span className="thai-safe text-[11px] text-[#64748B]">
-                          {isTh ? "แตะเลขลำดับดู ▲▼" : "Tap rank for ▲▼"}
-                        </span>
+                    <div className="rounded-2xl border border-outline-variant bg-surface-container-lowest p-2">
+                      <div className="px-3 py-2 text-xs font-medium text-muted">
+                        {t.community.ranks4To10}
                       </div>
-                      <ul className="divide-y divide-[#F1F5F9]" role="list">
+                      <M3eList variant="segmented">
                         {ranksFourToTenBosses.map((entry) => {
                           const compactUni =
                             formatUniversityCompact(entry.university, locale) ||
@@ -2224,182 +1110,116 @@ export function CommunityClient({
                           const rowStreak = entry.is_self
                             ? habitState.streakCount
                             : (entry.streak_count ?? 0);
-                          const resolvedFrameId = resolveFrame(
-                            entry.uid,
-                            entry.avatar_frame,
-                          );
-                          const seatNum = resolveSeatNumber(
-                            entry.uid,
-                            entry.founding_seat_number,
-                          );
-                          const matchedDirMember = directory.find(
-                            (m) => m.uid === entry.uid,
-                          );
-                          const delta = bossRankDeltas[entry.uid] ?? 0;
-                          const offsetPx =
-                            delta !== 0
-                              ? Math.max(-132, Math.min(132, delta * 44))
-                              : 0;
-                          const rowStyle: React.CSSProperties | undefined =
-                            delta !== 0 && flipPhase === "offset"
-                              ? {
-                                  transform: `translateY(${offsetPx}px)`,
-                                  transition: "none",
-                                }
-                              : delta !== 0 && flipPhase === "settling"
-                                ? {
-                                    transform: "translateY(0px)",
-                                    transition:
-                                      "transform 850ms cubic-bezier(0.22, 1, 0.36, 1)",
-                                  }
-                                : undefined;
 
                           return (
-                            <li
+                            <M3eListItem
                               key={entry.uid}
-                              style={rowStyle}
-                              onClick={() => {
-                                if (matchedDirMember) {
-                                  void handleOpenMemberProfile(matchedDirMember);
-                                }
-                              }}
-                              className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 transition-colors ${
-                                matchedDirMember
-                                  ? "cursor-pointer hover:bg-[#F8FAFC]"
-                                  : ""
-                              } ${entry.is_self ? "bg-[#EFF6FF]" : "bg-white"} ${
-                                delta > 0 ? "gsa-rank-climb-flash" : ""
-                              }`}
+                              style={
+                                entry.is_self
+                                  ? ({
+                                      "--m3e-segmented-list-item-container-color":
+                                        "var(--md-sys-color-primary-container)",
+                                    } as React.CSSProperties)
+                                  : ({
+                                      "--m3e-segmented-list-item-container-color":
+                                        "var(--md-sys-color-surface-container-lowest)",
+                                    } as React.CSSProperties)
+                              }
                             >
-                              <div className="flex min-w-0 flex-1 items-center gap-3.5">
-                                <div
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    revealSectionArrows(
-                                      "bossWeekly",
-                                      Object.keys(bossRankDeltas).length > 0,
-                                    );
-                                  }}
-                                  className="flex w-10 shrink-0 cursor-pointer flex-col items-center gap-0.5"
-                                >
-                                  <span className="tabular-nums text-sm font-bold text-[#475569]">
-                                    #{entry.rank}
-                                  </span>
-                                  {visibleArrowSections.bossWeekly && delta !== 0 ? (
-                                    <span
-                                      className={`gsa-card-rise tabular-nums rounded-full px-1 py-0.5 text-[9px] font-bold leading-none ${
-                                        delta > 0
-                                          ? "bg-[#E6F4EA] text-[#137333]"
-                                          : "bg-[#FCE8E6] text-[#C5221F]"
-                                      }`}
-                                    >
-                                      {delta > 0 ? `▲ +${delta}` : `▼ ${delta}`}
-                                    </span>
-                                  ) : null}
-                                </div>
-
-                                <div className="py-1">
-                                  <UserAvatar
-                                    src={resolveAvatarUrl(entry.uid, entry.avatar_url)}
-                                    name={entry.nickname}
-                                    size="md"
-                                    frame={resolvedFrameId}
-                                    seatNumber={seatNum}
-                                    highlight={entry.is_self ? "blue" : "none"}
-                                  />
-                                </div>
-
-                                <div className="min-w-0 flex-1">
-                                  <div className="flex flex-wrap items-center gap-1.5">
-                                    <span className="thai-safe truncate text-sm font-bold text-[#0F172A]">
-                                      {entry.nickname}
-                                    </span>
-                                    {entry.is_self ? (
-                                      <span className="rounded-full bg-[#1A73E8] px-1.5 py-0.5 text-[10px] font-semibold text-white">
-                                        {t.community.youBadge}
-                                      </span>
-                                    ) : null}
-                                    <FrameFlairBadge
-                                      frame={resolvedFrameId}
-                                      seatNumber={seatNum}
-                                      locale={locale}
-                                    />
-                                    {rowStreak > 0 ? (
-                                      <span className="tabular-nums inline-flex items-center gap-0.5 rounded-md bg-[#FCE8E6] px-1.5 py-0.5 text-[10px] font-semibold text-[#C5221F]">
-                                        <Flame className="h-2.5 w-2.5 stroke-[2.2]" aria-hidden="true" />
-                                        <span>{rowStreak}</span>
-                                      </span>
-                                    ) : null}
-                                  </div>
-                                  <p className="tabular-nums truncate text-xs text-[#64748B]">
-                                    {entry.gsa_id}
-                                    {compactUni ? ` · ${compactUni}` : ""}
-                                  </p>
-                                </div>
+                              <div
+                                slot="leading"
+                                className="flex items-center gap-3"
+                              >
+                                <span className="tabular-nums w-8 shrink-0 whitespace-nowrap text-center text-sm font-semibold text-on-surface-variant">
+                                  #{entry.rank}
+                                </span>
+                                <RankShiftBadge
+                                  delta={rankDeltasBySection.bossWeekly[entry.uid]}
+                                  visible={Boolean(visibleRankSections.bossWeekly)}
+                                  locale={locale}
+                                />
+                                <UserAvatar
+                                  src={resolveAvatarUrl(entry.uid, entry.avatar_url)}
+                                  name={entry.nickname}
+                                  size="md"
+                                  frame={resolveAvatarFrame(entry.uid, entry.avatar_frame)}
+                                  seatNumber={entry.founding_seat_number}
+                                  highlight={entry.is_self ? "blue" : "none"}
+                                />
                               </div>
 
-                              <div className="flex shrink-0 items-center gap-2">
-                                <span className="tabular-nums inline-flex items-center gap-1 rounded-lg bg-[#FEF7E0] px-2.5 py-1 text-xs font-semibold text-[#B45309]">
+                              <span className="thai-safe inline-flex flex-wrap items-center gap-1.5 font-semibold text-on-surface">
+                                <span>
+                                  {entry.nickname}
+                                  {entry.is_self ? ` (${t.community.youBadge})` : ""}
+                                </span>
+                                {rowStreak > 0 ? (
+                                  <span className="tabular-nums inline-flex items-center gap-0.5 rounded-md bg-error-container px-1.5 py-0.5 text-[10px] font-semibold text-error">
+                                    <Flame className="h-2.5 w-2.5 stroke-[2.2]" aria-hidden="true" />
+                                    <span>{rowStreak}</span>
+                                  </span>
+                                ) : null}
+                                {badges.slice(0, 2).map((b) => (
+                                  <span
+                                    key={b.id}
+                                    title={isTh ? b.titleTh : b.titleEn}
+                                    className="inline-flex items-center gap-0.5 rounded-full bg-surface-container px-1.5 py-0.5 text-[10px] font-medium text-on-surface-variant"
+                                  >
+                                    <AchievementSvgIcon
+                                      iconKey={b.iconKey}
+                                      unlocked={true}
+                                      sizeClass="h-2.5 w-2.5"
+                                    />
+                                  </span>
+                                ))}
+                              </span>
+
+                              <span slot="supporting-text" className="tabular-nums">
+                                {entry.gsa_id}
+                                {compactUni ? ` · ${compactUni}` : ""}
+                              </span>
+
+                              <div
+                                slot="trailing"
+                                className="flex flex-wrap items-center justify-end gap-2"
+                              >
+                                <span className="tabular-nums inline-flex items-center gap-1 rounded-lg bg-honey-container px-2.5 py-1 text-xs font-semibold text-tertiary">
                                   <HoneyIcon className="h-3 w-3" />
                                   <span>{entry.weekly_honey_earned}</span>
                                 </span>
-                                <span className="tabular-nums inline-flex items-center gap-1 rounded-lg bg-[#E8F0FE] px-2.5 py-1 text-xs font-semibold text-[#1A73E8]">
+                                <span className="tabular-nums inline-flex items-center gap-1 rounded-lg bg-primary-container px-2.5 py-1 text-xs font-semibold text-primary">
                                   <BuzzBoltIcon className="h-3 w-3" />
-                                  <span>{entry.weekly_buzz_more.toLocaleString()}</span>
+                                  <span>{entry.weekly_buzz_more}</span>
                                 </span>
                               </div>
-                            </li>
+                            </M3eListItem>
                           );
                         })}
-                      </ul>
+                      </M3eList>
                     </div>
                   ) : null}
 
                   {selfOutsideTopTen ? (
-                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#1A73E8]/30 bg-[#E8F0FE] p-4 text-[#174EA6]">
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/30 bg-primary-container p-4 text-on-primary-container">
                       <div className="flex min-w-0 items-center gap-3">
-                        <span className="tabular-nums rounded-lg bg-white px-3 py-1 text-sm font-semibold">
+                        <span className="tabular-nums rounded-lg bg-surface-container-lowest px-3 py-1 text-sm font-semibold">
                           #{selfOutsideTopTen.rank}
                         </span>
-                        <UserAvatar
-                          src={resolveAvatarUrl(
-                            selfOutsideTopTen.uid,
-                            selfOutsideTopTen.avatar_url,
-                          )}
-                          name={selfOutsideTopTen.nickname}
-                          size="md"
-                          frame={equippedFrame}
-                          seatNumber={resolveSeatNumber(
-                            selfOutsideTopTen.uid,
-                            selfOutsideTopTen.founding_seat_number,
-                          )}
-                          highlight="blue"
-                        />
                         <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <p className="thai-safe truncate text-sm font-semibold">
-                              {selfOutsideTopTen.nickname} ({t.community.youBadge})
-                            </p>
-                            <FrameFlairBadge
-                              frame={equippedFrame}
-                              seatNumber={resolveSeatNumber(
-                                selfOutsideTopTen.uid,
-                                selfOutsideTopTen.founding_seat_number,
-                              )}
-                              locale={locale}
-                            />
-                          </div>
+                          <p className="thai-safe truncate text-sm font-semibold">
+                            {selfOutsideTopTen.nickname} ({t.community.youBadge})
+                          </p>
                           <p className="tabular-nums text-xs opacity-85">
                             {selfOutsideTopTen.gsa_id}
                           </p>
                         </div>
                       </div>
                       <div className="flex items-center gap-2 text-xs font-semibold">
-                        <span className="tabular-nums inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1">
+                        <span className="tabular-nums inline-flex items-center gap-1 rounded-lg bg-surface-container-lowest px-2.5 py-1">
                           <HoneyIcon className="h-3.5 w-3.5" />
                           <span>{selfOutsideTopTen.weekly_honey_earned}</span>
                         </span>
-                        <span className="tabular-nums inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1">
+                        <span className="tabular-nums inline-flex items-center gap-1 rounded-lg bg-surface-container-lowest px-2.5 py-1">
                           <BuzzBoltIcon className="h-3.5 w-3.5" />
                           <span>{selfOutsideTopTen.weekly_buzz_more} Buzz More</span>
                         </span>
@@ -2410,21 +1230,22 @@ export function CommunityClient({
               )}
             </section>
 
+
           </div>
         </M3eTabPanel>
 
         {/* TIER 2: Weekly Hall of Fame (Locked Past Champions W1-W6+) */}
         <M3eTabPanel slot="panel" id="panel-hall-of-fame">
-          <div className="flex flex-col gap-4 pt-4">
+          <div className="flex flex-col gap-5 pt-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="thai-safe inline-flex items-center gap-2 text-base font-bold text-[#0F172A]">
-                  <Trophy className="h-4 w-4 text-[#B45309] stroke-[2]" aria-hidden="true" />
+                <h2 className="thai-safe inline-flex items-center gap-2 text-base font-bold text-on-surface">
+                  <Trophy className="h-4 w-4 text-tertiary stroke-[2]" aria-hidden="true" />
                   <span>
                     Weekly Hall of Fame (Weeks 1–{Math.max(6, campaignWeek - 1)})
                   </span>
                 </h2>
-                <p className="thai-safe text-xs text-[#475569]">
+                <p className="thai-safe text-xs text-on-surface-variant">
                   {locale === "th"
                     ? "ทำเนียบแชมป์รายสัปดาห์ที่ล็อกผลถาวรทุกวันอาทิตย์ 23:59 น. (UTC+7)"
                     : "Permanently locked weekly champions snapshotted every Sunday 23:59 UTC+7."}
@@ -2433,36 +1254,163 @@ export function CommunityClient({
 
               <button
                 type="button"
-                onClick={() => openOwnerManager("week-hof")}
-                className="thai-safe inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+                onClick={() => setShowBackfillForm((prev) => !prev)}
+                className="thai-safe inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-outline bg-surface-container-lowest px-3 py-1.5 text-xs font-semibold text-on-surface hover:bg-surface-container-low"
               >
-                <ShieldCheck className="h-4 w-4 text-[#1A73E8]" aria-hidden="true" />
+                <ShieldCheck className="h-4 w-4 text-primary" aria-hidden="true" />
                 <span>
-                  {locale === "th"
-                    ? "จัดการตารางและทำเนียบแชมป์ (Owner)"
-                    : "Manage Scoreboard & Hall of Fame (Owner)"}
+                  {showBackfillForm
+                    ? locale === "th"
+                      ? "ซ่อนฟอร์มแอดมิน"
+                      : "Hide Admin Form"
+                    : locale === "th"
+                      ? "บันทึกแชมป์ย้อนหลัง (Admin)"
+                      : "Backfill W1–W6 (Admin)"}
                 </span>
               </button>
             </div>
 
+            {showBackfillForm ? (
+              <form
+                onSubmit={(e) => void handleBackfillSubmit(e)}
+                className="grid grid-cols-1 gap-3 rounded-2xl border border-primary/30 bg-surface-container-low p-4 sm:grid-cols-2 lg:grid-cols-3"
+              >
+                <div className="sm:col-span-2 lg:col-span-3">
+                  <p className="thai-safe text-xs font-semibold text-primary">
+                    {locale === "th"
+                      ? "กรอกข้อมูลแชมป์เก่า (W1–W6) เข้าตาราง weekly_hall_of_fame (ต้องมี ADMIN_API_SECRET หรือรหัส GSA ที่อยู่ใน ADMIN_GSA_IDS)"
+                      : "Upsert a past weekly champion into weekly_hall_of_fame (requires ADMIN_API_SECRET or ADMIN_GSA_IDS allowlist)."}
+                  </p>
+                </div>
+
+                <label className="flex flex-col gap-1 text-xs font-medium text-on-surface-variant">
+                  <span>Week #</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={52}
+                    required
+                    value={backfillWeek}
+                    onChange={(e) => setBackfillWeek(e.target.value)}
+                    className="min-h-[42px] rounded-xl border border-outline bg-surface-container-lowest px-3 text-sm text-on-surface"
+                  />
+                </label>
+
+                <label className="flex flex-col gap-1 text-xs font-medium text-on-surface-variant">
+                  <span>Boss Nickname *</span>
+                  <input
+                    type="text"
+                    required
+                    value={backfillBossName}
+                    onChange={(e) => setBackfillBossName(e.target.value)}
+                    placeholder="e.g. อาร์ม"
+                    className="min-h-[42px] rounded-xl border border-outline bg-surface-container-lowest px-3 text-sm text-on-surface"
+                  />
+                </label>
+
+                <label className="flex flex-col gap-1 text-xs font-medium text-on-surface-variant">
+                  <span>Boss GSA ID (optional)</span>
+                  <input
+                    type="text"
+                    value={backfillBossGsa}
+                    onChange={(e) => setBackfillBossGsa(e.target.value)}
+                    placeholder="GSATHB2134"
+                    className="min-h-[42px] rounded-xl border border-outline bg-surface-container-lowest px-3 text-sm text-on-surface"
+                  />
+                </label>
+
+                <label className="flex flex-col gap-1 text-xs font-medium text-on-surface-variant">
+                  <span>Boss Honey Earned *</span>
+                  <input
+                    type="number"
+                    min={0}
+                    required
+                    value={backfillBossHoney}
+                    onChange={(e) => setBackfillBossHoney(e.target.value)}
+                    className="min-h-[42px] rounded-xl border border-outline bg-surface-container-lowest px-3 text-sm text-on-surface"
+                  />
+                </label>
+
+                <label className="flex flex-col gap-1 text-xs font-medium text-on-surface-variant">
+                  <span>Top University *</span>
+                  <input
+                    type="text"
+                    required
+                    value={backfillTopUni}
+                    onChange={(e) => setBackfillTopUni(e.target.value)}
+                    placeholder="Chulalongkorn University"
+                    className="min-h-[42px] rounded-xl border border-outline bg-surface-container-lowest px-3 text-sm text-on-surface"
+                  />
+                </label>
+
+                <label className="flex flex-col gap-1 text-xs font-medium text-on-surface-variant">
+                  <span>Top University Buzz More *</span>
+                  <input
+                    type="number"
+                    min={0}
+                    required
+                    value={backfillTopUniPts}
+                    onChange={(e) => setBackfillTopUniPts(e.target.value)}
+                    className="min-h-[42px] rounded-xl border border-outline bg-surface-container-lowest px-3 text-sm text-on-surface"
+                  />
+                </label>
+
+                <label className="flex flex-col gap-1 text-xs font-medium text-on-surface-variant">
+                  <span>Boss University (optional)</span>
+                  <input
+                    type="text"
+                    value={backfillBossUni}
+                    onChange={(e) => setBackfillBossUni(e.target.value)}
+                    placeholder="SUT"
+                    className="min-h-[42px] rounded-xl border border-outline bg-surface-container-lowest px-3 text-sm text-on-surface"
+                  />
+                </label>
+
+                <label className="flex flex-col gap-1 text-xs font-medium text-on-surface-variant">
+                  <span>Admin Secret (if not allowlisted)</span>
+                  <input
+                    type="password"
+                    value={backfillSecret}
+                    onChange={(e) => setBackfillSecret(e.target.value)}
+                    placeholder="x-admin-secret"
+                    className="min-h-[42px] rounded-xl border border-outline bg-surface-container-lowest px-3 text-sm text-on-surface"
+                  />
+                </label>
+
+                <div className="flex items-end">
+                  <button
+                    type="submit"
+                    disabled={isSavingHof}
+                    className="min-h-[42px] w-full rounded-xl bg-primary px-4 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-60"
+                  >
+                    {isSavingHof
+                      ? "Saving..."
+                      : locale === "th"
+                        ? "บันทึกแชมป์สัปดาห์นี้"
+                        : "Save Champion"}
+                  </button>
+                </div>
+              </form>
+            ) : null}
+
             {hallOfFame.length === 0 ? (
-              <div className="rounded-2xl border border-[#E2E8F0] bg-white px-4 py-10 text-center">
-                <Award className="mx-auto h-6 w-6 text-[#B45309]" aria-hidden="true" />
-                <p className="thai-safe mt-2 text-base font-semibold text-[#0F172A]">
+              <div className="rounded-2xl border border-outline-variant bg-surface-container-lowest px-4 py-10 text-center">
+                <Award className="mx-auto h-6 w-6 text-tertiary" aria-hidden="true" />
+                <p className="thai-safe mt-2 text-base font-semibold text-on-surface">
                   {locale === "th"
                     ? "ยังไม่มีข้อมูลแชมป์ย้อนหลัง (W1–W6)"
                     : "No Weekly Hall of Fame records yet"}
                 </p>
-                <p className="thai-safe mx-auto mt-1 max-w-md text-xs text-[#475569]">
+                <p className="thai-safe mx-auto mt-1 max-w-md text-xs text-on-surface-variant">
                   {locale === "th"
                     ? "ใช้ปุ่ม 'บันทึกแชมป์ย้อนหลัง (Admin)' ด้านบน หรือรันสคริปต์ scripts/seed-hall-of-fame.mjs เพื่อเพิ่มรายชื่อแชมป์ W1–W6"
                     : "Use the Admin backfill form above or run scripts/seed-hall-of-fame.mjs to populate Weeks 1–6 champions."}
                 </p>
               </div>
             ) : (
-              <div className="overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white">
+              <div className="overflow-x-auto rounded-2xl border border-outline-variant bg-surface-container-lowest">
                 <table className="w-full border-collapse text-left text-sm">
-                  <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs font-semibold text-[#475569]">
+                  <thead className="border-b border-outline-variant bg-surface-container-low text-xs font-semibold text-on-surface-variant">
                     <tr>
                       <th className="px-4 py-3">Week</th>
                       <th className="px-4 py-3">
@@ -2475,72 +1423,36 @@ export function CommunityClient({
                       <th className="px-4 py-3 text-right">Buzz More</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#E2E8F0]">
+                  <tbody className="divide-y divide-outline-variant">
                     {hallOfFame.map((row) => {
                       const uniDisplay =
                         formatUniversityDisplay(row.top_university, locale) ||
                         row.top_university;
-                      const bossFrame = resolveFrame(row.boss_user_id);
-                      const bossSeat = resolveSeatNumber(row.boss_user_id);
                       return (
                         <tr key={row.week_number}>
-                          <td className="tabular-nums px-4 py-3 font-bold text-[#B45309]">
+                          <td className="tabular-nums px-4 py-3 font-semibold text-tertiary">
                             Week {row.week_number}
                           </td>
                           <td className="px-4 py-3">
-                            <div className="flex items-center gap-2.5">
-                              <UserAvatar
-                                src={resolveAvatarUrl(
-                                  row.boss_user_id,
-                                  row.boss_avatar_url,
-                                )}
-                                name={row.boss_nickname}
-                                size="sm"
-                                frame={bossFrame}
-                                seatNumber={bossSeat}
-                                highlight="gold"
-                              />
-                              <div className="min-w-0">
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <p className="thai-safe truncate font-semibold text-[#0F172A]">
-                                    {row.boss_nickname}
-                                  </p>
-                                  <FrameFlairBadge
-                                    frame={bossFrame}
-                                    seatNumber={bossSeat}
-                                    locale={locale}
-                                  />
-                                </div>
-                                {row.boss_gsa_id || row.boss_university ? (
-                                  <p className="tabular-nums truncate text-xs text-[#64748B]">
-                                    {[row.boss_gsa_id, row.boss_university]
-                                      .filter(Boolean)
-                                      .join(" · ")}
-                                  </p>
-                                ) : null}
-                              </div>
-                            </div>
+                            <p className="thai-safe font-semibold text-on-surface">
+                              {row.boss_nickname}
+                            </p>
+                            {row.boss_gsa_id || row.boss_university ? (
+                              <p className="tabular-nums text-xs text-muted">
+                                {[row.boss_gsa_id, row.boss_university]
+                                  .filter(Boolean)
+                                  .join(" · ")}
+                              </p>
+                            ) : null}
                           </td>
-                          <td className="tabular-nums px-4 py-3 text-right font-bold text-[#B45309]">
+                          <td className="tabular-nums px-4 py-3 text-right font-semibold text-tertiary">
                             {row.boss_honey_earned.toLocaleString()}
                           </td>
-                          <td className="thai-safe px-4 py-3 font-semibold text-[#0F172A]">
+                          <td className="thai-safe px-4 py-3 font-semibold text-on-surface">
                             {uniDisplay}
                           </td>
-                          <td className="tabular-nums px-4 py-3 text-right font-bold text-[#1A73E8]">
-                            <div className="inline-flex items-center justify-end gap-2">
-                              <span>{row.top_university_buzz_more.toLocaleString()}</span>
-                              {isOwnerAdmin ? (
-                                <button
-                                  type="button"
-                                  aria-label={`Edit Week ${row.week_number}`}
-                                  onClick={() => openOwnerManager("week-hof", row)}
-                                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-[#475569] hover:border-[#1A73E8] hover:text-[#1A73E8]"
-                                >
-                                  <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                                </button>
-                              ) : null}
-                            </div>
+                          <td className="tabular-nums px-4 py-3 text-right font-semibold text-primary">
+                            {row.top_university_buzz_more.toLocaleString()}
                           </td>
                         </tr>
                       );
@@ -2554,63 +1466,34 @@ export function CommunityClient({
 
         {/* TIER 3: Season Grand University Ranking (Cumulative W1 - Present) */}
         <M3eTabPanel slot="panel" id="panel-season">
-          <div className="flex flex-col gap-4 pt-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#1A73E8]/25 bg-[#E8F0FE] px-4 py-3 text-xs font-medium text-[#174EA6]">
-              <div className="flex items-center gap-2">
-                <Flame className="h-4 w-4 shrink-0 stroke-[2]" aria-hidden="true" />
-                <span>
-                  {locale === "th"
-                    ? `Season Grand University War (สะสมตั้งแต่ Week 1 ถึง Week ${campaignWeek}) — รวมคะแนน season_buzz_more ของสมาชิกทุกสถาบัน`
-                    : `Cumulative Season University War (Week 1 to Week ${campaignWeek}) — aggregated season_buzz_more points across all members.`}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() =>
-                  revealSectionArrows(
-                    "uniSeason",
-                    Object.keys(seasonRankDeltas).length > 0,
-                  )
-                }
-                className="thai-safe touch-manipulation shrink-0 cursor-pointer rounded-full border border-[#1A73E8]/30 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#174EA6] hover:bg-[#F8FAFC]"
-              >
-                {quietCheckSections.uniSeason
-                  ? isTh
-                    ? "อันดับรวมซีซันคงที่ล่าสุด"
-                    : "Season ranks steady"
-                  : isTh
-                    ? "ดูอันดับขยับ ▲▼"
-                    : "Peek shifts ▲▼"}
-              </button>
+          <div className="flex flex-col gap-5 pt-6">
+            <div className="flex items-center gap-2 rounded-xl border border-primary/25 bg-primary-container px-4 py-3 text-xs font-medium text-on-primary-container">
+              <Flame className="h-4 w-4 shrink-0 stroke-[2]" aria-hidden="true" />
+              <span>
+                {locale === "th"
+                  ? `Season Grand University War (สะสมตั้งแต่ Week 1 ถึง Week ${campaignWeek}) — รวมคะแนน season_buzz_more ของสมาชิกทุกสถาบัน`
+                  : `Cumulative Season University War (Week 1 to Week ${campaignWeek}) — aggregated season_buzz_more points across all members.`}
+              </span>
             </div>
 
             {seasonGrandRanking.length === 0 ? (
-              <div className="rounded-2xl border border-[#E2E8F0] bg-white px-4 py-10 text-center">
-                <Building2 className="mx-auto h-6 w-6 text-[#1A73E8]" aria-hidden="true" />
-                <p className="thai-safe mt-2 text-base font-semibold text-[#0F172A]">
+              <div className="rounded-2xl border border-outline-variant bg-surface-container-lowest px-4 py-10 text-center">
+                <Building2 className="mx-auto h-6 w-6 text-primary" aria-hidden="true" />
+                <p className="thai-safe mt-2 text-base font-semibold text-on-surface">
                   {t.community.emptyUniTitle}
                 </p>
-                <p className="thai-safe mt-1 text-xs text-[#475569]">
+                <p className="thai-safe mt-1 text-xs text-on-surface-variant">
                   {t.community.emptyUniDesc}
                 </p>
               </div>
             ) : (
-              <div
-                onClick={() =>
-                  revealSectionArrows(
-                    "uniSeason",
-                    Object.keys(seasonRankDeltas).length > 0,
-                  )
-                }
-                title={
-                  isTh
-                    ? "แตะตารางรวมซีซันเพื่อดูลูกศรอันดับขึ้น/ลงล่าสุด (5 วินาที)"
-                    : "Tap Season table to peek at recent rank-shift arrows (5s)"
-                }
-                className="touch-manipulation cursor-pointer overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white"
-              >
+              <div className="rounded-2xl border border-outline-variant bg-surface-container-lowest">
+                <div className="flex justify-end px-3 pt-3">
+                  {renderRankShiftPeek("uniSeason")}
+                </div>
+                <div className="overflow-x-auto">
                 <table className="w-full border-collapse text-left text-sm">
-                  <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs font-semibold text-[#475569]">
+                  <thead className="border-b border-outline-variant bg-surface-container-low text-xs font-semibold text-on-surface-variant">
                     <tr>
                       <th className="px-4 py-3">#</th>
                       <th className="px-4 py-3">
@@ -2627,7 +1510,7 @@ export function CommunityClient({
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#E2E8F0]">
+                  <tbody className="divide-y divide-outline-variant">
                     {(() => {
                       const leaderPoints = Math.max(
                         1,
@@ -2641,77 +1524,66 @@ export function CommunityClient({
                           6,
                           Math.round((row.total_points / leaderPoints) * 100),
                         );
-                        const seasonDelta = seasonRankDeltas[row.university] ?? 0;
 
                         return (
                           <tr
                             key={row.university}
                             className={`transition-colors ${
                               row.is_my_university
-                                ? "bg-[#FEF7E0]/65 hover:bg-[#FEF7E0]"
-                                : "hover:bg-[#F8FAFC]"
+                                ? "bg-honey-container/65 hover:bg-honey-container"
+                                : "hover:bg-surface-container-low"
                             }`}
                           >
-                            <td className="tabular-nums px-4 py-3.5 font-bold text-[#0F172A]">
-                              <div className="inline-flex items-center gap-1.5">
-                                <span
-                                  className={`inline-flex h-7 min-w-[28px] items-center justify-center gap-1 rounded-lg px-2 text-xs font-bold ${
-                                    row.rank === 1
-                                      ? "bg-[#FBBC04] text-[#451A03]"
-                                      : row.rank <= 3
-                                        ? "bg-[#E8F0FE] text-[#174EA6]"
-                                        : "bg-[#F1F5F9] text-[#475569]"
-                                  }`}
-                                >
-                                  {row.rank === 1 ? (
-                                    <Crown className="h-3 w-3 stroke-[2.2]" aria-hidden="true" />
-                                  ) : null}
-                                  <span>#{row.rank}</span>
-                                </span>
-                                {visibleArrowSections.uniSeason && seasonDelta !== 0 ? (
-                                  <span
-                                    className={`gsa-card-rise tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
-                                      seasonDelta > 0
-                                        ? "bg-[#E6F4EA] text-[#137333]"
-                                        : "bg-[#FCE8E6] text-[#C5221F]"
-                                    }`}
-                                  >
-                                    {seasonDelta > 0
-                                      ? `▲ +${seasonDelta}`
-                                      : `▼ ${seasonDelta}`}
-                                  </span>
+                            <td className="tabular-nums px-4 py-3.5 font-semibold text-on-surface">
+                              <span
+                                className={`inline-flex h-7 min-w-[28px] items-center justify-center gap-1 rounded-lg px-2 text-xs font-semibold ${
+                                  row.rank === 1
+                                    ? "bg-honey text-on-honey-container"
+                                    : row.rank <= 3
+                                      ? "bg-primary-container text-on-primary-container"
+                                      : "bg-surface-container text-on-surface-variant"
+                                }`}
+                              >
+                                {row.rank === 1 ? (
+                                  <Crown className="h-3 w-3 stroke-[2.2]" aria-hidden="true" />
                                 ) : null}
-                              </div>
+                                <span>#{row.rank}</span>
+                              </span>
+                              <RankShiftBadge
+                                delta={rankDeltasBySection.uniSeason[row.university]}
+                                visible={Boolean(visibleRankSections.uniSeason)}
+                                locale={locale}
+                              />
                             </td>
                             <td className="px-4 py-3.5">
                               <div className="flex flex-col gap-1.5">
-                                <span className="thai-safe font-semibold text-[#0F172A]">
+                                <span className="thai-safe font-semibold text-on-surface">
                                   {displayName}
                                   {row.is_my_university ? (
-                                    <span className="ml-2 rounded-md bg-[#FBBC04] px-1.5 py-0.5 text-[11px] font-bold text-[#451A03]">
+                                    <span className="ml-2 rounded-md bg-honey px-1.5 py-0.5 text-[11px] font-semibold text-on-honey-container">
                                       {t.community.myUniBadge}
                                     </span>
                                   ) : null}
                                 </span>
-                                <div className="h-1.5 w-full max-w-[220px] overflow-hidden rounded-full bg-[#F1F5F9]">
+                                <div className="h-1.5 w-full max-w-[220px] overflow-hidden rounded-full bg-surface-container">
                                   <div
                                     className={`h-full rounded-full ${
                                       row.rank === 1
-                                        ? "bg-[#FBBC04]"
-                                        : "bg-[#1A73E8]"
+                                        ? "bg-honey"
+                                        : "bg-primary"
                                     }`}
                                     style={{ width: `${barPct}%` }}
                                   />
                                 </div>
                               </div>
                             </td>
-                            <td className="tabular-nums px-4 py-3.5 text-right text-[#475569]">
+                            <td className="tabular-nums px-4 py-3.5 text-right text-on-surface-variant">
                               {row.member_count}
                             </td>
-                            <td className="tabular-nums px-4 py-3.5 text-right text-[#475569]">
-                              {row.avg_points_per_member.toLocaleString()}
+                            <td className="tabular-nums px-4 py-3.5 text-right text-on-surface-variant">
+                              {row.avg_points_per_member.toFixed(1)}
                             </td>
-                            <td className="tabular-nums px-4 py-3.5 text-right font-bold text-[#1A73E8]">
+                            <td className="tabular-nums px-4 py-3.5 text-right font-semibold text-primary">
                               {row.total_points.toLocaleString()}
                             </td>
                           </tr>
@@ -2720,6 +1592,7 @@ export function CommunityClient({
                     })()}
                   </tbody>
                 </table>
+                </div>
               </div>
             )}
           </div>
@@ -2727,72 +1600,46 @@ export function CommunityClient({
 
         {/* Panel 4: Ambassador Directory (+ Directory Clip Encouragement, Non-Honey) */}
         <M3eTabPanel slot="panel" id="panel-directory">
-          <div className="flex flex-col gap-4 pt-4">
-            {/* 1-Tap Bulk Cheer All Bar */}
-            {(() => {
-              void cheerVersion;
-              const uncheeredCount = directory.filter(
-                (m) =>
-                  m.uid &&
-                  m.uid !== profile.uid &&
-                  !hasCheeredFriendToday(profile.uid, m.uid),
-              ).length;
-              return (
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#FBBC04]/50 bg-[#FEF7E0]/75 px-4 py-3.5">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FBBC04] text-[#451A03] shadow-xs">
-                      <Heart className="h-5 w-5 fill-current stroke-[2]" aria-hidden="true" />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="thai-safe text-sm font-bold text-[#0F172A]">
-                        {isTh
-                          ? "ส่งกำลังใจให้เพื่อนทั้งรุ่นทีเดียว!"
-                          : "Cheer All Ambassadors in One Tap!"}
-                      </p>
-                      <p className="thai-safe text-xs text-[#475569]">
-                        {isTh
-                          ? "คุณรับทันทีสูงสุด +25 แต้ม/วัน · เพื่อนทุกคนเจอข้อความในกล่องจดหมาย + รับ +3 แต้มไปรดน้ำต้นไม้ Buzz Tree 🌳"
-                          : "Earn up to +25 pts/day instantly · Every peer gets an Inbox cheer + 3 pts & Buzz Tree fertilizer 🌳"}
-                      </p>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    disabled={cheeringAll || uncheeredCount === 0}
-                    onClick={() => void handleCheerAll()}
-                    className={`taste-btn thai-safe inline-flex min-h-[42px] shrink-0 cursor-pointer items-center gap-2 rounded-full px-4 text-xs font-bold transition-all active:scale-95 ${
-                      uncheeredCount > 0
-                        ? "bg-[#0F172A] text-white hover:bg-[#1E293B]"
-                        : "cursor-not-allowed bg-[#E6F4EA] text-[#137333]"
-                    }`}
-                  >
-                    <Heart
-                      className={`h-4 w-4 stroke-[2.2] ${
-                        uncheeredCount > 0 ? "text-[#FBBC04]" : "fill-current text-[#188038]"
-                      }`}
-                      aria-hidden="true"
-                    />
-                    <span>
-                      {cheeringAll
-                        ? isTh
-                          ? "กำลังส่งกำลังใจให้ทุกคน..."
-                          : "Sending cheers..."
-                        : uncheeredCount > 0
-                          ? isTh
-                            ? `ส่งกำลังใจให้ทุกคน (${uncheeredCount} คน)`
-                            : `Cheer Everyone (${uncheeredCount})`
-                          : isTh
-                            ? "ส่งกำลังใจครบทุกคนแล้ววันนี้ ✓"
-                            : "Cheered everyone today ✓"}
-                    </span>
-                  </button>
-                </div>
-              );
-            })()}
-
-            <div className="thai-safe rounded-xl border border-[#E2E8F0] bg-[#F1F5F9] px-3.5 py-2 text-xs text-[#475569]">
+          <div className="flex flex-col gap-5 pt-6">
+            <div className="thai-safe rounded-xl border border-outline-variant bg-surface-container px-3.5 py-2 text-xs text-on-surface-variant">
               {t.community.directoryNotice}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/25 bg-primary-container/45 p-4">
+              <div className="flex min-w-0 items-start gap-3">
+                <HeartHandshake className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+                <div>
+                  <p className="thai-safe text-sm font-semibold text-on-surface">
+                    {isTh ? "ส่งกำลังใจให้ชุมชนในครั้งเดียว" : "Cheer the community in one tap"}
+                  </p>
+                  <p className="thai-safe mt-0.5 text-xs text-on-surface-variant">
+                    {isTh
+                      ? "ส่งได้วันละครั้งต่อคน · ได้สูงสุด +25 แต้มต่อวัน และเพื่อนที่ได้รับจะได้แต้มกำลังใจ"
+                      : "Once per person each day · earn up to +25 points daily, while recipients earn cheer points."}
+                  </p>
+                </div>
+              </div>
+              <M3eButton
+                variant="filled"
+                className="min-h-[48px] shrink-0"
+                disabled={cheerAllPending || directory.every((member) => member.uid === profile.uid || cheeredTodayUids.has(member.uid))}
+                onClick={() => {
+                  const targets = directory
+                    .filter((member) => member.uid !== profile.uid && !cheeredTodayUids.has(member.uid))
+                    .map((member) => member.uid);
+                  void handleSendCheers(
+                    targets,
+                    isTh ? `${targets.length} คนในชุมชน` : `${targets.length} community members`,
+                  );
+                }}
+              >
+                <Heart slot="icon" className="h-4 w-4 fill-current" aria-hidden="true" />
+                {cheerAllPending
+                  ? (isTh ? "กำลังส่ง…" : "Sending…")
+                  : directory.every((member) => member.uid === profile.uid || cheeredTodayUids.has(member.uid))
+                    ? (isTh ? "ส่งครบแล้ววันนี้" : "All cheered today")
+                    : (isTh ? "Cheer All" : "Cheer All")}
+              </M3eButton>
             </div>
 
             <search className="w-full">
@@ -2804,7 +1651,7 @@ export function CommunityClient({
               >
                 <Search
                   slot="leading"
-                  className="h-4 w-4 text-[#64748B] stroke-[1.5]"
+                  className="h-4 w-4 text-muted stroke-[1.5]"
                   aria-hidden="true"
                 />
                 <input
@@ -2823,7 +1670,7 @@ export function CommunityClient({
                 />
                 <X
                   slot="clear-icon"
-                  className="h-4 w-4 text-[#475569] stroke-[1.5]"
+                  className="h-4 w-4 text-on-surface-variant stroke-[1.5]"
                   aria-hidden="true"
                 />
               </M3eSearchBar>
@@ -2858,58 +1705,7 @@ export function CommunityClient({
               </M3eFilterChipSet>
             </div>
 
-            {/* Unclaimed Shadow Boost Profiles (Waiting for Friend to Claim) */}
-            {unclaimedShadowEntries.length > 0 ? (
-              <div className="flex flex-col gap-3 rounded-2xl border border-black/[0.06] bg-[#FAF9F6] p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="thai-safe inline-flex items-center gap-2 text-xs font-bold text-[#111315]">
-                    <Gift className="h-4 w-4 text-[#B45309] stroke-[2]" aria-hidden="true" />
-                    <span>
-                      {isTh
-                        ? `เพื่อนที่ถูกแอบช่วยดัน รอเข้ามากดรับสิทธิ์ (${unclaimedShadowEntries.length})`
-                        : `Unclaimed Friend-Boosted Clips (${unclaimedShadowEntries.length})`}
-                    </span>
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  {unclaimedShadowEntries.map((sc) => (
-                    <Link
-                      key={sc.clip_id}
-                      href={`/claim/${encodeURIComponent(sc.claim_slug)}`}
-                      className="flex flex-col justify-between gap-3 rounded-2xl border border-black/[0.06] bg-white p-4 transition-colors hover:border-black/15"
-                    >
-                      <div className="flex items-center gap-3">
-                        <UserAvatar
-                          src={null}
-                          name={sc.friend_name}
-                          size="md"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <p className="thai-safe truncate text-sm font-semibold text-[#111315]">
-                            {sc.friend_name}
-                          </p>
-                          <p className="thai-safe truncate text-xs text-[#64748B]">
-                            {formatUniversityCompact(sc.friend_university, locale) ||
-                              sc.friend_university}
-                            {sc.friend_handle ? ` · @${sc.friend_handle}` : ""}
-                          </p>
-                        </div>
-                      </div>
-                      <span className="thai-safe inline-flex w-fit items-center gap-1.5 rounded-full bg-[#FEF3C7] px-3 py-1 text-[11px] font-semibold text-[#92400E]">
-                        <Lock className="h-3 w-3 stroke-[2]" aria-hidden="true" />
-                        <span>
-                          {isTh
-                            ? `มีคนช่วยดันแล้ว ${Math.max(1, sc.buzz_count)} Buzz — รอเจ้าตัวมากดรับสิทธิ์`
-                            : `${Math.max(1, sc.buzz_count)} Buzzes waiting — Pending claim`}
-                        </span>
-                      </span>
-                    </Link>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-
-            <div className="flex items-center justify-between text-xs text-[#475569]">
+            <div className="flex items-center justify-between text-xs text-on-surface-variant">
               <span className="tabular-nums">
                 {t.community.showingPrefix} {filteredDirectory.length}{" "}
                 {t.community.showingMid} {directory.length}{" "}
@@ -2922,7 +1718,7 @@ export function CommunityClient({
                     setSearchQuery("");
                     setSelectedUniversity("ALL");
                   }}
-                  className="min-h-[36px] rounded-lg px-2 font-medium text-[#1A73E8] hover:bg-[#E8F0FE]"
+                  className="min-h-[36px] rounded-lg px-2 font-medium text-primary hover:bg-primary-container"
                 >
                   {t.community.clearSearch}
                 </button>
@@ -2935,8 +1731,10 @@ export function CommunityClient({
                 className="w-full"
                 style={
                   {
-                    "--m3e-outlined-card-container-color": "var(--surface-card)",
-                    "--m3e-outlined-card-outline-color": "var(--border-hairline)",
+                    "--m3e-outlined-card-container-color":
+                      "var(--md-sys-color-surface-container-lowest)",
+                    "--m3e-outlined-card-outline-color":
+                      "var(--md-sys-color-outline-variant)",
                   } as React.CSSProperties
                 }
               >
@@ -2945,13 +1743,13 @@ export function CommunityClient({
                   className="flex flex-col items-center justify-center gap-2 py-8 text-center"
                 >
                   <Search
-                    className="h-[18px] w-[18px] text-[#64748B] stroke-[1.5]"
+                    className="h-[18px] w-[18px] text-muted stroke-[1.5]"
                     aria-hidden="true"
                   />
-                  <p className="thai-safe text-base font-semibold text-[#0F172A]">
+                  <p className="thai-safe text-base font-semibold text-on-surface">
                     {t.community.emptyDirectoryTitle}
                   </p>
-                  <p className="thai-safe text-sm text-[#475569]">
+                  <p className="thai-safe text-sm text-on-surface-variant">
                     {t.community.emptyDirectoryDesc}
                   </p>
                 </div>
@@ -2988,7 +1786,7 @@ export function CommunityClient({
                           void handleOpenMemberProfile(member);
                         }
                       }}
-                      className="group flex h-full cursor-pointer flex-col justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] p-4 text-left transition-all hover:border-[#1A73E8]/55 hover:shadow-[0_6px_18px_-10px_rgba(26,115,232,0.28)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A73E8]"
+                      className="group flex h-full cursor-pointer flex-col justify-between gap-3 rounded-[24px] bg-surface-container-lowest p-4 text-left transition-colors hover:bg-surface-container-high focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                     >
                       <div className="flex flex-col gap-2.5">
                         <div className="flex min-w-0 items-center gap-3">
@@ -3000,78 +1798,61 @@ export function CommunityClient({
                             }
                             name={member.nickname}
                             size="lg"
+                            frame={resolveAvatarFrame(member.uid, member.avatar_frame)}
+                            seatNumber={member.founding_seat_number}
                             highlight={isSelfMember ? "blue" : "none"}
-                            frame={resolveFrame(member.uid, member.avatar_frame)}
-                            seatNumber={resolveSeatNumber(
-                              member.uid,
-                              member.founding_seat_number,
-                            )}
                           />
 
                           <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <p className="thai-safe truncate text-sm font-bold text-[#0F172A]">
+                            <div className="flex items-center gap-1.5">
+                              <p className="thai-safe truncate text-sm font-semibold text-on-surface">
                                 {member.nickname}
                               </p>
-                              <FrameFlairBadge
-                                frame={resolveFrame(member.uid, member.avatar_frame)}
-                                seatNumber={resolveSeatNumber(
-                                  member.uid,
-                                  member.founding_seat_number,
-                                )}
-                                locale={locale}
-                              />
                               {isSelfMember ? (
-                                <span className="shrink-0 rounded-full bg-[#1A73E8] px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                                <span className="shrink-0 rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-on-primary">
                                   {t.community.youBadge}
                                 </span>
                               ) : null}
                             </div>
-                            <p className="tabular-nums truncate text-xs text-[#64748B]">
+                            <p className="tabular-nums truncate text-xs text-muted">
                               {member.gsa_id} · {member.total_supports_all_time}{" "}
                               {t.community.allTimeSupportsSuffix}
                             </p>
                           </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {compactUni ? (
-                            <p
-                              title={fullUni}
-                              className="thai-safe line-clamp-1 w-fit max-w-full truncate rounded-md bg-[#F1F5F9] px-2 py-1 text-xs font-medium text-[#334155]"
-                            >
-                              {compactUni}
-                            </p>
-                          ) : null}
-                          {(() => {
-                            const fId = resolveFrame(member.uid, member.avatar_frame);
-                            if (fId === "none") return null;
-                            const fDef = getAvatarFrameDef(fId);
-                            return (
-                              <span className="thai-safe inline-flex items-center gap-1 rounded-md bg-[#FEF7E0] px-2 py-1 text-[10px] font-semibold text-[#9A4A00]">
-                                <Sparkles className="h-2.5 w-2.5 stroke-[2]" aria-hidden="true" />
-                                <span>{isTh ? fDef.nameTh : fDef.nameEn}</span>
-                              </span>
-                            );
-                          })()}
-                        </div>
+                        {compactUni ? (
+                          <p
+                            title={fullUni}
+                            className="thai-safe line-clamp-1 w-fit max-w-full truncate rounded-md bg-surface-container px-2 py-1 text-xs font-medium text-on-surface-variant"
+                          >
+                            {compactUni}
+                          </p>
+                        ) : null}
 
                         {badges.length > 0 ? (
-                          <div className="flex flex-wrap items-center gap-1.5">
+                          <div className="flex flex-wrap items-center gap-1">
                             {badges.slice(0, 3).map((b) => (
-                              <AchievementShowcasePill
+                              <span
                                 key={b.id}
-                                badge={b}
-                                locale={locale}
-                                size="xs"
-                                maxChars={11}
-                              />
+                                title={isTh ? b.titleTh : b.titleEn}
+                                className="inline-flex items-center gap-1 rounded-full border border-outline-variant bg-surface-container-low px-2 py-0.5 text-[10px] font-semibold text-on-surface-variant"
+                              >
+                                <AchievementSvgIcon
+                                  iconKey={b.iconKey}
+                                  unlocked={true}
+                                  sizeClass="h-3 w-3"
+                                />
+                                <span className="thai-safe max-w-[10ch] truncate">
+                                  {isTh ? b.titleTh : b.titleEn}
+                                </span>
+                              </span>
                             ))}
                           </div>
                         ) : null}
                       </div>
 
-                      <div className="flex items-center justify-between gap-2 border-t border-[#F1F5F9] pt-2.5">
+                      <div className="flex items-center justify-between gap-2 border-t border-outline-variant pt-2.5">
                         <div
                           onClick={(e) => e.stopPropagation()}
                           className="min-w-0"
@@ -3082,7 +1863,7 @@ export function CommunityClient({
                           />
                         </div>
 
-                        <span className="thai-safe inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#F0F7FF] px-2.5 py-1.5 text-xs font-semibold text-[#174EA6] transition-colors group-hover:bg-[#E8F0FE]">
+                        <span className="thai-safe inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-primary-container px-2.5 py-1.5 text-xs font-semibold text-on-primary-container transition-colors group-hover:bg-primary-container">
                           <Video className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
                           <span>
                             {isTh ? "โปรไฟล์ & คลิป" : "Profile & Clips"}
@@ -3097,8 +1878,15 @@ export function CommunityClient({
           </div>
         </M3eTabPanel>
       </M3eTabs>
-
       {/* Full Ambassador Profile Modal */}
+      <M3eDialog
+        open={Boolean(selectedMember)}
+        aria-label={selectedMember?.nickname ?? (isTh ? "โปรไฟล์แอมบาสเดอร์" : "Ambassador profile")}
+        className="community-member-dialog"
+        onClosed={() => {
+          if (selectedMember) setSelectedMember(null);
+        }}
+      >
       {selectedMember ? (() => {
         const modalMember = selectedMember;
         const modalIsSelf = modalMember.uid === profile.uid;
@@ -3110,30 +1898,15 @@ export function CommunityClient({
         const modalCheered =
           !modalIsSelf &&
           cheerVersion >= 0 &&
-          hasCheeredFriendToday(profile.uid, modalMember.uid);
+          cheeredTodayUids.has(modalMember.uid);
         const modalBadges = resolveMemberBadges(modalMember.uid, {
           totalSupports: modalMember.total_supports_all_time,
         });
-        const modalFrame = resolveFrame(modalMember.uid, modalMember.avatar_frame);
-        const modalSeat = resolveSeatNumber(
-          modalMember.uid,
-          modalMember.founding_seat_number,
-        );
 
         return (
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={modalMember.nickname}
-            onClick={() => setSelectedMember(null)}
-            className="fixed inset-0 z-50 flex items-end justify-center bg-[#0F172A]/60 p-0 backdrop-blur-xs sm:items-center sm:p-4"
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl border border-[#E2E8F0] bg-[#F8FAFC] shadow-2xl sm:rounded-3xl"
-            >
+          <>
               {/* Modal Header */}
-              <div className="flex items-start justify-between gap-3 border-b border-[#E2E8F0] bg-white p-5">
+              <div slot="header" className="flex min-w-0 items-start justify-between gap-3 border-b border-outline-variant bg-surface-container-lowest p-5">
                 <div className="flex min-w-0 items-center gap-3.5">
                   <UserAvatar
                     src={
@@ -3143,58 +1916,45 @@ export function CommunityClient({
                     }
                     name={modalMember.nickname}
                     size="xl"
-                    frame={modalFrame}
-                    seatNumber={modalSeat}
+                    frame={resolveAvatarFrame(modalMember.uid, modalMember.avatar_frame)}
+                    seatNumber={modalMember.founding_seat_number}
                     highlight={modalIsSelf ? "blue" : "gold"}
                   />
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="thai-safe truncate text-lg font-bold text-[#0F172A]">
+                      <h2 className="thai-safe truncate text-lg font-semibold text-on-surface">
                         {modalMember.nickname}
                       </h2>
-                      <FrameFlairBadge
-                        frame={modalFrame}
-                        seatNumber={modalSeat}
-                        locale={locale}
-                      />
-                      <span className="tabular-nums rounded-md bg-[#E8F0FE] px-2 py-0.5 text-xs font-semibold text-[#174EA6]">
+                      <span className="tabular-nums rounded-md bg-primary-container px-2 py-0.5 text-xs font-semibold text-on-primary-container">
                         {modalMember.gsa_id}
                       </span>
                     </div>
                     {modalFullUni ? (
-                      <p className="thai-safe mt-0.5 text-xs font-medium text-[#475569]">
+                      <p className="thai-safe mt-0.5 text-xs font-medium text-on-surface-variant">
                         {modalFullUni}
                       </p>
                     ) : null}
-                    <p className="tabular-nums mt-0.5 text-xs text-[#64748B]">
+                    <p className="tabular-nums mt-0.5 text-xs text-muted">
                       {modalMember.total_supports_all_time}{" "}
                       {t.community.allTimeSupportsSuffix}
                     </p>
                   </div>
                 </div>
 
-                <div className="flex shrink-0 items-center gap-2">
-                  <Link
-                    href={`/u/${encodeURIComponent(modalMember.gsa_id || modalMember.uid)}`}
-                    className="thai-safe inline-flex min-h-[36px] items-center rounded-full border border-black/10 bg-[#FAF9F6] px-3 text-xs font-semibold text-[#111315] hover:bg-[#F1F5F9]"
-                  >
-                    {isTh ? "หน้า Portfolio" : "Portfolio"}
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedMember(null)}
-                    aria-label={isTh ? "ปิดหน้าต่าง" : "Close modal"}
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
-                  >
-                    <X className="h-4 w-4 stroke-[2]" aria-hidden="true" />
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedMember(null)}
+                  aria-label={isTh ? "ปิดหน้าต่าง" : "Close modal"}
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-outline-variant bg-surface-container-low text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
+                >
+                  <X className="h-4 w-4 stroke-[2]" aria-hidden="true" />
+                </button>
               </div>
 
               {/* Modal Body (Scrollable) */}
-              <div className="flex flex-col gap-4 overflow-y-auto p-5">
-                {/* Social Links + Cheer (+5 Uni Pts) Action Row */}
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-white p-3.5">
+              <div className="flex max-h-[min(74dvh,780px)] flex-col gap-4 overflow-y-auto p-5">
+                {/* Social links and peer cheer action */}
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-outline-variant bg-surface-container-lowest p-3.5">
                   <SocialLinkIconRow
                     links={modalMember.social_links}
                     legacyHandle={modalMember.social_handle}
@@ -3204,12 +1964,12 @@ export function CommunityClient({
                   {!modalIsSelf ? (
                     <button
                       type="button"
-                      disabled={modalCheered}
+                      disabled={modalCheered || cheerAllPending}
                       onClick={() => handleCheerMember(modalMember)}
-                      className={`taste-btn thai-safe inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-4 text-xs font-bold transition-colors ${
+                      className={`taste-btn thai-safe inline-flex min-h-[48px] items-center gap-1.5 rounded-xl px-4 text-xs font-semibold transition-colors ${
                         modalCheered
-                          ? "border border-[#34A853]/35 bg-[#E6F4EA] text-[#137333]"
-                          : "bg-[#FBBC04] text-[#451A03] hover:bg-[#F5B400]"
+                          ? "border border-secondary/35 bg-secondary-container text-on-secondary-container"
+                          : "bg-honey text-on-honey-container hover:bg-honey-hover"
                       }`}
                     >
                       {modalCheered ? (
@@ -3217,8 +1977,8 @@ export function CommunityClient({
                           <CheckCircle2 className="h-4 w-4 stroke-[2.2]" aria-hidden="true" />
                           <span>
                             {isTh
-                              ? "ส่งกำลังใจแล้ววันนี้ (+5 แต้ม)"
-                              : "Cheered today (+5 Pts)"}
+                              ? "ส่งกำลังใจแล้ววันนี้"
+                              : "Cheered today"}
                           </span>
                         </>
                       ) : (
@@ -3226,8 +1986,8 @@ export function CommunityClient({
                           <Heart className="h-4 w-4 stroke-[2.2]" aria-hidden="true" />
                           <span>
                             {isTh
-                              ? "ส่งกำลังใจ / เชียร์เพื่อน (+5 แต้มมหาลัย)"
-                              : "Cheer Ambassador (+5 Uni Pts)"}
+                              ? "ส่งกำลังใจ / เชียร์เพื่อน"
+                              : "Cheer Ambassador"}
                           </span>
                         </>
                       )}
@@ -3237,22 +1997,28 @@ export function CommunityClient({
 
                 {/* Pinned / Showcase Badges */}
                 {modalBadges.length > 0 ? (
-                  <div className="flex flex-col gap-2 rounded-2xl border border-[#E2E8F0] bg-white p-4">
-                    <span className="thai-safe inline-flex items-center gap-1.5 text-xs font-bold text-[#0F172A]">
-                      <Sparkles className="h-3.5 w-3.5 text-[#B45309]" aria-hidden="true" />
+                  <div className="flex flex-col gap-2 rounded-2xl border border-outline-variant bg-surface-container-lowest p-4">
+                    <span className="thai-safe inline-flex items-center gap-1.5 text-xs font-semibold text-on-surface">
+                      <Sparkles className="h-3.5 w-3.5 text-tertiary" aria-hidden="true" />
                       <span>
                         {isTh ? "เหรียญเกียรติยศที่โชว์" : "Showcase Badges"}
                       </span>
                     </span>
                     <div className="flex flex-wrap gap-2">
                       {modalBadges.map((b) => (
-                        <AchievementShowcasePill
+                        <span
                           key={b.id}
-                          badge={b}
-                          locale={locale}
-                          size="md"
-                          showRarityDot
-                        />
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-outline-variant bg-surface-container-low px-3 py-1.5 text-xs font-semibold text-on-surface"
+                        >
+                          <AchievementSvgIcon
+                            iconKey={b.iconKey}
+                            unlocked={true}
+                            sizeClass="h-3.5 w-3.5"
+                          />
+                          <span className="thai-safe">
+                            {isTh ? b.titleTh : b.titleEn}
+                          </span>
+                        </span>
                       ))}
                     </div>
                   </div>
@@ -3261,8 +2027,8 @@ export function CommunityClient({
                 {/* Submitted Clips Section */}
                 <div className="flex flex-col gap-3">
                   <div className="flex items-center justify-between">
-                    <h3 className="thai-safe inline-flex items-center gap-1.5 text-sm font-bold text-[#0F172A]">
-                      <Video className="h-4 w-4 text-[#1A73E8]" aria-hidden="true" />
+                    <h3 className="thai-safe inline-flex items-center gap-1.5 text-sm font-semibold text-on-surface">
+                      <Video className="h-4 w-4 text-primary" aria-hidden="true" />
                       <span>
                         {isTh
                           ? `คลิปที่ส่งเข้าระบบ (${modalClips.length})`
@@ -3272,11 +2038,16 @@ export function CommunityClient({
                   </div>
 
                   {modalLoading ? (
-                    <div className="rounded-2xl border border-[#E2E8F0] bg-white p-6 text-center text-xs text-[#64748B]">
+                    <div
+                      role="status"
+                      aria-live="polite"
+                      className="flex items-center justify-center gap-2 rounded-2xl border border-outline-variant bg-surface-container-lowest p-6 text-center text-xs text-muted"
+                    >
+                      <ActionLoadingIndicator />
                       {t.community.loadingClips}
                     </div>
                   ) : modalClips.length === 0 ? (
-                    <div className="rounded-2xl border border-[#E2E8F0] bg-white p-6 text-center text-xs text-[#64748B]">
+                    <div className="rounded-2xl border border-outline-variant bg-surface-container-lowest p-6 text-center text-xs text-muted">
                       {t.community.noActiveClips}
                     </div>
                   ) : (
@@ -3299,10 +2070,10 @@ export function CommunityClient({
                           alreadySupported={clip.is_supported_by_me}
                           isOwnClip={modalIsSelf}
                           defaultShowPlayer={true}
-                          onConfirmClick={(c, watchSec, src) =>
+                          onConfirmClick={(c, watchSessionId, src) =>
                             setSelectedDirectoryBuzz({
                               clip: c,
-                              watchDurationSec: watchSec,
+                              watchSessionId,
                               source: src,
                             })
                           }
@@ -3318,36 +2089,17 @@ export function CommunityClient({
                   )}
                 </div>
               </div>
-            </div>
-          </div>
+          </>
         );
       })() : null}
+      </M3eDialog>
 
-      <KudosDrawer
+      <KudosPage
         clip={selectedDirectoryBuzz?.clip ?? null}
-        watchDurationSec={
-          selectedDirectoryBuzz?.watchDurationSec ?? MIN_WATCH_DURATION_SEC
-        }
+        watchSessionId={selectedDirectoryBuzz?.watchSessionId ?? ""}
         source={selectedDirectoryBuzz?.source ?? "DIRECTORY"}
         onClose={() => setSelectedDirectoryBuzz(null)}
         onConfirmed={handleDirectoryBuzzConfirmed}
-      />
-
-      <OwnerLeaderboardModal
-        open={ownerModalOpen}
-        onClose={() => setOwnerModalOpen(false)}
-        isOwnerAdmin={isOwnerAdmin}
-        leaderboards={liveLeaderboards}
-        directory={directory}
-        hallOfFame={hallOfFame}
-        initialTab={ownerModalTab}
-        initialEditHof={ownerEditHof}
-        onLeaderboardsUpdated={(next) => {
-          setLiveLeaderboards(next);
-          setHallOfFame(next.weeklyHallOfFame);
-        }}
-        onHallOfFameUpdated={setHallOfFame}
-        onRefreshAppData={refreshAppData}
       />
     </div>
   );

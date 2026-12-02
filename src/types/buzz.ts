@@ -41,10 +41,23 @@ export interface UserProfile {
   university: string | null;
   social_handle: string | null;
   social_links: SocialLinkItem[];
+  cheered_today_uids?: string[];
   avatar_url: string | null;
   equipped_frame?: string | null;
   avatar_frame?: string | null;
   total_supports_all_time: number;
+  daily_streak_count?: number;
+  last_check_in_date?: string | null;
+  founding_seat_number?: number | null;
+  verified_recruit_count?: number;
+  is_throne_sovereign?: boolean;
+  story_share_days?: string[];
+  unlocked_badge_count?: number;
+  pinned_badge_ids?: string[];
+  claimed_achievement_ids?: string[];
+  daily_quest_claim_date?: string | null;
+  gacha_honey_spent?: number;
+  referred_by?: string | null;
   daily_buzz_count?: number;
   last_buzz_date?: string | null;
   weekly_buzz_earned?: number;
@@ -114,6 +127,7 @@ export interface WaveClipItem extends ClipItem {
 }
 
 export interface SpotlightClipItem extends ClipItem {
+  reward_vip_remaining?: number | null;
   is_supported_by_me: boolean;
   is_own_clip: boolean;
 }
@@ -123,6 +137,7 @@ export interface DirectoryClipItem extends ClipItem {
 }
 
 export interface SupportKudosItem {
+  creator_read_at?: string | null;
   support_id: string;
   clip_id: string;
   supporter_uid: string;

@@ -1,21 +1,19 @@
 "use client";
 
 import { createContext, useContext } from "react";
+import type { DailyHabitState } from "@/lib/reward-model";
 import type { AvatarFrameId } from "@/lib/avatar-frames";
-import type { DailyHabitState } from "@/lib/local-backup";
 import type {
   ClipItem,
   PendingGiftItem,
   ShadowBoostClip,
   StoryCardPayload,
   TicketSummary,
-  UserPrestigeSummary,
   UserProfile,
   WalletSummary,
 } from "@/types/buzz";
 
 export type ToastTone = "default" | "success" | "error" | "warning" | "info";
-
 export interface ShowToastOptions {
   description?: string;
   duration?: number;
@@ -27,13 +25,9 @@ export interface ShowToastOptions {
 
 export interface AppShellContextValue {
   profile: UserProfile;
-  setProfile: (next: UserProfile) => void;
-  prestige: UserPrestigeSummary;
+  setProfile: React.Dispatch<React.SetStateAction<UserProfile>>;
   equippedFrame: AvatarFrameId;
-  equipFrame: (frameId: AvatarFrameId) => void;
-  pinnedBadgeIds: string[];
-  togglePinBadge: (badgeId: string) => string[];
-  clearPinnedBadges: () => void;
+  equipFrame: (frame: AvatarFrameId) => void;
   myClips: ClipItem[];
   setMyClips: React.Dispatch<React.SetStateAction<ClipItem[]>>;
   weeklySupportCount: number;
@@ -49,10 +43,11 @@ export interface AppShellContextValue {
   openGachaModal: () => void;
   pendingGifts: PendingGiftItem[];
   refreshPendingGifts: () => void;
+  applyRewardStatus: (status: import("@/lib/rewards-client").RewardStatus) => void;
   openGiftBoxModal: () => void;
   openStoryModal: (payload: StoryCardPayload) => void;
   shadowClips: ShadowBoostClip[];
-  refreshShadowClips: () => void;
+  refreshShadowClips: () => void | Promise<void>;
   openSubmitSheet: (preferredMission?: 1 | 2 | 3) => void;
   showToast: (
     message: string,

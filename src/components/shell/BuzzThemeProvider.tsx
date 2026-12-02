@@ -12,7 +12,7 @@ export function BuzzThemeProvider({ children }: { children: ReactNode }) {
       color="#1A73E8"
       scheme={resolvedTheme}
       contrast="standard"
-      variant="tonal-spot"
+      variant="fidelity"
       motion="expressive"
       density={0}
     >

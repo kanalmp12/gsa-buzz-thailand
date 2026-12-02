@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useLocale } from "@/components/i18n/LocaleContext";
 import { useAppShell } from "@/components/shell/AppShellContext";
+import { runRewardAction } from "@/lib/rewards-client";
 import {
   CommunityBuzzTree,
   TREE_STAGES,
@@ -43,7 +44,6 @@ export interface BuzzTreePageClientProps {
   }>;
 }
 
-const LOCAL_POURED_KEY_PREFIX = "gsa_buzz_tree_poured_v1:";
 const TREE_WATERER_SNAP_PREFIX = "gsa_buzz_tree_waterer_snap_v1:";
 const TREE_UNI_SNAP_PREFIX = "gsa_buzz_tree_uni_snap_v1:";
 
@@ -85,12 +85,10 @@ export function BuzzTreePageClient({
 }: BuzzTreePageClientProps) {
   const { locale } = useLocale();
   const isTh = locale === "th";
-  const { profile, prestige, equippedFrame, wallet, openStoryModal, showToast } =
+  const { profile, equippedFrame, wallet, openStoryModal, showToast } =
     useAppShell();
 
-  const [myPoured, setMyPoured] = useState<number>(() =>
-    Math.max(initialMyPoured, prestige.treeFertilizerPoured ?? 0),
-  );
+  const [myPoured, setMyPoured] = useState<number>(initialMyPoured);
   const [addedLocally, setAddedLocally] = useState(0);
   const [pourBurstKey, setPourBurstKey] = useState(0);
   const [lastPouredDelta, setLastPouredDelta] = useState(0);
@@ -170,22 +168,16 @@ export function BuzzTreePageClient({
     };
   }, []);
 
-  // Hydrate monotonic local poured amount so reload never loses poured fertilizer
+  // Pull the persisted amount from the server; local storage is only used for display snapshots.
   useEffect(() => {
-    try {
-      const saved = Number(
-        window.localStorage.getItem(`${LOCAL_POURED_KEY_PREFIX}${profile.uid}`) || 0,
-      );
-      const best = Math.max(
-        saved || 0,
-        initialMyPoured,
-        prestige.treeFertilizerPoured ?? 0,
-      );
-      setMyPoured(best);
-    } catch {
-      // ignore
-    }
-  }, [profile.uid, initialMyPoured, prestige.treeFertilizerPoured]);
+    let cancelled = false;
+    void runRewardAction("pour_tree").then((result) => {
+      if (!cancelled) setMyPoured(result.poured);
+    }).catch(() => {
+      // Keep the server-rendered amount while the rewards service is unavailable.
+    });
+    return () => { cancelled = true; };
+  }, [profile.uid]);
 
   // Every point earned across GSA Buzz fills the user's Fertilizer Tank!
   const totalEarnedPower = Math.max(
@@ -291,10 +283,17 @@ export function BuzzTreePageClient({
   }, [profile.uid]);
 
   const handlePourFertilizer = async () => {
-    if (pendingFertilizer <= 0 || isPouring) return;
+    if (isPouring) return;
     setIsPouring(true);
-
-    const delta = pendingFertilizer;
+    try {
+    const result = await runRewardAction("pour_tree");
+    const nextMyPoured = Math.max(myPoured, result.poured);
+    const delta = Math.max(0, nextMyPoured - myPoured);
+    if (delta <= 0) {
+      setMyPoured(nextMyPoured);
+      showToast(isTh ? "ยังไม่มีปุ๋ยใหม่ให้เติม" : "No new fertilizer to pour yet", "info");
+      return;
+    }
     const prevStage = getBuzzTreeStage(totalTreePower);
     const prevRankIdx = liveWaterers.findIndex((w) => w.uid === profile.uid);
     const prevRank = prevRankIdx >= 0 ? prevRankIdx + 1 : liveWaterers.length + 1;
@@ -302,7 +301,6 @@ export function BuzzTreePageClient({
       liveWaterers.map((w, idx) => [w.uid, idx + 1]),
     );
 
-    const nextMyPoured = myPoured + delta;
     const nextTreeTotal = totalTreePower + delta;
     const nextStage = getBuzzTreeStage(nextTreeTotal);
 
@@ -310,15 +308,6 @@ export function BuzzTreePageClient({
     setAddedLocally((prev) => prev + delta);
     setLastPouredDelta(delta);
     setPourBurstKey((k) => k + 1);
-
-    try {
-      window.localStorage.setItem(
-        `${LOCAL_POURED_KEY_PREFIX}${profile.uid}`,
-        String(nextMyPoured),
-      );
-    } catch {
-      // ignore
-    }
 
     // Compute projected new rank for instant overtake celebration + live ▲/▼ arrows
     const nextRanked = [...liveWaterers.filter((w) => w.uid !== profile.uid), {
@@ -379,14 +368,8 @@ export function BuzzTreePageClient({
       );
     }
 
-    try {
-      await fetch("/api/points/sync", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ treeFertilizerPoured: nextMyPoured }),
-      });
     } catch {
-      // Local backup retains poured count
+      showToast(isTh ? "เติมปุ๋ยไม่สำเร็จ กรุณาลองอีกครั้ง" : "Could not pour fertilizer. Try again.", "error");
     } finally {
       window.setTimeout(() => setIsPouring(false), 450);
     }
@@ -420,7 +403,7 @@ export function BuzzTreePageClient({
       gsaId: profile.gsa_id,
       avatarUrl: profile.avatar_url,
       leaderboardRows: storyRows.length >= 2 ? storyRows : undefined,
-      communityMembersCount: Math.max(prestige.totalMemberCount, liveWaterers.length),
+      communityMembersCount: liveWaterers.length,
       communityCampusesCount: topUniversities.length,
     });
   };
@@ -639,7 +622,7 @@ export function BuzzTreePageClient({
                           </p>
                           <FrameFlairBadge
                             frame={frameId}
-                            seatNumber={isSelf ? prestige.foundingSeatNumber : null}
+                            seatNumber={null}
                             locale={locale}
                           />
                         </div>

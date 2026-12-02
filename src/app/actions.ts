@@ -9,7 +9,6 @@ import {
   DAILY_BUZZ_CAP,
   GSA_ID_REGEX,
   MAX_HELP_PROMPT_LENGTH,
-  MIN_WATCH_DURATION_SEC,
   detectPlatform,
   getBangkokDateString,
   getBangkokWeekId,
@@ -358,7 +357,12 @@ export async function completeOnboardingAction(input: {
     academicEmailDomain: affinity.academicEmailDomain,
   });
 
-  const { data, error } = await supabase
+  const admin = createAdminClient();
+  if (!admin) {
+    return { ok: false, error: "Identity verification service is temporarily unavailable" };
+  }
+
+  const { data, error } = await admin
     .from("users")
     .upsert(
       {
@@ -856,7 +860,7 @@ export async function submitMissionClipAction(input: {
 export async function confirmBuzzAction(input: {
   clip_id: string;
   kudos_message: string;
-  watch_duration_sec?: number;
+  watch_session_id: string;
   source?: SupportSource;
 }): Promise<ActionResult<ConfirmBuzzResult>> {
   const supabase = await createClient();
@@ -870,12 +874,8 @@ export async function confirmBuzzAction(input: {
 
   void syncCurrentUserGoogleAvatar(supabase, user);
 
-  const watchDurationSec = Math.floor(input.watch_duration_sec ?? 0);
-  if (watchDurationSec < MIN_WATCH_DURATION_SEC) {
-    return {
-      ok: false,
-      error: `Watch time incomplete: please watch for at least ${MIN_WATCH_DURATION_SEC} seconds`,
-    };
+  if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(input.watch_session_id)) {
+    return { ok: false, error: "A valid watch session is required" };
   }
 
   const source: SupportSource =
@@ -889,201 +889,12 @@ export async function confirmBuzzAction(input: {
     };
   }
 
-  const isSchemaError = (
-    err: { code?: string; message?: string } | null,
-  ): boolean => {
-    if (!err) return false;
-    const code = err.code ?? "";
-    const msg = err.message ?? "";
-    return (
-      code === "PGRST202" ||
-      code === "42703" ||
-      code === "42P01" ||
-      msg.includes("Could not find the function") ||
-      msg.includes("does not exist")
-    );
-  };
-
-  const isLegacyDailyCapError = (
-    err: { message?: string } | null,
-  ): boolean => {
-    if (!err?.message) return false;
-    const lower = err.message.toLowerCase();
-    return (
-      lower.includes("daily buzz cap") ||
-      lower.includes("6/day") ||
-      lower.includes("daily cap") ||
-      lower.includes("come back tomorrow")
-    );
-  };
-
-  let rpcRes = await supabase.rpc("confirm_buzz", {
+  const { data, error } = await supabase.rpc("confirm_buzz_with_watch_session", {
     p_clip_id: input.clip_id,
     p_kudos_message: message,
-    p_watch_duration_sec: watchDurationSec,
+    p_watch_session_id: input.watch_session_id,
     p_source: source,
   });
-
-  // Fallback to 2-arg confirm_buzz (migration 001/002) if migration 004 isn't applied yet
-  if (isSchemaError(rpcRes.error)) {
-    rpcRes = await supabase.rpc("confirm_buzz", {
-      p_clip_id: input.clip_id,
-      p_kudos_message: message,
-    });
-  }
-
-  // Unlimited daily grind: bypass legacy 6/day RPC cap OR missing schema via direct supports INSERT
-  if (isSchemaError(rpcRes.error) || isLegacyDailyCapError(rpcRes.error)) {
-    try {
-      const writer = createAdminClient() ?? supabase;
-      const [userRes, clipRes, dupRes] = await Promise.all([
-        writer.from("users").select("*").eq("uid", user.id).maybeSingle(),
-        writer
-          .from("clips")
-          .select("*")
-          .eq("clip_id", input.clip_id)
-          .maybeSingle(),
-        writer
-          .from("supports")
-          .select("support_id")
-          .eq("supporter_uid", user.id)
-          .eq("clip_id", input.clip_id)
-          .maybeSingle(),
-      ]);
-
-      if (dupRes.data?.support_id) {
-        return { ok: false, error: "You have already supported this clip." };
-      }
-
-      const profileRow = (userRes.data ?? {}) as Record<string, unknown>;
-      const clipRow = (clipRes.data ?? null) as Record<string, unknown> | null;
-
-      if (clipRow && String(clipRow.creator_uid) !== user.id) {
-        const weekId = getBangkokWeekId();
-        let insertRes = await writer.from("supports").insert({
-          clip_id: input.clip_id,
-          supporter_uid: user.id,
-          supporter_name: String(
-            profileRow.nickname ?? user.email?.split("@")[0] ?? "Ambassador",
-          ),
-          supporter_gsa_id: String(profileRow.gsa_id ?? "GSATHB0000"),
-          supporter_university:
-            typeof profileRow.university === "string"
-              ? profileRow.university
-              : null,
-          creator_uid: String(clipRow.creator_uid),
-          week_id: weekId,
-          kudos_message: message,
-          watch_duration_sec: watchDurationSec,
-          source,
-        });
-
-        if (insertRes.error) {
-          insertRes = await writer.from("supports").insert({
-            clip_id: input.clip_id,
-            supporter_uid: user.id,
-            supporter_name: String(
-              profileRow.nickname ?? user.email?.split("@")[0] ?? "Ambassador",
-            ),
-            supporter_gsa_id: String(profileRow.gsa_id ?? "GSATHB0000"),
-            creator_uid: String(clipRow.creator_uid),
-            week_id: weekId,
-            kudos_message: message,
-          });
-        }
-
-        if (!insertRes.error) {
-          const nextCount = Number(clipRow.buzz_count ?? 0) + 1;
-          await writer
-            .from("clips")
-            .update({ buzz_count: nextCount })
-            .eq("clip_id", input.clip_id);
-
-          const todayStr = getBangkokDateString();
-          const { data: mySupportRows } = await writer
-            .from("supports")
-            .select("week_id, created_at, is_flagged_fake")
-            .eq("supporter_uid", user.id);
-
-          const validRows = ((mySupportRows ?? []) as Array<{
-            week_id?: string | null;
-            created_at?: string | null;
-            is_flagged_fake?: boolean | null;
-          }>).filter((r) => !r.is_flagged_fake);
-
-          const realTodayCount = validRows.filter((r) => {
-            if (!r.created_at) return false;
-            return getBangkokDateString(new Date(r.created_at)) === todayStr;
-          }).length;
-          const realWeekCount = validRows.filter(
-            (r) => String(r.week_id ?? "") === weekId,
-          ).length;
-
-          const nextDaily = Math.max(
-            realTodayCount,
-            Number(profileRow.daily_buzz_count ?? 0) + 1,
-          );
-          const nextWeekly = Math.max(
-            realWeekCount,
-            Number(profileRow.weekly_buzz_earned ?? 0) + 1,
-          );
-          const nextAllTime = Math.max(
-            validRows.length,
-            Number(profileRow.total_supports_all_time ?? 0) + 1,
-          );
-          const nextWeeklyPts = Number(profileRow.weekly_buzz_more ?? 0) + 10;
-          const nextSeasonPts = Number(profileRow.season_buzz_more ?? 0) + 10;
-
-          // Best-effort counter sync on users & weekly_stats
-          try {
-            await writer
-              .from("users")
-              .update({
-                daily_buzz_count: nextDaily,
-                last_buzz_date: todayStr,
-                weekly_buzz_earned: nextWeekly,
-                weekly_buzz_more: nextWeeklyPts,
-                season_buzz_more: nextSeasonPts,
-                total_supports_all_time: nextAllTime,
-                updated_at: new Date().toISOString(),
-              })
-              .eq("uid", user.id);
-          } catch {
-            // Non-critical if legacy columns differ
-          }
-
-          await syncOwnSupportStatsToPublicMeta(supabase, user.id);
-
-          revalidatePath("/");
-          revalidatePath("/hub");
-          revalidatePath("/community");
-          revalidatePath("/inbox");
-          revalidatePath("/profile");
-          revalidatePath("/tree");
-
-          return {
-            ok: true,
-            data: {
-              clip_id: input.clip_id,
-              buzz_count: nextCount,
-              weekly_support_count: nextWeekly,
-              unlocked_tickets: Math.min(3, 1 + Math.floor(nextWeekly / 3)),
-              daily_buzz_count: nextDaily,
-              daily_buzz_limit: DAILY_BUZZ_CAP,
-              buzz_more_awarded: 10,
-              is_retro_bonus: false,
-              weekly_buzz_more: nextWeeklyPts,
-              season_buzz_more: nextSeasonPts,
-            },
-          };
-        }
-      }
-    } catch {
-      // Fall through to standard error return
-    }
-  }
-
-  const { data, error } = rpcRes;
   if (error) {
     return { ok: false, error: error.message };
   }

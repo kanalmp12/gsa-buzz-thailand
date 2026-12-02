@@ -1,9 +1,10 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { computeUnifiedScoringSnapshot } from "@/lib/scoring";
-import { fetchAllPublicUsers } from "@/lib/public-users";
 import { extractGsaUserMeta } from "@/lib/gsa-meta";
+import { fetchAllPublicUsers } from "@/lib/public-users";
 import { decodeShadowHelpPrompt } from "@/lib/shadow-codec";
+import { sanitizeSocialLinks } from "@/lib/social";
 import {
   PublicPortfolioClient,
   type PublicPortfolioData,
@@ -68,7 +69,10 @@ export default async function PublicPortfolioPage({
         typeof matchedUser.avatar_url === "string"
           ? matchedUser.avatar_url
           : scoring.userAvatarByUid[uid] ?? null;
-      const avatarFrame = extractGsaUserMeta(matchedUser.social_links).equippedFrame ?? "none";
+      const avatarFrame =
+        scoring.userFrameByUid[uid] ??
+        extractGsaUserMeta(matchedUser.social_links).equippedFrame ??
+        "none";
 
       const rawClips = (
         clipsRes.error ? [] : (clipsRes.data ?? [])
@@ -101,6 +105,7 @@ export default async function PublicPortfolioPage({
             creator_gsa_id: gsaId,
             creator_university: university,
             creator_avatar_url: avatarUrl,
+            creator_frame: avatarFrame,
             week_id: rawWeekId,
             mission_week: missionWeek,
             mission_number: (Number(row.mission_number ?? 1) as 1 | 2 | 3) || 1,
@@ -141,6 +146,19 @@ export default async function PublicPortfolioPage({
         badges.push("Mission Creator");
       }
 
+      const rawStreak = Number(matchedUser.daily_streak_count ?? 0);
+      const streakCount = Number.isFinite(rawStreak) ? Math.max(0, rawStreak) : 0;
+      const foundingSeatNumber =
+        typeof matchedUser.founding_seat_number === "number"
+          ? matchedUser.founding_seat_number
+          : null;
+      const socialLinks = sanitizeSocialLinks(
+        matchedUser.social_links,
+        typeof matchedUser.social_handle === "string"
+          ? matchedUser.social_handle
+          : null,
+      );
+
       portfolio = {
         uid,
         gsa_id: gsaId,
@@ -148,10 +166,12 @@ export default async function PublicPortfolioPage({
         university,
         avatar_url: avatarUrl,
         avatar_frame: avatarFrame,
+        founding_seat_number: foundingSeatNumber,
+        social_links: socialLinks,
         total_points: totalPoints,
         total_supports: totalSupports,
         total_buzz_received: totalBuzzReceived,
-        streak_count: 0,
+        streak_count: streakCount,
         badges: badges.slice(0, 3),
         clips: userClips,
       };

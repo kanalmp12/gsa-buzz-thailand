@@ -107,8 +107,8 @@ export default async function ClaimShadowPage({
         nominator_university: String(row.creator_university ?? ""),
         buzz_count: Math.max(1, Number(row.buzz_count ?? 1)),
         comments: [],
-        claimed_by_uid: null,
-        claimed_at: null,
+        claimed_by_uid: row.shadow_claimed_at ? String(row.creator_uid) : null,
+        claimed_at: typeof row.shadow_claimed_at === "string" ? row.shadow_claimed_at : null,
         created_at: String(row.created_at ?? new Date().toISOString()),
       });
     }
@@ -136,7 +136,7 @@ export default async function ClaimShadowPage({
       }
     }
   } catch {
-    // Zero 500s: client merges localStorage Shadow Boost clips cleanly
+    // Keep the server-backed claim view empty when the database is unavailable.
   }
 
   return (

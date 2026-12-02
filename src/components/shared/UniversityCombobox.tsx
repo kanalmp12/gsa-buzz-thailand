@@ -128,7 +128,7 @@ export function UniversityCombobox({
       {label ? (
         <label
           htmlFor={inputId}
-          className="thai-safe text-xs font-medium text-[#575752]"
+          className="thai-safe text-xs font-medium text-on-surface-variant"
         >
           {label}
         </label>
@@ -143,7 +143,7 @@ export function UniversityCombobox({
 
       <div className="relative flex items-center">
         <Building2
-          className="pointer-events-none absolute left-3.5 h-4 w-4 text-[#7A7A74] stroke-[1.5]"
+          className="pointer-events-none absolute left-3.5 h-4 w-4 text-muted stroke-[1.5]"
           aria-hidden="true"
         />
         <input
@@ -168,7 +168,7 @@ export function UniversityCombobox({
           }}
           onKeyDown={handleKeyDown}
           placeholder={t.university.placeholder}
-          className={`thai-safe min-h-[48px] w-full rounded-xl border bg-white pl-10 pr-10 text-base text-[#1A1A18] outline-none transition-colors placeholder:text-[#7A7A74] ${
+          className={`thai-safe min-h-[48px] w-full rounded-[16px] border bg-surface-container-low pl-10 pr-10 text-base text-on-surface outline-none transition-colors placeholder:text-muted focus:bg-surface-container-lowest focus:ring-2 ${
             error
               ? "border-[#D93025] focus:border-[#D93025]"
               : exactEntry
@@ -181,9 +181,9 @@ export function UniversityCombobox({
           tabIndex={-1}
           aria-label="Toggle verified institution list"
           onClick={() => setIsOpen((prev) => !prev)}
-          className="absolute right-2 flex h-8 w-8 items-center justify-center rounded-lg text-[#575752] hover:bg-[#F1F1EE]"
+          className="m3e-morph-pill absolute right-2 flex h-8 w-8 items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container"
         >
-          <ChevronDown className="h-4 w-4 stroke-[1.5]" aria-hidden="true" />
+          <ChevronDown className="h-4 w-4 stroke-[1.75]" aria-hidden="true" />
         </button>
       </div>
 

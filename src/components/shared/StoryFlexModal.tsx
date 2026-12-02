@@ -1,7 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Check, Copy, Download, Loader2, Share2, Sparkles, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { M3eBottomSheet } from "@m3e/react/bottom-sheet";
+import type { M3eBottomSheetElement } from "@m3e/web/bottom-sheet";
+import { Check, Copy, Download, Share2, X } from "lucide-react";
+import { M3eShapeMedallion } from "@/components/profile/M3eExpressivePrimitives";
+import { ActionLoadingIndicator } from "@/components/shared/ActionLoadingIndicator";
 import {
   renderEditorialStoryCard,
   type StoryCardTheme,
@@ -17,14 +21,30 @@ interface StoryFlexModalProps {
   onClose: () => void;
 }
 
-const THEME_OPTIONS: Array<{
+const STORY_THEMES: Array<{
   id: StoryCardTheme;
-  label: string;
+  labelTh: string;
+  labelEn: string;
   swatch: string;
 }> = [
-  { id: "paper", label: "Ivory Gold", swatch: "bg-[#FBF8F1] border-[#D97706]" },
-  { id: "ink", label: "Midnight", swatch: "bg-[#0A0F1E] border-[#FBBC04]" },
-  { id: "campus", label: "Campus", swatch: "bg-[#1A73E8] border-[#60A5FA]" },
+  {
+    id: "paper",
+    labelTh: "น้ำผึ้งอบอุ่น",
+    labelEn: "Warm Honey",
+    swatch: "bg-[#FAF8F3] ring-1 ring-[#FBBC04]",
+  },
+  {
+    id: "ink",
+    labelTh: "เอสเปรสโซทอง",
+    labelEn: "Espresso Gold",
+    swatch: "bg-[#14120C] ring-1 ring-[#FBBC04]",
+  },
+  {
+    id: "campus",
+    labelTh: "แคมปัสป๊อป",
+    labelEn: "Campus Pop",
+    swatch: "bg-[#1A73E8] ring-1 ring-[#1A73E8]/40",
+  },
 ];
 
 export function StoryFlexModal({
@@ -35,7 +55,7 @@ export function StoryFlexModal({
   onStoryShared,
   onClose,
 }: StoryFlexModalProps) {
-  const isTh = locale === "th";
+  const sheetRef = useRef<M3eBottomSheetElement | null>(null);
   const [theme, setTheme] = useState<StoryCardTheme>("paper");
   const [previewUrl, setPreviewUrl] = useState<string>("");
   const [pngBlob, setPngBlob] = useState<Blob | null>(null);
@@ -43,16 +63,11 @@ export function StoryFlexModal({
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [copiedCaption, setCopiedCaption] = useState(false);
 
-  useEffect(() => {
-    if (!open) return;
-    const isDarkActive =
-      typeof document !== "undefined" &&
-      document.documentElement.dataset.theme === "dark";
-    setTheme(isDarkActive ? "ink" : "paper");
-  }, [open]);
+  const isTh = locale === "th";
+  const isSheetOpen = open && Boolean(payload);
 
   useEffect(() => {
-    if (!open || !payload) return;
+    if (!isSheetOpen || !payload) return;
     let cancelled = false;
     setRendering(true);
     setStatusMessage(null);
@@ -70,26 +85,38 @@ export function StoryFlexModal({
     return () => {
       cancelled = true;
     };
-  }, [open, payload, theme]);
+  }, [isSheetOpen, payload, theme]);
 
-  if (!open || !payload) return null;
+  const handleClose = () => {
+    sheetRef.current?.hide();
+    onClose();
+  };
 
-  const fileName = `gsa-buzz-story-${payload.kind.toLowerCase()}.png`;
-  const hasTop10 = Boolean(payload.leaderboardRows && payload.leaderboardRows.length >= 2);
-  const shareCaption = isTh
-    ? hasTop10
-      ? `${payload.headline} — อัปเดตตาราง Top 10 ล่าสุด! มีเพื่อน GSA ร่วมดันอยู่จริง ${payload.communityMembersCount ?? ""} คน มาช่วยแบกมหาลัยกันที่ ${payload.shareUrl || "gsa-buzz-thailand.vercel.app"} #GSABuzzThailand #TeamGoogle`
-      : `${payload.headline} — ${payload.subline} มาช่วยกันแบกมหาลัยใน GSA Buzz Thailand กัน! #GSABuzzThailand #TeamGoogle #GoogleStudentAmbassador`
-    : `${payload.headline} — ${payload.subline} Join us on GSA Buzz Thailand! #GSABuzzThailand #TeamGoogle`;
+  const fileName = payload
+    ? `gsa-buzz-story-${payload.kind.toLowerCase()}.png`
+    : "gsa-buzz-story.png";
+  const shareCaption = payload
+    ? isTh
+      ? `${payload.headline} — ${payload.subline} มาช่วยกันแบกมหาลัยใน GSA Buzz Thailand กัน! #GSABuzzThailand #TeamGoogle #GoogleStudentAmbassador`
+      : `${payload.headline} — ${payload.subline} Join us on GSA Buzz Thailand! #GSABuzzThailand #TeamGoogle`
+    : "";
 
   const handleCopyCaption = async () => {
+    if (!shareCaption) return;
     try {
-      await navigator.clipboard?.writeText(shareCaption);
+      if (!navigator.clipboard?.writeText) {
+        throw new Error("Clipboard unavailable");
+      }
+      await navigator.clipboard.writeText(shareCaption);
+      setCopiedCaption(true);
+      window.setTimeout(() => setCopiedCaption(false), 2200);
     } catch {
-      // ignore
+      setStatusMessage(
+        isTh
+          ? "คัดลอกข้อความไม่ได้ในเบราว์เซอร์นี้"
+          : "Clipboard access is unavailable.",
+      );
     }
-    setCopiedCaption(true);
-    window.setTimeout(() => setCopiedCaption(false), 2200);
   };
 
   const handleDownload = () => {
@@ -100,12 +127,16 @@ export function StoryFlexModal({
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    onStoryShared?.();
     setStatusMessage(
-      isTh
-        ? "บันทึกรูป 9:16 HD แล้ว! โพสต์ลง IG Story ได้เลย"
-        : "Saved 9:16 HD PNG — ready to post to IG Story!",
+      !bonusClaimedToday
+        ? isTh
+          ? "บันทึกรูปแล้ว · รับ +10 แต้มมหาลัย"
+          : "Story saved · +10 University Pts"
+        : isTh
+          ? "บันทึกรูป PNG 9:16 แล้ว พร้อมโพสต์ลง IG Story"
+          : "Saved 9:16 PNG — ready to post to IG Story",
     );
+    onStoryShared?.();
   };
 
   const handleNativeShare = async () => {
@@ -127,170 +158,196 @@ export function StoryFlexModal({
           title: "GSA Buzz Thailand",
           text: shareCaption,
         });
-        onStoryShared?.();
         setStatusMessage(
-          isTh ? "เปิดหน้าต่างแชร์เรียบร้อย" : "Share sheet opened",
+          !bonusClaimedToday
+            ? isTh
+              ? "แชร์สตอรี่แล้ว · รับ +10 แต้มมหาลัย"
+              : "Story shared · +10 University Pts"
+            : isTh
+              ? "เปิดหน้าต่างแชร์เรียบร้อย"
+              : "Share sheet opened",
         );
+        onStoryShared?.();
         return;
       }
     } catch {
-      // Fall back to direct download
+      // User dismissed share sheet or browser lacks file share support -> fall back cleanly
     }
 
     handleDownload();
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/60 p-4 backdrop-blur-sm"
-      role="dialog"
-      aria-modal="true"
-      aria-label={isTh ? "แชร์ลง IG Story" : "Share to IG Story"}
-      onClick={onClose}
+    <M3eBottomSheet
+      ref={sheetRef}
+      open={isSheetOpen}
+      modal
+      handle
+      hideable
+      detents={["fit", "full"]}
+      aria-labelledby="story-flex-title"
+      className="story-flex-sheet"
+      onClosed={() => {
+        if (open) onClose();
+      }}
     >
+      {/* Clean M3E Header — Zero Subtitle Slop */}
       <div
-        className="flex max-h-[92vh] w-full max-w-[460px] flex-col overflow-hidden rounded-3xl border border-black/8 bg-white shadow-[0_28px_80px_rgba(15,23,42,0.28)]"
-        onClick={(e) => e.stopPropagation()}
+        slot="header"
+        className="flex min-w-0 items-center justify-between gap-3"
       >
-        {/* Crisp Editorial Header */}
-        <div className="flex items-center justify-between gap-3 border-b border-[#F1F5F9] px-5 py-4">
-          <div className="flex flex-col gap-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="thai-safe text-base font-bold text-[#0F172A]">
-                {isTh ? "การ์ดแชร์ลง IG Story" : "IG Story Poster"}
-              </h2>
-              <span
-                className={`thai-safe inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
-                  bonusClaimedToday
-                    ? "bg-[#E6F4EA] text-[#137333]"
-                    : "bg-[#FEF7E0] text-[#9A4A00]"
-                }`}
-              >
-                <Sparkles className="h-3 w-3" aria-hidden="true" />
-                <span>
-                  {bonusClaimedToday
-                    ? isTh
-                      ? "รับแต้มแชร์วันนี้แล้ว"
-                      : "Daily bonus claimed"
-                    : isTh
-                      ? "แชร์รับ +10 แต้ม & ปลดล็อกกรอบ"
-                      : "Share for +10 pts & Frame"}
-                </span>
-              </span>
-            </div>
-            <p className="thai-safe text-xs text-[#64748B]">
-              {isTh
-                ? "เลือกสไตล์ที่ชอบแล้วแชร์ลงสตอรี่ได้เลย (1080×1920 HD)"
-                : "Choose a designer style and post directly (1080×1920 HD)"}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] transition-colors hover:bg-[#F1F5F9] hover:text-[#0F172A]"
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <M3eShapeMedallion
+            shape="sunny"
+            hoverShape="very-sunny"
+            size={40}
+            containerColor="#FBBC04"
+            color="#2B1D00"
           >
-            <X className="h-4 w-4 stroke-[2]" />
-          </button>
+            <Share2 className="h-[18px] w-[18px] stroke-[2.1]" aria-hidden="true" />
+          </M3eShapeMedallion>
+          <h2
+            id="story-flex-title"
+            className="thai-safe truncate text-base font-bold text-on-surface"
+          >
+            {isTh ? "การ์ดแชร์ IG Story" : "IG Story Card"}
+          </h2>
         </div>
 
-        {/* Theme Switcher + Elevated 9:16 Poster Preview */}
-        <div className="flex flex-1 flex-col items-center gap-4 overflow-y-auto px-5 py-5">
-          {/* 3-Theme Designer Picker */}
-          <div className="inline-flex items-center gap-1 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] p-1">
-            {THEME_OPTIONS.map((opt) => {
-              const active = theme === opt.id;
+        <button
+          type="button"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={handleClose}
+          aria-label={isTh ? "ปิด" : "Close"}
+          className="handle-touch m3e-morph-pill flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface-container-high text-on-surface-variant hover:bg-surface-container hover:text-on-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        >
+          <X className="pointer-events-none h-4 w-4 stroke-[2.1]" aria-hidden="true" />
+        </button>
+      </div>
+
+      {/* Body */}
+      {payload ? (
+        <div className="flex max-h-[min(84dvh,780px)] flex-col items-center gap-3 overflow-y-auto pt-0 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]">
+          {/* 3-Up Single-Row M3E Theme Swatch Pill Switcher */}
+          <div
+            role="group"
+            aria-label={isTh ? "ธีมการ์ด" : "Card theme"}
+            className="grid w-full grid-cols-3 gap-1.5"
+          >
+            {STORY_THEMES.map((option) => {
+              const active = theme === option.id;
               return (
                 <button
-                  key={opt.id}
+                  key={option.id}
                   type="button"
-                  onClick={() => setTheme(opt.id)}
-                  className={`thai-safe inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-all ${
+                  aria-pressed={active}
+                  onClick={() => setTheme(option.id)}
+                  className={`m3e-morph-pill thai-safe inline-flex min-h-[40px] min-w-0 items-center justify-center gap-1.5 rounded-full px-2 text-[11px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                     active
-                      ? "bg-[#0F172A] text-white shadow-sm"
-                      : "text-[#475569] hover:text-[#0F172A]"
+                      ? "bg-[#FBBC04] text-[#2B1D00] shadow-xs"
+                      : "bg-surface-container-low text-on-surface hover:bg-surface-container-high dark:bg-surface-container"
                   }`}
                 >
                   <span
-                    className={`h-3 w-3 rounded-full border ${opt.swatch}`}
+                    className={`h-2.5 w-2.5 shrink-0 rounded-full ${option.swatch}`}
                     aria-hidden="true"
                   />
-                  <span>{opt.label}</span>
+                  <span className="truncate">{isTh ? option.labelTh : option.labelEn}</span>
                 </button>
               );
             })}
           </div>
 
-          {/* Sleek Phone-Aspect 9:16 Poster Stage */}
-          <div className="relative aspect-[9/16] w-full max-w-[270px] overflow-hidden rounded-[28px] border-[4px] border-[#0F172A]/10 bg-[#0A0F1E] shadow-[0_20px_50px_-12px_rgba(15,23,42,0.28)]">
-            {rendering || !previewUrl ? (
-              <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-white/70">
-                <Loader2 className="h-6 w-6 animate-spin stroke-[1.75]" />
-                <span className="thai-safe text-xs">
-                  {isTh ? "กำลังสร้างโปสเตอร์ HD..." : "Rendering HD poster..."}
-                </span>
-              </div>
-            ) : (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={previewUrl}
-                alt={payload.headline}
-                className="h-full w-full object-cover"
-              />
-            )}
+          {/* Elevated 9:16 Live Preview Frame inside Soft Tonal Stage */}
+          <div className="flex w-full items-center justify-center rounded-[24px] bg-surface-container-low p-2.5 dark:bg-surface-container">
+            <div className="relative aspect-[9/16] w-full max-w-[214px] overflow-hidden rounded-[22px] bg-surface-container-lowest shadow-[0_12px_32px_rgba(31,27,19,0.12)] sm:max-w-[232px]">
+              {rendering || !previewUrl ? (
+                <div className="flex h-full w-full flex-col items-center justify-center gap-2.5 text-on-surface-variant">
+                  <ActionLoadingIndicator />
+                  <span className="thai-safe text-xs font-medium">
+                    {isTh ? "กำลังสร้างการ์ด..." : "Rendering card..."}
+                  </span>
+                </div>
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={previewUrl}
+                  alt={payload.headline}
+                  className="h-full w-full object-cover"
+                />
+              )}
+            </div>
           </div>
 
-          {/* 1-Click Copy Caption Helper */}
-          <button
-            type="button"
-            onClick={() => void handleCopyCaption()}
-            className="thai-safe inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 text-xs font-medium text-[#475569] transition-colors hover:bg-[#F1F5F9] hover:text-[#0F172A]"
-          >
-            {copiedCaption ? (
-              <Check className="h-3.5 w-3.5 text-[#188038] stroke-[2.2]" aria-hidden="true" />
-            ) : (
-              <Copy className="h-3.5 w-3.5 stroke-[1.75]" aria-hidden="true" />
-            )}
-            <span>
-              {copiedCaption
-                ? isTh
-                  ? "คัดลอกแคปชัน & แฮชแท็กแล้ว!"
-                  : "Caption & hashtags copied!"
-                : isTh
-                  ? "คัดลอกแคปชัน + #GSABuzzThailand"
-                  : "Copy caption + #GSABuzzThailand"}
-            </span>
-          </button>
-
+          {/* Status Confirmation Pill */}
           {statusMessage ? (
-            <p className="thai-safe text-center text-xs font-semibold text-[#188038]">
-              {statusMessage}
+            <p
+              role="status"
+              aria-live="polite"
+              className="thai-safe inline-flex items-center gap-1.5 rounded-full bg-secondary-container px-4 py-1.5 text-center text-xs font-bold text-on-secondary-container"
+            >
+              <Check className="h-3.5 w-3.5 shrink-0 stroke-[2.4]" aria-hidden="true" />
+              <span>{statusMessage}</span>
             </p>
           ) : null}
-        </div>
 
-        {/* Clean Action Footer */}
-        <div className="flex flex-col gap-2 border-t border-[#F1F5F9] bg-[#F8FAFC] px-5 py-4 sm:flex-row">
-          <button
-            type="button"
-            disabled={rendering || !previewUrl}
-            onClick={() => void handleNativeShare()}
-            className="thai-safe inline-flex min-h-[46px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-full bg-[#0F172A] px-5 text-xs font-semibold text-white transition-colors hover:bg-[#1E293B] disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <Share2 className="h-4 w-4 stroke-[2]" aria-hidden="true" />
-            <span>{isTh ? "แชร์ลง IG Story" : "Share to IG Story"}</span>
-          </button>
-          <button
-            type="button"
-            disabled={rendering || !previewUrl}
-            onClick={handleDownload}
-            className="thai-safe inline-flex min-h-[46px] cursor-pointer items-center justify-center gap-2 rounded-full border border-[#CBD5E1] bg-white px-4 text-xs font-semibold text-[#0F172A] transition-colors hover:bg-[#F1F5F9] disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <Download className="h-4 w-4 stroke-[2]" aria-hidden="true" />
-            <span>{isTh ? "บันทึก PNG" : "Save PNG"}</span>
-          </button>
+          {/* M3E Action Dock */}
+          <div className="flex w-full flex-col gap-2.5">
+            <button
+              type="button"
+              disabled={rendering || !previewUrl}
+              onClick={handleNativeShare}
+              className="buzz-btn-honey m3e-morph-pill thai-safe inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full px-5 text-sm font-bold shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <Share2 className="h-4 w-4 shrink-0 stroke-[2.2]" aria-hidden="true" />
+              <span>
+                {isTh
+                  ? bonusClaimedToday
+                    ? "แชร์ลง IG Story"
+                    : "แชร์ลง IG Story · +10 แต้ม"
+                  : bonusClaimedToday
+                    ? "Share to IG Story"
+                    : "Share to IG Story · +10 Pts"}
+              </span>
+            </button>
+
+            <div className="grid w-full grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                disabled={rendering || !previewUrl}
+                onClick={handleDownload}
+                className="m3e-morph-pill thai-safe inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-surface-container px-3.5 text-xs font-bold text-on-surface hover:bg-surface-container-high disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <Download className="h-4 w-4 shrink-0 stroke-[2]" aria-hidden="true" />
+                <span className="truncate">
+                  {isTh ? "บันทึก PNG" : "Save PNG"}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleCopyCaption}
+                className="m3e-morph-pill thai-safe inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-surface-container px-3.5 text-xs font-bold text-on-surface hover:bg-surface-container-high focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                {copiedCaption ? (
+                  <Check className="h-4 w-4 shrink-0 stroke-[2.2] text-secondary" aria-hidden="true" />
+                ) : (
+                  <Copy className="h-4 w-4 shrink-0 stroke-[2]" aria-hidden="true" />
+                )}
+                <span className="truncate">
+                  {copiedCaption
+                    ? isTh
+                      ? "คัดลอกแล้ว"
+                      : "Copied"
+                    : isTh
+                      ? "คัดลอกแคปชัน"
+                      : "Copy Caption"}
+                </span>
+              </button>
+            </div>
+          </div>
         </div>
-      </div>
-    </div>
+      ) : null}
+    </M3eBottomSheet>
   );
 }

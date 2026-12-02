@@ -1,87 +1,172 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { M3eLinearProgressIndicator } from "@m3e/react/progress-indicator";
+import type { ShapeName } from "@m3e/react/shape";
 import {
+  Archive,
+  Award,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Compass,
+  Crown,
+  Flame,
+  Globe2,
   Lock,
-  Pencil,
+  Megaphone,
   Pin,
+  Radio,
+  Shield,
+  Smile,
+  Sparkles,
+  Swords,
   Trophy,
+  Zap,
 } from "lucide-react";
 import {
   evaluateUserAchievements,
   getRarityBadgeStyle,
+  type AchievementDefinition,
   type EvaluatedAchievement,
 } from "@/lib/achievements";
-import {
-  queueAchievementGifts,
-  readLocalBackup,
-} from "@/lib/local-backup";
 import { useLocale } from "@/components/i18n/LocaleContext";
+import { HoneyIcon } from "@/components/icons/PlatformIcons";
+import { runRewardAction, saveAppearance } from "@/lib/rewards-client";
 import { useAppShell } from "@/components/shell/AppShellContext";
-import type { AchievementCategory } from "@/types/buzz";
-import {
-  AchievementMedalCrest,
-  AchievementShowcasePill,
-  AchievementSvgIcon,
-  getAchievementCardClass,
-} from "./AchievementBadgeFrame";
+import type { AchievementCategory, AchievementRarity } from "@/types/buzz";
+import { M3eShapeMedallion } from "./M3eExpressivePrimitives";
 
-export { AchievementSvgIcon };
+export function AchievementSvgIcon({
+  iconKey,
+  unlocked,
+  sizeClass = "h-5 w-5",
+  monochrome = false,
+}: {
+  iconKey: AchievementDefinition["iconKey"];
+  unlocked: boolean;
+  sizeClass?: string;
+  monochrome?: boolean;
+}) {
+  const cls = unlocked
+    ? `${sizeClass} stroke-[1.9]`
+    : `${sizeClass} text-disabled-content stroke-[1.75]`;
 
-export interface AchievementsShowcaseProps {
-  onOpenCustomize?: () => void;
+  switch (iconKey) {
+    case "honey":
+      return <HoneyIcon className={sizeClass} monochrome={monochrome} />;
+    case "crown":
+      return <Crown className={cls} aria-hidden="true" />;
+    case "globe":
+      return <Globe2 className={cls} aria-hidden="true" />;
+    case "archive":
+      return <Archive className={cls} aria-hidden="true" />;
+    case "sparkles":
+      return <Sparkles className={cls} aria-hidden="true" />;
+    case "trophy":
+      return <Trophy className={cls} aria-hidden="true" />;
+    case "shield":
+      return <Shield className={cls} aria-hidden="true" />;
+    case "flame":
+      return <Flame className={cls} aria-hidden="true" />;
+    case "radio":
+      return <Radio className={cls} aria-hidden="true" />;
+    case "compass":
+      return <Compass className={cls} aria-hidden="true" />;
+    case "award":
+      return <Award className={cls} aria-hidden="true" />;
+    case "megaphone":
+      return <Megaphone className={cls} aria-hidden="true" />;
+    case "swords":
+      return <Swords className={cls} aria-hidden="true" />;
+    case "smile":
+      return <Smile className={cls} aria-hidden="true" />;
+    default:
+      return <Zap className={cls} aria-hidden="true" />;
+  }
+}
+
+function getRarityMedallionConfig(
+  rarity: AchievementRarity,
+  unlocked: boolean,
+): {
+  shape: ShapeName;
+  hoverShape?: ShapeName;
+  containerColor: string;
+  color: string;
+} {
+  if (!unlocked) {
+    return {
+      shape: "circle",
+      containerColor: "var(--md-sys-color-surface-container-high)",
+      color: "var(--color-disabled-content)",
+    };
+  }
+
+  switch (rarity) {
+    case "MYTHIC":
+      return {
+        shape: "very-sunny",
+        hoverShape: "burst",
+        containerColor: "var(--md-sys-color-inverse-surface)",
+        color: "var(--color-honey-emphasis)",
+      };
+    case "EPIC":
+      return {
+        shape: "12-sided-cookie",
+        hoverShape: "very-sunny",
+        containerColor: "var(--md-sys-color-tertiary-container)",
+        color: "var(--md-sys-color-on-tertiary-container)",
+      };
+    case "RARE":
+      return {
+        shape: "8-leaf-clover",
+        hoverShape: "4-leaf-clover",
+        containerColor: "var(--md-sys-color-primary-container)",
+        color: "var(--md-sys-color-on-primary-container)",
+      };
+    default:
+      return {
+        shape: "4-sided-cookie",
+        hoverShape: "6-sided-cookie",
+        containerColor: "var(--md-sys-color-secondary-container)",
+        color: "var(--md-sys-color-on-secondary-container)",
+      };
+  }
 }
 
 export function AchievementsShowcase({
-  onOpenCustomize,
-}: AchievementsShowcaseProps = {}) {
+  defaultExpanded = false,
+  pinnedIds,
+  onPinnedIdsChange,
+}: {
+  defaultExpanded?: boolean;
+  pinnedIds: string[];
+  onPinnedIdsChange: (ids: string[]) => void;
+}) {
   const { locale } = useLocale();
   const isTh = locale === "th";
   const {
     profile,
-    prestige,
     wallet,
     habitState,
     myClips,
     weeklySupportCount,
-    pinnedBadgeIds,
-    togglePinBadge,
-    refreshPendingGifts,
-    openGiftBoxModal,
+    applyRewardStatus,
     showToast,
   } = useAppShell();
 
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(defaultExpanded);
   const [categoryFilter, setCategoryFilter] = useState<
     "ALL" | AchievementCategory
   >("ALL");
-  const [localMetrics, setLocalMetrics] = useState({
+  const [achievementMetrics, setAchievementMetrics] = useState({
     feedbackSubmittedCount: 0,
     retroRescuedCount: 0,
     dethronedKingCount: 0,
     referralCount: 0,
     gachaBadgeIds: [] as string[],
   });
-
-  useEffect(() => {
-    const backup = readLocalBackup(profile.uid);
-    setLocalMetrics({
-      feedbackSubmittedCount: backup.feedbackItems.length,
-      retroRescuedCount: backup.retroRescuedCount,
-      dethronedKingCount: backup.dethronedKingCount,
-      referralCount: Math.max(backup.referralCount, prestige.verifiedRecruitCount),
-      gachaBadgeIds: backup.gachaUnlockedBadgeIds,
-    });
-  }, [
-    profile.uid,
-    prestige.verifiedRecruitCount,
-    wallet.daily_buzz_count,
-    wallet.weekly_buzz_more,
-    habitState.gachaUnlockedBadgeIds.length,
-  ]);
 
   const evaluated = useMemo<EvaluatedAchievement[]>(
     () =>
@@ -90,13 +175,13 @@ export function AchievementsShowcase({
         wallet,
         myClips,
         weeklySupportCount,
-        feedbackSubmittedCount: localMetrics.feedbackSubmittedCount,
-        retroRescuedCount: localMetrics.retroRescuedCount,
-        dethronedKingCount: localMetrics.dethronedKingCount,
-        referralCount: localMetrics.referralCount,
-        gachaBadgeIds: localMetrics.gachaBadgeIds,
+        feedbackSubmittedCount: achievementMetrics.feedbackSubmittedCount,
+        retroRescuedCount: achievementMetrics.retroRescuedCount,
+        dethronedKingCount: achievementMetrics.dethronedKingCount,
+        referralCount: achievementMetrics.referralCount,
+        gachaBadgeIds: achievementMetrics.gachaBadgeIds,
       }),
-    [profile, wallet, myClips, weeklySupportCount, localMetrics],
+    [profile, wallet, myClips, weeklySupportCount, achievementMetrics],
   );
 
   const unlockedList = useMemo(
@@ -109,47 +194,31 @@ export function AchievementsShowcase({
     [unlockedList],
   );
 
-  // Route newly unlocked Achievement Bonus Points into the 24-Hour Pending Gift Box
   useEffect(() => {
-    if (unlockedList.length === 0) return;
-    const { queuedCount, queuedPoints } = queueAchievementGifts(
-      profile.uid,
-      unlockedList.map((b) => ({
-        id: b.id,
-        nameTh: b.titleTh,
-        nameEn: b.titleEn,
-        uniPoints: b.uniPoints,
-      })),
-    );
+    if (!profile.gsa_id) return;
+    let active = true;
+    void runRewardAction("achievements").then((status) => {
+      if (!active) return;
+      applyRewardStatus(status);
+      const metrics = status.achievementMetrics;
+      if (metrics) setAchievementMetrics(metrics);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [applyRewardStatus, profile.uid, profile.gsa_id, weeklySupportCount, wallet.weekly_buzz_more, wallet.weekly_honey_earned, myClips.length]);
 
-    if (queuedCount > 0 && queuedPoints > 0) {
-      refreshPendingGifts();
-      showToast(
-        isTh
-          ? `ปลดล็อก ${queuedCount} เหรียญความสำเร็จ! รอรับโบนัส +${queuedPoints} แต้มในกล่องรางวัล 24 ชม.`
-          : `Unlocked ${queuedCount} achievement(s)! Claim +${queuedPoints} pts in your 24h Gift Vault`,
-        "success",
-        {
-          action: {
-            label: isTh ? "เปิดกล่องรางวัล" : "Open Vault",
-            onClick: openGiftBoxModal,
-          },
-          duration: 6000,
-        },
-      );
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [unlockedCount, profile.uid, profile.university]);
-
-  // Showcase ONLY explicitly pinned badges (users may leave this empty if they prefer a clean profile!)
+  // Showcase 3 Pinned Badges (or top 3 unlocked badges if user hasn't pinned yet)
   const showcaseBadges = useMemo(() => {
-    if (pinnedBadgeIds.length === 0) return [];
-    const unlockedById = new Map(unlockedList.map((a) => [a.id, a]));
-    return pinnedBadgeIds
-      .map((id) => unlockedById.get(id))
-      .filter((item): item is EvaluatedAchievement => Boolean(item))
-      .slice(0, 3);
-  }, [pinnedBadgeIds, unlockedList]);
+    const badgesById = new Map(evaluated.map((badge) => [badge.id, badge]));
+    const pinnedValid = pinnedIds
+      .map((id) => badgesById.get(id))
+      .filter((item): item is EvaluatedAchievement => Boolean(item));
+    if (pinnedValid.length >= 3) return pinnedValid.slice(0, 3);
+
+    const rest = unlockedList.filter(
+      (a) => !pinnedValid.some((p) => p.id === a.id),
+    );
+    return [...pinnedValid, ...rest].slice(0, 3);
+  }, [pinnedIds, evaluated, unlockedList]);
 
   const visibleAchievements = useMemo(
     () =>
@@ -159,10 +228,17 @@ export function AchievementsShowcase({
     [evaluated, categoryFilter],
   );
 
-  const handleTogglePin = (badge: EvaluatedAchievement) => {
+  const handleTogglePin = async (badge: EvaluatedAchievement) => {
     if (!badge.unlocked) return;
-    const wasPinned = pinnedBadgeIds.includes(badge.id);
-    const next = togglePinBadge(badge.id);
+    const wasPinned = pinnedIds.includes(badge.id);
+    const next = wasPinned ? pinnedIds.filter((id) => id !== badge.id) : [...pinnedIds, badge.id].slice(-3);
+    try {
+      await saveAppearance({ pinnedBadgeIds: next });
+    } catch {
+      showToast(isTh ? "บันทึกเหรียญปักหมุดไม่สำเร็จ" : "Could not save pinned badges.", "error");
+      return;
+    }
+    onPinnedIdsChange(next);
     showToast(
       wasPinned
         ? isTh
@@ -195,112 +271,154 @@ export function AchievementsShowcase({
   return (
     <section
       aria-label={isTh ? "ทำเนียบความสำเร็จ" : "Achievements Showcase"}
-      className="flex flex-col gap-4 rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
+      className="flex flex-col gap-3.5 sm:gap-5"
     >
-      {/* Header Row */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#FEF7E0] text-[#B45309] ring-1 ring-[#FBBC04]/40">
-            <Trophy className="h-5 w-5 stroke-[1.9]" aria-hidden="true" />
-          </div>
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="thai-safe text-base font-bold tracking-[-0.015em] text-[#0F172A] sm:text-lg">
-                {isTh ? "เหรียญเกียรติยศ (Pin-to-Flex)" : "Achievements (Pin-to-Flex)"}
-              </h2>
-              <span className="tabular-nums rounded-full bg-[#0F172A] px-2.5 py-0.5 text-xs font-bold text-[#FBBC04]">
-                {unlockedCount} / {evaluated.length}
-              </span>
-              {totalUniPtsEarned > 0 ? (
-                <span className="tabular-nums rounded-full bg-[#E6F4EA] px-2.5 py-0.5 text-xs font-bold text-[#137333]">
-                  +{totalUniPtsEarned} Uni Pts
-                </span>
-              ) : null}
-            </div>
-            <p className="thai-safe text-xs text-[#475569]">
-              {isTh
-                ? "ทุกเหรียญมีกรอบและเอฟเฟคตามระดับความแรร์ · ปลดล็อกรับ +15 ถึง +50 แต้มและปักหมุดโชว์ได้สูงสุด 3 เหรียญ"
-                : "Every badge features a rarity-tiered frame · Unlock for +15 to +50 Uni Pts and pin up to 3."}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {onOpenCustomize ? (
-            <button
-              type="button"
-              onClick={onOpenCustomize}
-              className="taste-btn thai-safe inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-full border border-[#1A73E8]/35 bg-[#E8F0FE] px-3.5 text-xs font-semibold text-[#174EA6] hover:bg-[#D2E3FC]"
+      {/* HERO MOMENT #2: Pinned Showcase Stage */}
+      <div className="flex flex-col gap-3 rounded-[28px] bg-surface-container p-3.5 sm:gap-4 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3.5">
+            <M3eShapeMedallion
+              shape="very-sunny"
+              hoverShape="12-sided-cookie"
+              size={48}
+              containerColor="var(--color-honey)"
+              color="var(--md-sys-color-on-tertiary-container)"
             >
-              <Pencil className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
-              <span>{isTh ? "เลือกตราติดโปรไฟล์" : "Pin Badges"}</span>
-            </button>
-          ) : null}
+              <Trophy className="h-5 w-5 stroke-[2]" aria-hidden="true" />
+            </M3eShapeMedallion>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="thai-safe text-lg font-bold text-on-surface sm:text-xl">
+                  {isTh
+                    ? "เหรียญเกียรติยศ (Pin-to-Flex)"
+                    : "Achievements (Pin-to-Flex)"}
+                </h2>
+                <span className="tabular-nums rounded-full bg-primary px-2.5 py-0.5 text-xs font-bold text-on-primary">
+                  {unlockedCount} / {evaluated.length}
+                </span>
+                {totalUniPtsEarned > 0 ? (
+                  <span className="tabular-nums rounded-full bg-secondary-container px-2.5 py-0.5 text-xs font-semibold text-on-secondary-container">
+                    +{totalUniPtsEarned} Uni Pts
+                  </span>
+                ) : null}
+              </div>
+              <p className="thai-safe mt-0.5 text-xs text-on-surface-variant">
+                {isTh
+                  ? "ปลดล็อกทุกเหรียญรับโบนัส +15 ถึง +50 แต้มมหาลัยทันที · ปักหมุดโชว์ได้สูงสุด 3 เหรียญ"
+                  : "Every unlocked badge awards +15 to +50 University Pts · Pin up to 3 badges to flex."}
+              </p>
+            </div>
+          </div>
+
           <button
             type="button"
             onClick={() => setExpanded((prev) => !prev)}
             aria-expanded={expanded}
-            className="taste-btn thai-safe inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-full border border-[#CBD5E1] bg-[#F8FAFC] px-3.5 text-xs font-semibold text-[#0F172A] hover:bg-[#F1F5F9]"
+            className="m3e-morph-pill thai-safe inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-surface-container-lowest px-4 text-xs font-semibold text-on-surface hover:bg-primary-container hover:text-on-primary-container focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
             <span>
               {expanded
                 ? isTh
-                  ? "ย่อเก็บ"
-                  : "Collapse"
+                  ? "ย่อเก็บคลังเหรียญ"
+                  : "Collapse collection"
                 : isTh
-                  ? `ดูทั้งหมด (${unlockedCount}/${evaluated.length})`
-                  : `View all (${unlockedCount}/${evaluated.length})`}
+                  ? `เปิดคลังเหรียญ (${unlockedCount}/${evaluated.length})`
+                  : `Browse all (${unlockedCount}/${evaluated.length})`}
             </span>
             {expanded ? (
-              <ChevronUp className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+              <ChevronUp className="h-3.5 w-3.5 stroke-[2.2]" aria-hidden="true" />
             ) : (
-              <ChevronDown className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+              <ChevronDown className="h-3.5 w-3.5 stroke-[2.2]" aria-hidden="true" />
             )}
           </button>
         </div>
-      </div>
 
-      {/* Compact Pinned Showcase Strip (Always Visible Even When Collapsed) */}
-      <div className="flex flex-col gap-2.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
-        <div className="flex items-center justify-between gap-2 text-xs">
-          <span className="thai-safe inline-flex items-center gap-1.5 font-semibold text-[#0F172A]">
-            <Pin className="h-3.5 w-3.5 text-[#1A73E8] stroke-[2]" aria-hidden="true" />
-            <span>
-              {isTh
-                ? "เหรียญที่ปักหมุดโชว์บนโปรไฟล์ & ตารางอันดับ (สูงสุด 3)"
-                : "Pinned Showcase Badges (Up to 3)"}
+        {/* Concentric Pinned Showcase Row (20px radius nested inside 28px stage) */}
+        <div className="flex flex-col gap-2.5">
+          <div className="flex items-center justify-between gap-2 px-1 text-xs">
+            <span className="thai-safe inline-flex items-center gap-1.5 font-semibold text-on-surface">
+              <Pin className="h-3.5 w-3.5 text-primary stroke-[2.1]" aria-hidden="true" />
+              <span>
+                {isTh
+                  ? "เหรียญที่ปักหมุดโชว์บนโปรไฟล์ & ตารางอันดับ (สูงสุด 3)"
+                  : "Pinned Showcase Badges (Up to 3)"}
+              </span>
             </span>
-          </span>
-          <span className="tabular-nums text-[11px] font-medium text-[#64748B]">
-            {pinnedBadgeIds.length}/3 {isTh ? "ปักหมุด" : "pinned"}
-          </span>
-        </div>
-
-        {showcaseBadges.length > 0 ? (
-          <div className="flex flex-wrap items-center gap-2">
-            {showcaseBadges.map((badge) => (
-              <AchievementShowcasePill
-                key={`pin-${badge.id}`}
-                badge={badge}
-                locale={locale}
-                size="md"
-                showRarityDot
-              />
-            ))}
+            <span className="tabular-nums rounded-full bg-surface-container-lowest px-2.5 py-0.5 text-[11px] font-semibold text-on-surface-variant">
+              {pinnedIds.length}/3 {isTh ? "ปักหมุด" : "pinned"}
+            </span>
           </div>
-        ) : (
-          <p className="thai-safe text-xs text-[#64748B]">
-            {isTh
-              ? "ยังไม่ได้ปักหมุดตรา (สามารถปล่อยโปรไฟล์โล่งๆ แบบมินิมอลได้ หรือแตะ 'เลือกตราติดโปรไฟล์' เพื่อปักหมุดสูงสุด 3 ชิ้น)"
-              : "No badges pinned yet — keep your profile minimal or tap 'Pin Badges' to display up to 3."}
-          </p>
-        )}
+
+          {showcaseBadges.length > 0 ? (
+            <div className="flex snap-x snap-mandatory gap-2 overflow-x-auto pb-0.5 sm:grid sm:grid-cols-3 sm:gap-2.5 sm:overflow-visible">
+              {showcaseBadges.map((badge) => {
+                const rarityStyle = getRarityBadgeStyle(badge.rarity);
+                const isExplicitPin = pinnedIds.includes(badge.id);
+                const medallion = getRarityMedallionConfig(badge.rarity, true);
+
+                return (
+                  <div
+                    key={`pin-${badge.id}`}
+                    className="m3e-morph-tile flex min-w-[220px] shrink-0 snap-start items-center justify-between gap-3 rounded-[20px] bg-surface-container-lowest px-3.5 py-2.5 sm:min-w-0 sm:py-3"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <M3eShapeMedallion
+                        shape={medallion.shape}
+                        hoverShape={medallion.hoverShape}
+                        size={42}
+                        containerColor={medallion.containerColor}
+                        color={medallion.color}
+                      >
+                        <AchievementSvgIcon
+                          iconKey={badge.iconKey}
+                          unlocked={true}
+                          sizeClass="h-4 w-4"
+                          monochrome
+                        />
+                      </M3eShapeMedallion>
+
+                      <div className="min-w-0">
+                        <p className="thai-safe truncate text-xs font-bold text-on-surface">
+                          {isTh ? badge.titleTh : badge.titleEn}
+                        </p>
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${rarityStyle.bg} ${rarityStyle.text}`}
+                          >
+                            {isTh ? rarityStyle.labelTh : rarityStyle.labelEn}
+                          </span>
+                          <span className="tabular-nums text-[10px] font-bold text-secondary">
+                            +{badge.uniPoints} pts
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {isExplicitPin ? (
+                      <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary-container text-on-primary-container">
+                        <Pin className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+                      </span>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="rounded-[20px] bg-surface-container-lowest px-4 py-3 text-xs text-on-surface-variant">
+              <p className="thai-safe">
+                {isTh
+                  ? "ช่วยดูคลิปเพื่อน 1 คลิปแรกเพื่อปลดล็อกเหรียญแรก (+15 แต้มมหาลัย) และปักหมุดโชว์ที่นี่"
+                  : "Support your first peer clip to unlock your first badge (+15 Uni Pts) and pin it here."}
+              </p>
+            </div>
+          )}
+        </div>
       </div>
 
-      {/* Expanded Full 22-Badge Drawer */}
+      {/* Expanded Full 22-Badge Expressive Medallion Grid */}
       {expanded ? (
-        <div className="flex flex-col gap-3 pt-1">
-          {/* Category Filter Pills */}
+        <div className="flex flex-col gap-4">
+          {/* BunPod Shape-Morphing Category Filter Strip */}
           <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-1">
             {categories.map((cat) => {
               const active = categoryFilter === cat.id;
@@ -308,11 +426,12 @@ export function AchievementsShowcase({
                 <button
                   key={cat.id}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => setCategoryFilter(cat.id)}
-                  className={`thai-safe inline-flex min-h-[34px] shrink-0 cursor-pointer items-center rounded-full px-3.5 text-xs font-semibold transition-colors ${
+                  className={`m3e-morph-pill thai-safe inline-flex min-h-[38px] shrink-0 items-center px-4 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                     active
-                      ? "bg-[#0F172A] text-white"
-                      : "border border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:border-[#CBD5E1] hover:text-[#0F172A]"
+                      ? "rounded-[24px] bg-primary text-on-primary"
+                      : "rounded-[14px] bg-surface-container text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
                   }`}
                 >
                   {isTh ? cat.labelTh : cat.labelEn}
@@ -321,114 +440,129 @@ export function AchievementsShowcase({
             })}
           </div>
 
-          {/* Achievements Grid with Rarity Frames */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {/* 22-Badge Grid (Tonal Surfaces + Organic M3E Medallions) */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {visibleAchievements.map((item) => {
               const rarityStyle = getRarityBadgeStyle(item.rarity);
-              const isPinned = pinnedBadgeIds.includes(item.id);
+              const isPinned = pinnedIds.includes(item.id);
+              const medallion = getRarityMedallionConfig(item.rarity, item.unlocked);
+              const isInProgress = !item.unlocked && item.progress > 0;
+
+              const cardSurface = !item.unlocked
+                ? "bg-surface-container/85 opacity-85"
+                : item.rarity === "MYTHIC"
+                  ? "bg-tertiary-container/80 text-on-tertiary-container"
+                  : "bg-surface-container-lowest";
+
               return (
                 <div
                   key={item.id}
-                  className={`flex flex-col justify-between gap-3 rounded-2xl p-4 transition-all ${getAchievementCardClass(
-                    item.rarity,
-                    item.unlocked,
-                  )} ${isPinned ? "ring-2 ring-[#1A73E8]/50" : ""}`}
+                  className={`m3e-morph-tile flex flex-col justify-between gap-3.5 rounded-[24px] p-4 ${cardSurface}`}
                 >
-                  <div className="flex flex-col gap-2.5">
+                  <div className="flex flex-col gap-3">
                     <div className="flex items-start justify-between gap-2">
-                      <AchievementMedalCrest
-                        iconKey={item.iconKey}
-                        rarity={item.rarity}
-                        unlocked={item.unlocked}
-                        size="md"
-                      />
+                      <M3eShapeMedallion
+                        shape={medallion.shape}
+                        hoverShape={medallion.hoverShape}
+                        size={46}
+                        containerColor={medallion.containerColor}
+                        color={medallion.color}
+                      >
+                        <AchievementSvgIcon
+                          iconKey={item.iconKey}
+                          unlocked={item.unlocked}
+                          sizeClass="h-5 w-5"
+                          monochrome
+                        />
+                      </M3eShapeMedallion>
 
-                      <div className="flex flex-col items-end gap-1">
-                        <div className="flex items-center gap-1">
+                      <div className="flex flex-col items-end gap-1.5">
+                        <div className="flex items-center gap-1.5">
                           <span
-                            className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${rarityStyle.bg} ${rarityStyle.text} ${rarityStyle.border}`}
+                            className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${rarityStyle.bg} ${rarityStyle.text}`}
                           >
                             {isTh ? rarityStyle.labelTh : rarityStyle.labelEn}
                           </span>
                           {item.unlocked ? (
                             <CheckCircle2
-                              className="h-4 w-4 text-[#188038] stroke-[2.2]"
+                              className="h-4 w-4 text-secondary stroke-[2.2]"
                               aria-hidden="true"
                             />
                           ) : (
                             <Lock
-                              className="h-3.5 w-3.5 text-[#94A3B8] stroke-[1.75]"
+                              className="h-3.5 w-3.5 text-disabled-content stroke-[1.8]"
                               aria-hidden="true"
                             />
                           )}
                         </div>
-                        <span className="tabular-nums rounded-md bg-[#E6F4EA] px-1.5 py-0.5 text-[10px] font-bold text-[#137333]">
+                        <span className="tabular-nums rounded-full bg-secondary-container px-2 py-0.5 text-[10px] font-bold text-on-secondary-container">
                           +{item.uniPoints} Uni Pts
                         </span>
                       </div>
                     </div>
 
                     <div>
-                      <h3 className="thai-safe text-sm font-bold text-[#0F172A]">
+                      <h3 className="thai-safe text-sm font-bold text-on-surface">
                         {isTh ? item.titleTh : item.titleEn}
                       </h3>
-                      <p className="thai-safe mt-1 text-xs leading-relaxed text-[#475569]">
+                      <p className="thai-safe mt-1 text-xs leading-relaxed text-on-surface-variant">
                         {isTh ? item.descTh : item.descEn}
                       </p>
                     </div>
                   </div>
 
-                  {/* Progress + Pin Action */}
+                  {/* Progress + Shape-Morphing Pin Action */}
                   <div className="flex flex-col gap-2 pt-1">
                     <div className="flex items-center justify-between text-[11px]">
                       <span
                         className={`font-semibold ${
-                          item.unlocked ? "text-[#188038]" : "text-[#64748B]"
+                          item.unlocked ? "text-secondary" : "text-on-surface-variant"
                         }`}
                       >
                         {item.unlocked
                           ? isTh
-                            ? "ปลดล็อกแล้ว!"
-                            : "Unlocked!"
+                            ? "ปลดล็อกแล้ว"
+                            : "Unlocked"
                           : isTh
                             ? "ความคืบหน้า"
                             : "Progress"}
                       </span>
-                      <span className="tabular-nums font-bold text-[#0F172A]">
+                      <span className="tabular-nums font-bold text-on-surface">
                         {item.progress} / {item.target}{" "}
                         {isTh ? item.unitTh : item.unitEn}
                       </span>
                     </div>
 
-                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#E2E8F0]">
-                      <div
-                        className={`h-full rounded-full transition-all duration-300 ${
-                          item.unlocked
-                            ? "bg-[#34A853]"
-                            : item.progress > 0
-                              ? "bg-[#1A73E8]"
-                              : "bg-transparent"
-                        }`}
-                        style={{ width: `${item.progressPct}%` }}
-                      />
-                    </div>
+                    <M3eLinearProgressIndicator
+                      mode="determinate"
+                      variant={isInProgress ? "wavy" : "flat"}
+                      value={item.progressPct}
+                      max={100}
+                      className={
+                        item.unlocked
+                          ? "progress-indicator-success"
+                          : "progress-indicator-primary"
+                      }
+                      aria-label={`${item.progress} of ${item.target} ${isTh ? item.unitTh : item.unitEn}`}
+                    />
 
                     {item.unlocked ? (
                       <button
                         type="button"
                         onClick={() => handleTogglePin(item)}
-                        className={`thai-safe mt-1 inline-flex min-h-[32px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                        aria-pressed={isPinned}
+                        className={`m3e-morph-pill thai-safe mt-1 inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                           isPinned
-                            ? "bg-[#1A73E8] text-white hover:bg-[#174EA6]"
-                            : "border border-[#CBD5E1] bg-[#F8FAFC] text-[#0F172A] hover:bg-[#E8F0FE] hover:text-[#174EA6]"
+                            ? "rounded-[24px] bg-primary text-on-primary hover:brightness-95"
+                            : "rounded-[14px] bg-primary-container text-on-primary-container hover:bg-primary hover:text-on-primary"
                         }`}
                       >
-                        <Pin className="h-3.5 w-3.5 stroke-[2]" aria-hidden="true" />
+                        <Pin className="h-3.5 w-3.5 stroke-[2.1]" aria-hidden="true" />
                         <span>
                           {isPinned
                             ? isTh
                               ? "ปักหมุดโชว์แล้ว"
-                              : "Pinned"
+                              : "Pinned to flex"
                             : isTh
                               ? "ปักหมุดโชว์"
                               : "Pin to flex"}

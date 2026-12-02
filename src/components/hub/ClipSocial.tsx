@@ -21,7 +21,6 @@ import { useAppShell } from "@/components/shell/AppShellContext";
 import { useLocale } from "@/components/i18n/LocaleContext";
 import type { AvatarFrameId } from "@/lib/avatar-frames";
 import {
-  awardBeeReactionPoints,
   readLocalBackup,
   readLocalReactions,
   saveLocalHoneyAward,
@@ -200,6 +199,8 @@ function request(id: string) {
 export interface ClipSocialProps {
   clipId: string;
   isOwnClip?: boolean;
+  showEmptyState?: boolean;
+  layout?: string;
   clipLabel?: string;
   bestRemaining?: number;
   tipRemaining?: number;
@@ -355,14 +356,13 @@ export function ClipSocial({
     };
   }, [dialogOpen, requestCloseDialog]);
 
-  const react = (key: BeeReactionKey) => {
+  const react = async (key: BeeReactionKey) => {
     const next = mine === key ? null : key;
     const base = data ?? { counts: {}, mine: null, comments: [] };
     const newCounts = { ...base.counts };
     if (mine) newCounts[mine] = Math.max(0, (newCounts[mine] ?? 0) - 1);
     if (next) newCounts[next] = (newCounts[next] ?? 0) + 1;
     cache.set(clipId, { ...base, counts: newCounts, mine: next });
-    writeLocalReaction(profile.uid, clipId, next);
     emit(clipId);
 
     if (next) {
@@ -370,28 +370,36 @@ export function ClipSocial({
       requestAnimationFrame(() => setPoppedKey(key));
     }
 
-    fetch("/api/clip-feed", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ type: "reaction", clipId, reaction: next }),
-    }).catch(() => {});
-
-    if (next && !mine) {
-      const pts = awardBeeReactionPoints(profile.uid, profile.university);
-      if (pts > 0) {
+    try {
+      const response = await fetch("/api/clip-feed", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: "reaction", clipId, reaction: next }),
+      });
+      const result = await response.json() as { ok?: boolean; pointsAwarded?: number };
+      if (!response.ok || !result.ok) throw new Error("Could not save reaction");
+      writeLocalReaction(profile.uid, clipId, next);
+      const points = Number(result.pointsAwarded) || 0;
+      if (points > 0) {
         setWallet((prev) => ({
           ...prev,
-          weekly_buzz_more: prev.weekly_buzz_more + pts,
-          season_buzz_more: prev.season_buzz_more + pts,
+          weekly_buzz_more: prev.weekly_buzz_more + points,
+          season_buzz_more: prev.season_buzz_more + points,
         }));
         showToast(
           isTh
-            ? `+${pts} แต้มมหาลัย จากการส่งผึ้ง`
-            : `+${pts} University Pts`,
+            ? `+${points} แต้มมหาลัย จากการส่งผึ้ง`
+            : `+${points} University Pts`,
           "success",
         );
-        void syncLocalBonusPointsToServer(profile.uid);
       }
+    } catch {
+      const rollbackCounts = { ...newCounts };
+      if (next) rollbackCounts[next] = Math.max(0, (rollbackCounts[next] ?? 0) - 1);
+      if (mine) rollbackCounts[mine] = (rollbackCounts[mine] ?? 0) + 1;
+      cache.set(clipId, { ...base, counts: rollbackCounts, mine });
+      emit(clipId);
+      showToast(isTh ? "ส่งรีแอ็กชันไม่สำเร็จ" : "Could not save your reaction.", "error");
     }
   };
 

@@ -6,27 +6,19 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "@yusufceng1z/ding-react";
 import {
   ArrowRight,
-  CheckCircle2,
   Clock,
-  Crown,
-  Layers,
-  ShieldCheck,
+  Play,
   Trophy,
   Zap,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { FOUNDING_MEMBER_LIMIT, type AvatarFrameId } from "@/lib/avatar-frames";
-import {
-  setPendingHuntCode,
-  setPendingReferralCode,
-} from "@/lib/local-backup";
+import { setPendingReferralCode } from "@/lib/pending-referral";
 import type { WeekCountdown } from "@/lib/buzz";
-import { formatUniversityCompact } from "@/lib/universities";
 import type { LandingStats } from "@/types/buzz";
 import { useLocale, LocaleSwitcher } from "@/components/i18n/LocaleContext";
-import { ThemeToggleCompact } from "@/components/shell/ThemeContext";
 import { CommunityBuzzTree } from "@/components/shared/CommunityBuzzTree";
-import { UserAvatar } from "@/components/shared/UserAvatar";
+import { BrandLockup } from "@/components/shared/BrandLockup";
+import styles from "./LandingClient.module.css";
 
 interface GoogleCredentialResponse {
   credential: string;
@@ -248,22 +240,14 @@ export function LandingClient({
   );
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [invitedByCode, setInvitedByCode] = useState<string | null>(null);
-  const [huntedTargetCode, setHuntedTargetCode] = useState<string | null>(null);
 
   useEffect(() => {
     try {
-      const params = new URLSearchParams(window.location.search);
-      const ref = params.get("ref")?.trim();
+      const ref = new URLSearchParams(window.location.search).get("ref")?.trim();
       if (ref && ref.length >= 3 && ref.length <= 32) {
         const clean = ref.toUpperCase();
         setPendingReferralCode(clean);
         setInvitedByCode(clean);
-      }
-      const hunt = params.get("hunt")?.trim();
-      if (hunt && /^GSATHB\d{4}$/i.test(hunt)) {
-        const cleanHunt = hunt.toUpperCase();
-        setPendingHuntCode(cleanHunt);
-        setHuntedTargetCode(cleanHunt);
       }
     } catch {
       // Ignore URL parsing errors
@@ -453,357 +437,88 @@ export function LandingClient({
     locale === "th" ? weekCountdown.formattedTh : weekCountdown.formatted;
   const isTh = locale === "th";
 
+  const steps = [
+    { icon: Play, title: isTh ? "ช่วยดูคลิปเพื่อน" : "Watch a peer’s clip", body: isTh ? "ดูอย่างน้อย 25 วินาที แล้วกดถูกใจหรือคอมเมนต์ในแอปของคลิป" : "Watch for at least 25 seconds, then like or comment in the original app." },
+    { icon: Zap, title: isTh ? "ส่ง Buzz ปลดล็อกตั๋ว" : "Send a Buzz, unlock tickets", body: isTh ? "กลับมาส่ง Buzz เพื่อรับแต้มและปลดล็อกตั๋วส่งคลิปของคุณ" : "Return to send a Buzz, earn points, and unlock tickets for your own clips." },
+    { icon: Trophy, title: isTh ? "พามหาลัยขึ้นอันดับ" : "Lift your campus", body: isTh ? "มอบ Honey ให้คำแนะนำที่มีประโยชน์ และสะสมแต้มให้มหาวิทยาลัย" : "Award Honey for helpful feedback and contribute points to your campus." },
+  ];
+  const activity = [
+    { value: stats.total_buzzes, label: isTh ? "Buzz ที่ส่งสัปดาห์นี้" : "Buzzes sent this week" },
+    { value: stats.total_clips, label: isTh ? "คลิปในสัปดาห์นี้" : "Clips this week" },
+    { value: stats.ambassador_count, label: isTh ? "สมาชิกแอมบาสเดอร์" : "Ambassadors" },
+  ];
+
   return (
-    <div className="min-h-dvh w-full bg-[#FFFFFF] text-[#0F172A]">
-      {/* Quiet Top Bar — Z-Pattern Point 1 (Left) → Point 2 (Right) */}
-      <header className="sticky top-0 z-40 border-b border-[#F1F5F9] bg-white/95 backdrop-blur-md">
-        <div className="mx-auto flex h-16 w-full max-w-[1160px] items-center justify-between gap-3 px-5 lg:px-10">
-          <a href="#top" className="flex shrink-0 items-center gap-2.5">
-            <img
-              src="/brand/gsa-buzz-mark.png"
-              alt="GSA Buzz"
-              className="h-8 w-8 object-contain"
-            />
-            <span className="text-base font-semibold tracking-tight text-[#0F172A]">
-              {t.brand.name}
-            </span>
-          </a>
-
-          <div className="flex items-center gap-3 sm:gap-5">
-            <nav
-              aria-label={isTh ? "เมนูหน้าแรก" : "Landing navigation"}
-              className="hidden items-center gap-6 text-sm font-medium text-[#64748B] md:flex"
-            >
-              <a href="#how" className="transition-colors hover:text-[#0F172A]">
-                {isTh ? "ระบบทำงานยังไง" : "How it works"}
-              </a>
-              <Link href="/guide" className="transition-colors hover:text-[#0F172A]">
-                {isTh ? "คัมภีร์ขึ้นฟีด" : "Playbook"}
-              </Link>
-            </nav>
-
-            <ThemeToggleCompact />
-            <LocaleSwitcher compact />
-
-            {/* Guaranteed visible Continue with Google button */}
-            <div className="flex items-center">
-              <div
-                ref={buttonHostRef}
-                className={gisState === "ready" ? "flex items-center" : "hidden"}
-              />
-              {gisState !== "ready" ? (
-                <button
-                  type="button"
-                  disabled={isSigningIn}
-                  onClick={handleOAuthFallback}
-                  className="inline-flex min-h-[40px] items-center gap-2 rounded-full bg-white px-4 text-sm font-medium text-[#0F172A] shadow-[0_1px_4px_rgba(15,23,42,0.1)] ring-1 ring-[#E2E8F0] transition-colors hover:bg-[#F8FAFC] disabled:opacity-50"
-                >
-                  <OfficialGoogleMark />
-                  <span className="thai-safe hidden sm:inline">
-                    {t.landing.continueGoogle}
-                  </span>
-                  <span className="thai-safe sm:hidden">
-                    {isTh ? "เข้าสู่ระบบ" : "Sign in"}
-                  </span>
-                </button>
-              ) : null}
-            </div>
-          </div>
+    <div className={styles.page}>
+      <header className={styles.header}>
+        <a href="#top"><BrandLockup alt={t.brand.name} className="h-8 sm:h-9" /></a>
+        <div className={styles.headerActions}>
+          <a className={styles.howLink} href="#how">{isTh ? "วิธีเล่น" : "How it works"}</a>
+          <LocaleSwitcher compact />
         </div>
       </header>
 
-      {/* Clean, Spacious Hero — Pure #FFFFFF Canvas, Zero Boxy Templates */}
-      <main id="top">
-        <section
-          aria-labelledby="hero-heading"
-          className="flex min-h-[calc(100svh-64px)] items-center py-12 lg:py-16"
-        >
-          <div className="mx-auto grid w-full max-w-[1160px] grid-cols-1 items-center gap-12 px-5 lg:grid-cols-12 lg:gap-10 lg:px-10">
-            {/* Left: Editorial Headline + Concise Value Points */}
-            <div className="flex flex-col gap-7 lg:col-span-6">
-              {huntedTargetCode || invitedByCode ? (
-                <div className="inline-flex w-fit items-center gap-2 rounded-full border border-[#FBBC04]/60 bg-[#FFFBEB] px-3.5 py-1.5 text-xs font-semibold text-[#9A4A00]">
-                  <Trophy className="h-3.5 w-3.5 shrink-0 text-[#B45309]" aria-hidden="true" />
-                  <span className="thai-safe">
-                    {huntedTargetCode
-                      ? isTh
-                        ? `เพื่อน${invitedByCode ? `รหัส ${invitedByCode}` : ""}กำลังตามหารหัส ${huntedTargetCode} ในสมุดรุ่น! เข้าสู่ระบบปลดล็อกช่องรับ +30 แต้ม`
-                        : `${invitedByCode ? `${invitedByCode} is` : "A peer is"} hunting ${huntedTargetCode} in the Mystery Dex! Sign in to unlock (+30 pts)`
-                      : isTh
-                        ? `เพื่อนรหัส ${invitedByCode} ชวนคุณมาช่วยแบกมหาลัย · เข้าสู่ระบบรับ +30 แต้มทันที`
-                        : `Invited by ${invitedByCode} · Sign in to claim +30 University Pts`}
-                  </span>
-                </div>
-              ) : null}
-              <div className="inline-flex w-fit items-center gap-2 text-xs font-medium text-[#64748B]">
-                <Clock className="h-3.5 w-3.5 text-[#1A73E8]" aria-hidden="true" />
-                <span className="tabular-nums">
-                  {t.ticketBar.weekPrefix} {weekCountdown.weekNumber} · {countdownText}
-                </span>
-                <span aria-hidden="true">·</span>
-                <span className="tabular-nums">
-                  {stats.ambassador_count.toLocaleString()} {t.landing.ambassadors}
-                </span>
-              </div>
-
-              <h1
-                id="hero-heading"
-                className="thai-safe text-[32px] font-semibold leading-[1.22] tracking-[-0.02em] text-[#0F172A] sm:text-[42px] lg:text-[46px]"
-              >
-                {isTh ? (
-                  <>
-                    รวมพลัง 500 ชาว #TeamGoogle
-                    <br className="hidden sm:inline" /> ป้อนอาหารอัลกอริทึม ดันฟีดไปด้วยกัน
-                  </>
-                ) : (
-                  "500 #TeamGoogle ambassadors feeding the algorithm together"
-                )}
-              </h1>
-
-              <ul className="flex flex-col gap-4" role="list">
-                <li className="flex items-start gap-3">
-                  <CheckCircle2
-                    className="mt-0.5 h-5 w-5 shrink-0 text-[#1A73E8] stroke-[1.75]"
-                    aria-hidden="true"
-                  />
-                  <p className="thai-safe text-[15px] leading-relaxed text-[#475569]">
-                    <strong className="font-semibold text-[#0F172A]">
-                      {isTh ? "การันตี 5 คนแรกดูคลิป" : "First 5 viewers guaranteed"}
-                    </strong>
-                    {isTh
-                      ? " · ดูจริงในแอป 25 วินาที พร้อมไลก์และคอมเมนต์"
-                      : " · 25 seconds in the real app with genuine comments"}
-                  </p>
-                </li>
-                <li className="flex items-start gap-3">
-                  <Layers
-                    className="mt-0.5 h-5 w-5 shrink-0 text-[#B45309] stroke-[1.75]"
-                    aria-hidden="true"
-                  />
-                  <p className="thai-safe text-[15px] leading-relaxed text-[#475569]">
-                    <strong className="font-semibold text-[#0F172A]">
-                      {isTh ? "ระบบคิวน้ำตก W1–W7" : "Waterfall queue W1–W7"}
-                    </strong>
-                    {isTh
-                      ? " · คลิปใหม่ขึ้นก่อน คลิปย้อนหลังรับ 1.5x Retro Bonus"
-                      : " · fresh clips first, retro clips earn 1.5x Retro Bonus"}
-                  </p>
-                </li>
-                <li className="flex items-start gap-3">
-                  <Trophy
-                    className="mt-0.5 h-5 w-5 shrink-0 text-[#188038] stroke-[1.75]"
-                    aria-hidden="true"
-                  />
-                  <p className="thai-safe text-[15px] leading-relaxed text-[#475569]">
-                    <strong className="font-semibold text-[#0F172A]">
-                      {isTh ? "ชิงโพเดียมมหาลัย Buzz More" : "University Buzz More podium"}
-                    </strong>
-                    {isTh
-                      ? " · ทุกแต้มไหลรวมเข้ามหาลัย พร้อมรับ +3 Honey"
-                      : " · every point feeds your campus total plus +3 Honey"}
-                  </p>
-                </li>
-              </ul>
-
-              {/* Single Primary CTA */}
-              <div className="flex flex-col items-start gap-3 pt-1">
-                <button
-                  type="button"
-                  disabled={isSigningIn}
-                  onClick={handleOAuthFallback}
-                  className="taste-btn inline-flex min-h-[54px] w-full items-center justify-center gap-2.5 rounded-full bg-[#0F172A] px-8 text-base font-semibold text-white shadow-[0_12px_28px_-12px_rgba(15,23,42,0.45)] hover:bg-[#1E293B] disabled:opacity-60 sm:w-auto"
-                >
-                  <span className="thai-safe">
-                    {isTh ? "เริ่มป้อน Buzz เลย" : "Start feeding Buzz"}
-                  </span>
-                  <ArrowRight className="taste-arrow h-4 w-4 stroke-[2.2]" aria-hidden="true" />
+      <main id="top" className={styles.content}>
+        <section className={styles.hero} aria-labelledby="hero-heading">
+          <div className={styles.intro}>
+            <p className={styles.cohort}>#TeamGoogle Thailand</p>
+            <h1 id="hero-heading">{isTh ? "ช่วยกันดู ดันคลิปไปด้วยกัน" : "Give every clip a boost"}</h1>
+            <p className={styles.lede}>
+              {isTh ? "คอมมูนิตี้ของ Google Student Ambassadors ช่วยดูคลิปเพื่อน ส่ง Buzz แล้วปลดล็อกตั๋วส่งคลิปของคุณ" : "The Google Student Ambassador community. Watch a peer’s clip, send a Buzz, and unlock tickets for your own."}
+            </p>
+            {invitedByCode && (
+              <p className={styles.invite}>
+                {isTh ? `เพื่อนรหัส ${invitedByCode} ชวนคุณเข้าร่วม · รับ +30 แต้มเมื่อเข้าสู่ระบบ` : `${invitedByCode} invited you · Earn +30 points when you sign in`}
+              </p>
+            )}
+            <div className={styles.signIn}>
+              <div ref={buttonHostRef} hidden={gisState !== "ready"} />
+              {gisState !== "ready" && (
+                <button type="button" disabled={isSigningIn} onClick={handleOAuthFallback} className={styles.googleButton}>
+                  <OfficialGoogleMark />
+                  {t.landing.continueGoogle}
+                  <ArrowRight size={18} aria-hidden="true" />
                 </button>
-                <p className="thai-safe flex items-center gap-1.5 text-xs text-[#64748B]">
-                  <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#188038]" aria-hidden="true" />
-                  <span>
-                    {isTh
-                      ? "เข้าใช้งานด้วยบัญชี Google · ตรวจรหัส GSATHB อัตโนมัติ"
-                      : "Sign in with Google · GSATHB ID verified automatically"}
-                  </span>
-                </p>
-              </div>
-
-              {/* Founding 100 Live Seat Counter + Active Avatars + University Roll Call */}
-              {(() => {
-                const joinedCount = Math.max(0, stats.ambassador_count);
-                const seatsLeft = Math.max(0, FOUNDING_MEMBER_LIMIT - joinedCount);
-                const progressPct = Math.min(
-                  100,
-                  Math.round((joinedCount / FOUNDING_MEMBER_LIMIT) * 100),
-                );
-                const activeAvatars = stats.active_avatars ?? [];
-                const rollCall = stats.university_roll_call ?? [];
-
-                return (
-                  <div className="flex flex-col gap-3 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-[#0F172A] px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-[#FDE68A]">
-                        <Crown className="h-3 w-3 stroke-[2.2]" aria-hidden="true" />
-                        <span>FOUNDING 100</span>
-                      </span>
-                      <span className="tabular-nums text-xs font-bold text-[#0F172A]">
-                        {Math.min(joinedCount, FOUNDING_MEMBER_LIMIT)} / {FOUNDING_MEMBER_LIMIT}{" "}
-                        <span className="font-medium text-[#64748B]">
-                          {seatsLeft > 0
-                            ? isTh
-                              ? `(เหลือ ${seatsLeft} ที่นั่ง)`
-                              : `(${seatsLeft} seats left)`
-                            : isTh
-                              ? "(ปิดรับครบแล้ว)"
-                              : "(Full)"}
-                        </span>
-                      </span>
-                    </div>
-
-                    {/* Crisp Obsidian-Gold Progress Bar */}
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-[#E2E8F0]">
-                      <div
-                        className="h-full rounded-full bg-gradient-to-r from-[#0F172A] via-[#B45309] to-[#FBBC04] transition-all duration-500"
-                        style={{ width: `${Math.max(4, progressPct)}%` }}
-                      />
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-2.5">
-                      {activeAvatars.length > 0 ? (
-                        <div className="flex items-center gap-2.5">
-                          <div className="flex items-center -space-x-2">
-                            {activeAvatars.slice(0, 6).map((m) => (
-                              <UserAvatar
-                                key={m.uid}
-                                src={m.avatar_url}
-                                name={m.nickname}
-                                size="xs"
-                                frame={(m.avatar_frame as AvatarFrameId | undefined) ?? "none"}
-                                className="ring-2 ring-[#F8FAFC]"
-                              />
-                            ))}
-                          </div>
-                          <p className="thai-safe text-xs text-[#475569]">
-                            {isTh
-                              ? "สมัครใน 100 คนแรก + ช่วย 3 คลิป รับกรอบ Limited ปิดแจกถาวร"
-                              : "First 100 members + 3 Buzzes unlock the permanent Founding 100 frame"}
-                          </p>
-                        </div>
-                      ) : (
-                        <p className="thai-safe text-xs text-[#475569]">
-                          {isTh
-                            ? "สมัครใน 100 คนแรก + ช่วย 3 คลิป รับกรอบรุ่นบุกเบิก Limited ถาวร"
-                            : "Join among the first 100 + 3 Buzzes for the limited Founding 100 frame"}
-                        </p>
-                      )}
-                    </div>
-
-                    {rollCall.length > 0 ? (
-                      <div className="flex flex-wrap items-center gap-1.5 border-t border-[#E2E8F0] pt-2.5">
-                        <span className="thai-safe text-[11px] font-semibold text-[#64748B]">
-                          {isTh ? "มหาลัยที่เข้าแล้ว:" : "Active campuses:"}
-                        </span>
-                        {rollCall.slice(0, 6).map((item) => {
-                          const shortUni =
-                            formatUniversityCompact(item.university, locale) ||
-                            item.university;
-                          return (
-                            <span
-                              key={item.university}
-                              className="thai-safe tabular-nums inline-flex items-center gap-1 rounded-full border border-[#E2E8F0] bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#0F172A]"
-                            >
-                              <span>{shortUni}</span>
-                              <span className="text-[#64748B]">{item.member_count}</span>
-                            </span>
-                          );
-                        })}
-                        {rollCall.length > 6 ? (
-                          <span className="tabular-nums text-[11px] font-medium text-[#64748B]">
-                            +{rollCall.length - 6} {isTh ? "สถาบัน" : "more"}
-                          </span>
-                        ) : null}
-                      </div>
-                    ) : null}
-                  </div>
-                );
-              })()}
+              )}
+              <p>{isTh ? "สำหรับสมาชิก GSA Batch 2 Thailand" : "For GSA Batch 2 Thailand members"}</p>
             </div>
-
-            {/* Right: Custom Flat-Vector Bee Swarm + Live 10,000 Buzz Tree */}
-            <div className="flex flex-col items-center justify-center gap-5 lg:col-span-6">
-              <FlatBeeSwarmIllustration />
-              <div className="w-full max-w-[440px]">
-                <CommunityBuzzTree
-                  totalBuzzes={stats.total_buzzes}
-                  variant="compact"
-                />
-              </div>
-            </div>
+          </div>
+          <div className={styles.art}>
+            <FlatBeeSwarmIllustration />
+            <p className={styles.time}><Clock size={16} aria-hidden="true" /> W{weekCountdown.weekNumber} · {countdownText}</p>
           </div>
         </section>
 
-        {/* Simple 3-Step Strip — Clean Flat Layout, No Boxy Clutter */}
-        <section id="how" className="border-t border-[#F1F5F9] bg-[#FAFAFA] py-16">
-          <div className="mx-auto grid w-full max-w-[1160px] grid-cols-1 gap-8 px-5 md:grid-cols-3 lg:px-10">
-            <div className="flex flex-col gap-2">
-              <span className="tabular-nums text-xs font-semibold text-[#1A73E8]">01</span>
-              <h2 className="thai-safe text-base font-semibold text-[#0F172A]">
-                {isTh ? "เปิดแอปดูคลิปเพื่อน 25 วินาที" : "Watch in the real app for 25s"}
-              </h2>
-              <p className="thai-safe text-sm leading-relaxed text-[#64748B]">
-                {isTh
-                  ? "กดไลก์และคอมเมนต์ใน TikTok, IG Reels หรือ Shorts จริง เพื่อส่งสัญญาณให้อัลกอริทึมเปิดการมองเห็น"
-                  : "Like and comment directly on TikTok, Reels, or Shorts to signal real engagement to the algorithm."}
-              </p>
+        <dl className={styles.activity}>
+          {activity.map((item) => (
+            <div key={item.label}>
+              <dt>{item.label}</dt>
+              <dd>{item.value.toLocaleString(locale)}</dd>
             </div>
-            <div className="flex flex-col gap-2">
-              <span className="tabular-nums text-xs font-semibold text-[#B45309]">02</span>
-              <h2 className="thai-safe text-base font-semibold text-[#0F172A]">
-                {isTh ? "กลับมาส่ง Buzz ปลดล็อกตั๋ว" : "Return to verify & unlock tickets"}
-              </h2>
-              <p className="thai-safe text-sm leading-relaxed text-[#64748B]">
-                {isTh
-                  ? "ส่งคอมเมนต์รับ +10 ถึง +15 Buzz More ทันที พร้อมปลดล็อกตั๋วส่งคลิปสัปดาห์ปัจจุบันและย้อนหลัง W1–W6"
-                  : "Verify your comment for +10 to +15 Buzz More and unlock current and W1–W6 backlog tickets."}
-              </p>
-            </div>
-            <div className="flex flex-col gap-2">
-              <span className="tabular-nums text-xs font-semibold text-[#188038]">03</span>
-              <h2 className="thai-safe text-base font-semibold text-[#0F172A]">
-                {isTh ? "แจก Honey และพามหาลัยขึ้นโพเดียม" : "Award Honey & climb the podium"}
-              </h2>
-              <p className="thai-safe text-sm leading-relaxed text-[#64748B]">
-                {isTh
-                  ? "เจ้าของคลิปมอบ +3 Honey ให้คอมเมนต์ที่ช่วยได้จริง ทุกคะแนนรวมขึ้นโพเดียมมหาวิทยาลัยอันดับ 1"
-                  : "Creators award +3 Honey to genuinely helpful feedback while every point boosts your campus podium."}
-              </p>
-            </div>
-          </div>
+          ))}
+        </dl>
+
+        <section id="how" className={styles.how} aria-labelledby="how-heading">
+          <h2 id="how-heading">{isTh ? "วิธีเล่น GSA Buzz" : "How GSA Buzz works"}</h2>
+          <ol className={styles.steps}>
+            {steps.map(({ icon: Icon, title, body }) => (
+              <li key={title}>
+                <span className={styles.stepIcon}><Icon size={24} aria-hidden="true" /></span>
+                <h3>{title}</h3>
+                <p>{body}</p>
+              </li>
+            ))}
+          </ol>
         </section>
+        <CommunityBuzzTree totalBuzzes={stats.total_buzzes} variant="compact" />
       </main>
 
-      {/* Minimal Footer */}
-      <footer className="border-t border-[#F1F5F9] bg-white">
-        <div className="mx-auto flex w-full max-w-[1160px] flex-col items-start justify-between gap-4 px-5 py-8 text-xs text-[#64748B] sm:flex-row sm:items-center lg:px-10">
-          <div className="flex items-center gap-2">
-            <Zap className="h-3.5 w-3.5 text-[#FBBC04]" aria-hidden="true" />
-            <span className="thai-safe">
-              GSA Buzz · Batch 2 Thailand · {stats.total_clips.toLocaleString()}{" "}
-              {t.landing.activeClips} · {stats.total_buzzes.toLocaleString()} Buzz
-            </span>
-          </div>
-          <div className="flex items-center gap-5">
-            <Link href="/guide" className="hover:text-[#0F172A]">
-              {isTh ? "คัมภีร์ขึ้นฟีด" : "Playbook"}
-            </Link>
-            <Link href="/terms" className="hover:text-[#0F172A]">
-              {t.landing.terms}
-            </Link>
-            <Link href="/privacy" className="hover:text-[#0F172A]">
-              {t.landing.privacy}
-            </Link>
-          </div>
-        </div>
+      <footer className={styles.footer}>
+        <BrandLockup alt={t.brand.name} className="h-7" />
+        <nav aria-label={isTh ? "ข้อมูลเว็บไซต์" : "Site information"}>
+          <Link href="/terms">{t.landing.terms}</Link>
+          <Link href="/privacy">{t.landing.privacy}</Link>
+        </nav>
       </footer>
     </div>
   );

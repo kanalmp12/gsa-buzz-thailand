@@ -23,6 +23,14 @@ import type {
   UniversityRankingEntry,
   WalletSummary,
 } from "@/types/buzz";
+import { sanitizeAvatarFrameId, type AvatarFrameId } from "@/lib/avatar-frames";
+import {
+  GACHA_PRIZES,
+  getCheckInRewardForStreak,
+  type GachaPullLog,
+  type GachaPrizeDef,
+  type GachaSpinResult,
+} from "@/lib/reward-model";
 
 export const LOCAL_BACKUP_STORAGE_KEY = "gsa_buzz_local_v1";
 const LEGACY_BACKUP_STORAGE_KEY = "gsa_buzz_backup_v1";
@@ -53,117 +61,6 @@ export interface LocalVipPinEntry {
   activated_at: string;
 }
 
-export type GachaPrizeId =
-  | "pts_20"
-  | "pts_50"
-  | "boost_2x"
-  | "vip_pin_5"
-  | "legendary_badge";
-
-export type GachaRarity = "COMMON" | "UNCOMMON" | "RARE" | "LEGENDARY";
-
-export interface GachaPrizeDef {
-  id: GachaPrizeId;
-  rarity: GachaRarity;
-  weight: number; // sums to 100
-  titleTh: string;
-  titleEn: string;
-  subtitleTh: string;
-  subtitleEn: string;
-  uniPoints: number;
-}
-
-export interface GachaPullLog {
-  id: string;
-  nickname: string;
-  university: string;
-  prizeId: GachaPrizeId;
-  rarity: GachaRarity;
-  prizeLabelTh: string;
-  prizeLabelEn: string;
-  badgeId?: string;
-  created_at: string;
-}
-
-export interface DailyQuestItem {
-  id: "checkin" | "buzz_2" | "kindness_1";
-  titleTh: string;
-  titleEn: string;
-  progress: number;
-  target: number;
-  done: boolean;
-}
-
-export interface DailyHabitState {
-  today: string;
-  checkedInToday: boolean;
-  streakCount: number;
-  nextCheckInReward: number;
-  quests: DailyQuestItem[];
-  completedQuestCount: number;
-  allQuestsDone: boolean;
-  dailyBoxClaimed: boolean;
-  freeGachaSpins: number;
-  gachaBoostRemaining: number;
-  gachaVipFreeTickets: number;
-  gachaUnlockedBadgeIds: string[];
-  gachaHoneySpent: number;
-  recentTicker: GachaPullLog[];
-}
-
-export const GACHA_PRIZES: GachaPrizeDef[] = [
-  {
-    id: "pts_20",
-    rarity: "COMMON",
-    weight: 40,
-    titleTh: "แต้มมหาลัย +20 pts",
-    titleEn: "University +20 pts",
-    subtitleTh: "เข้าคะแนนรวมมหาลัยทันที",
-    subtitleEn: "Added straight to your campus total",
-    uniPoints: 20,
-  },
-  {
-    id: "pts_50",
-    rarity: "UNCOMMON",
-    weight: 25,
-    titleTh: "แต้มมหาลัย +50 pts",
-    titleEn: "University +50 pts",
-    subtitleTh: "แจ็คพอตแต้มแบกมหาลัย",
-    subtitleEn: "Big campus score surge",
-    uniPoints: 50,
-  },
-  {
-    id: "boost_2x",
-    rarity: "RARE",
-    weight: 15,
-    titleTh: "บูสต์แต้ม x2 (3 คลิปถัดไป)",
-    titleEn: "2x Points Boost (Next 3 Clips)",
-    subtitleTh: "คูณสองแต้มมหาลัยทุกคลิปที่ช่วย 3 ครั้งถัดไป",
-    subtitleEn: "Doubles University Pts on your next 3 Buzzes",
-    uniPoints: 0,
-  },
-  {
-    id: "vip_pin_5",
-    rarity: "RARE",
-    weight: 10,
-    titleTh: "บัตรปักหมุด VIP ฟรี (การันตี 5 Buzz)",
-    titleEn: "Free VIP Pin Ticket (5 Buzzes)",
-    subtitleTh: "ใช้ปักหมุดคลิปของคุณบนสุดฟรีในหน้า Buzz Hub",
-    subtitleEn: "Pin any of your clips on top for 5 verified Buzzes",
-    uniPoints: 0,
-  },
-  {
-    id: "legendary_badge",
-    rarity: "LEGENDARY",
-    weight: 10,
-    titleTh: "ตราพิเศษกาชา: ผึ้งทองคำ / เทพเจ้าแห่งดวง",
-    titleEn: "Exclusive Flex Badge: Golden Bee / God of Luck",
-    subtitleTh: "ปลดล็อกตราปักหมุดโชว์ + รับ +40 แต้มมหาลัย",
-    subtitleEn: "Pinnable legendary flex badge + 40 Uni Pts",
-    uniPoints: 40,
-  },
-];
-
 export interface UserLocalBackup {
   clips: ClipItem[];
   supports: LocalBuzzEntry[];
@@ -187,11 +84,13 @@ export interface UserLocalBackup {
   referralCount: number;
   referralBonusPoints: number;
   claimedReferralCode: string | null;
+  referredBy: string | null;
   streakCount: number;
   lastCheckInDate: string | null;
   checkInBonusPoints: number;
   dailyQuestClaimDate: string | null;
   dailyQuestBonusPoints: number;
+  storyShareDays: string[];
   freeGachaSpins: number;
   gachaBonusPoints: number;
   gachaHoneySpent: number;
@@ -207,8 +106,6 @@ export interface UserLocalBackup {
 
 type BackupStore = Record<string, UserLocalBackup>;
 
-const PENDING_REF_STORAGE_KEY = "gsa_buzz_pending_ref";
-const PENDING_HUNT_STORAGE_KEY = "gsa_buzz_pending_hunt";
 const PENDING_SHADOW_CLAIM_KEY = "gsa_buzz_pending_shadow_claim";
 const GACHA_TICKER_STORAGE_KEY = "gsa_buzz_gacha_ticker_v1";
 const SHADOW_CLIPS_STORAGE_KEY = "gsa_buzz_shadow_clips_v1";
@@ -224,12 +121,6 @@ function getYesterdayBangkokDate(todayStr: string): string {
   } catch {
     return "";
   }
-}
-
-export function getCheckInRewardForStreak(nextStreak: number): number {
-  if (nextStreak >= 7) return 50;
-  if (nextStreak >= 3) return 25;
-  return 10;
 }
 
 function emptyBackup(): UserLocalBackup {
@@ -257,11 +148,13 @@ function emptyBackup(): UserLocalBackup {
     referralCount: 0,
     referralBonusPoints: 0,
     claimedReferralCode: null,
+    referredBy: null,
     streakCount: 0,
     lastCheckInDate: null,
     checkInBonusPoints: 0,
     dailyQuestClaimDate: null,
     dailyQuestBonusPoints: 0,
+    storyShareDays: [],
     freeGachaSpins: 0,
     gachaBonusPoints: 0,
     gachaHoneySpent: 0,
@@ -332,6 +225,10 @@ function normalizeEntry(raw: Partial<UserLocalBackup> | undefined): UserLocalBac
       typeof raw.claimedReferralCode === "string"
         ? raw.claimedReferralCode
         : null,
+    referredBy:
+      typeof raw.referredBy === "string"
+        ? raw.referredBy.trim().toUpperCase().slice(0, 32)
+        : null,
     streakCount: Number(raw.streakCount ?? 0),
     lastCheckInDate:
       typeof raw.lastCheckInDate === "string" ? raw.lastCheckInDate : null,
@@ -341,6 +238,11 @@ function normalizeEntry(raw: Partial<UserLocalBackup> | undefined): UserLocalBac
         ? raw.dailyQuestClaimDate
         : null,
     dailyQuestBonusPoints: Number(raw.dailyQuestBonusPoints ?? 0),
+    storyShareDays: Array.isArray(raw.storyShareDays)
+      ? raw.storyShareDays.filter(
+          (date): date is string => typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date),
+        ).slice(-30)
+      : [],
     freeGachaSpins: Number(raw.freeGachaSpins ?? 0),
     gachaBonusPoints: Number(raw.gachaBonusPoints ?? 0),
     gachaHoneySpent: Number(raw.gachaHoneySpent ?? 0),
@@ -387,6 +289,67 @@ export function readLocalBackup(uid: string): UserLocalBackup {
   if (!uid) return emptyBackup();
   const store = readStore();
   return normalizeEntry(store[uid]);
+}
+
+/** Merges account-level progress from the server into this browser's local backup. */
+export function mergeServerProgressMetadata(
+  uid: string,
+  remote: {
+    pinnedBadgeIds?: unknown;
+    claimedAchievementIds?: unknown;
+    gachaHoneySpent?: number | null;
+    storyShareDays?: unknown;
+    dailyQuestClaimDate?: string | null;
+    referredBy?: string | null;
+  },
+): UserLocalBackup {
+  if (!uid) return emptyBackup();
+  const store = readStore();
+  const current = normalizeEntry(store[uid]);
+  const cleanIds = (value: unknown, limit: number) =>
+    Array.isArray(value)
+      ? Array.from(new Set(
+          value
+            .filter((item): item is string => typeof item === "string")
+            .map((item) => item.trim().slice(0, 64))
+            .filter(Boolean),
+        )).slice(-limit)
+      : [];
+  const serverPins = cleanIds(remote.pinnedBadgeIds, 3);
+  const serverClaims = cleanIds(remote.claimedAchievementIds, 40);
+  const serverStoryDays = cleanIds(remote.storyShareDays, 30).filter((date) =>
+    /^\d{4}-\d{2}-\d{2}$/.test(date),
+  );
+  const remoteQuestDate =
+    typeof remote.dailyQuestClaimDate === "string" &&
+    /^\d{4}-\d{2}-\d{2}$/.test(remote.dailyQuestClaimDate)
+      ? remote.dailyQuestClaimDate
+      : null;
+  const remoteReferredBy =
+    typeof remote.referredBy === "string" && remote.referredBy.trim()
+      ? remote.referredBy.trim().toUpperCase().slice(0, 32)
+      : null;
+  const questDates = [current.dailyQuestClaimDate, remoteQuestDate]
+    .filter((value): value is string => Boolean(value))
+    .sort();
+  const next: UserLocalBackup = {
+    ...current,
+    pinnedBadgeIds: current.pinnedBadgeIds.length > 0 ? current.pinnedBadgeIds : serverPins,
+    claimedAchievementIds: Array.from(
+      new Set([...current.claimedAchievementIds, ...serverClaims]),
+    ).slice(-40),
+    gachaHoneySpent: Math.max(current.gachaHoneySpent, Number(remote.gachaHoneySpent) || 0),
+    storyShareDays: Array.from(
+      new Set([...current.storyShareDays, ...serverStoryDays]),
+    ).sort().slice(-30),
+    dailyQuestClaimDate: questDates[questDates.length - 1] ?? null,
+    referredBy: current.referredBy ?? remoteReferredBy,
+    claimedReferralCode: current.claimedReferralCode ?? remoteReferredBy,
+    updated_at: new Date().toISOString(),
+  };
+  store[uid] = next;
+  writeStore(store);
+  return next;
 }
 
 export function saveLocalAvatarUrl(
@@ -565,7 +528,11 @@ export function getPinnedBadgeIds(uid: string): string[] {
 export function setLocalPinnedBadgeIds(uid: string, badgeIds: string[]): string[] {
   if (!uid) return [];
   const clean = Array.from(
-    new Set(badgeIds.filter((id) => typeof id === "string" && id.trim().length > 0)),
+    new Set(
+      badgeIds
+        .filter((id) => typeof id === "string" && id.trim().length > 0)
+        .map((id) => id.trim().slice(0, 64)),
+    ),
   ).slice(0, 3);
   const store = readStore();
   const current = normalizeEntry(store[uid]);
@@ -578,14 +545,15 @@ export function setLocalPinnedBadgeIds(uid: string, badgeIds: string[]): string[
   return clean;
 }
 
-export function togglePinnedBadge(uid: string, badgeId: string): string[] {
+export function togglePinnedBadge(uid: string, badgeId: string, currentPins?: string[]): string[] {
   if (!uid || !badgeId) return [];
   const store = readStore();
   const current = normalizeEntry(store[uid]);
-  const exists = current.pinnedBadgeIds.includes(badgeId);
+  const pins = currentPins ?? current.pinnedBadgeIds;
+  const exists = pins.includes(badgeId);
   const next = exists
-    ? current.pinnedBadgeIds.filter((id) => id !== badgeId)
-    : [...current.pinnedBadgeIds, badgeId].slice(-3);
+    ? pins.filter((id) => id !== badgeId)
+    : [...pins, badgeId].slice(-3);
   store[uid] = {
     ...current,
     pinnedBadgeIds: next,
@@ -597,7 +565,9 @@ export function togglePinnedBadge(uid: string, badgeId: string): string[] {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ pinnedBadgeIds: next }),
-    }).catch(() => {});
+    }).catch(() => {
+      // The local selection remains available if the network is temporarily offline.
+    });
   }
   return next;
 }
@@ -709,122 +679,14 @@ export function recordRetroRescue(uid: string): void {
   writeStore(store);
 }
 
-// Viral Squad Referral (?ref=GSATHBxxxx -> +30 Uni Pts)
-export function setPendingReferralCode(code: string): void {
-  if (typeof window === "undefined") return;
-  const clean = code.trim().toUpperCase();
-  if (!clean) return;
-  try {
-    window.localStorage.setItem(PENDING_REF_STORAGE_KEY, clean);
-  } catch {
-    // Ignore storage errors
-  }
-}
-
-export function getPendingReferralCode(): string | null {
-  if (typeof window === "undefined") return null;
-  try {
-    return window.localStorage.getItem(PENDING_REF_STORAGE_KEY);
-  } catch {
-    return null;
-  }
-}
-
-export function setPendingHuntCode(code: string): void {
-  if (typeof window === "undefined") return;
-  const clean = code.trim().toUpperCase();
-  if (!clean) return;
-  try {
-    window.localStorage.setItem(PENDING_HUNT_STORAGE_KEY, clean);
-  } catch {
-    // Ignore storage errors
-  }
-}
-
-export function getPendingHuntCode(): string | null {
-  if (typeof window === "undefined") return null;
-  try {
-    return window.localStorage.getItem(PENDING_HUNT_STORAGE_KEY);
-  } catch {
-    return null;
-  }
-}
-
-export function clearPendingHuntCode(): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.removeItem(PENDING_HUNT_STORAGE_KEY);
-  } catch {
-    // Ignore storage errors
-  }
-}
-
-export function claimPendingReferralOnLogin(
-  uid: string,
-  myGsaId: string | null | undefined,
-  myUniversity: string | null | undefined,
-): { claimed: boolean; refCode: string | null; bonusPoints: number } {
-  const refCode = getPendingReferralCode();
-  if (!uid || !refCode) return { claimed: false, refCode: null, bonusPoints: 0 };
-  if (myGsaId && myGsaId.toUpperCase() === refCode.toUpperCase()) {
-    return { claimed: false, refCode: null, bonusPoints: 0 };
-  }
-
-  const store = readStore();
-  const current = normalizeEntry(store[uid]);
-  if (current.claimedReferralCode) {
-    return { claimed: false, refCode: null, bonusPoints: 0 };
-  }
-
-  const uni = (myUniversity ?? "").trim();
-  const prevUni = uni ? Number(current.universityBonusPoints[uni] ?? 0) : 0;
-
-  store[uid] = {
-    ...current,
-    claimedReferralCode: refCode,
-    referralBonusPoints: (current.referralBonusPoints || 0) + 30,
-    universityBonusPoints: uni
-      ? { ...current.universityBonusPoints, [uni]: prevUni + 30 }
-      : current.universityBonusPoints,
-    updated_at: new Date().toISOString(),
-  };
-  writeStore(store);
-
-  try {
-    window.localStorage.removeItem(PENDING_REF_STORAGE_KEY);
-  } catch {
-    // Ignore storage errors
-  }
-
-  return { claimed: true, refCode, bonusPoints: 30 };
-}
-
 export function recordSquadReferralShare(
-  uid: string,
-  myUniversity: string | null | undefined,
+  _uid: string,
+  _myUniversity: string | null | undefined,
 ): { referralCount: number; addedPoints: number } {
-  if (!uid) return { referralCount: 0, addedPoints: 0 };
-  const store = readStore();
-  const current = normalizeEntry(store[uid]);
-  const nextCount = (current.referralCount || 0) + 1;
-  // Credit immediate squad-builder incentive on first 3 unique shares (+30 pts each)
-  const shouldBonus = nextCount <= 3;
-  const addedPoints = shouldBonus ? 30 : 0;
-  const uni = (myUniversity ?? "").trim();
-  const prevUni = uni ? Number(current.universityBonusPoints[uni] ?? 0) : 0;
-
-  store[uid] = {
-    ...current,
-    referralCount: nextCount,
-    referralBonusPoints: (current.referralBonusPoints || 0) + addedPoints,
-    universityBonusPoints:
-      uni && addedPoints > 0
-        ? { ...current.universityBonusPoints, [uni]: prevUni + addedPoints }
-        : current.universityBonusPoints,
-    updated_at: new Date().toISOString(),
-  };
-  writeStore(store);
-  return { referralCount: nextCount, addedPoints };
+  // Referrals only award points after a real peer joins via ?ref= (server-verified).
+  void _uid;
+  void _myUniversity;
+  return { referralCount: 0, addedPoints: 0 };
 }
 
 export function getLocalUniversityBonus(
@@ -968,60 +830,10 @@ export function recordDailySkip(uid: string, clipId: string): string[] {
   return nextIds;
 }
 
-const BUZZ_PIN_COOLDOWN_KEY_PREFIX = "gsa_buzz_pin_last_v1:";
-const BUZZ_PIN_COOLDOWN_MS = 24 * 60 * 60 * 1000;
-
-export function getBuzzPinCooldownStatus(uid: string): {
-  canPin: boolean;
-  hoursRemaining: number;
-  minutesRemaining: number;
-} {
-  if (typeof window === "undefined" || !uid) {
-    return { canPin: true, hoursRemaining: 0, minutesRemaining: 0 };
-  }
-  try {
-    const raw = window.localStorage.getItem(`${BUZZ_PIN_COOLDOWN_KEY_PREFIX}${uid}`);
-    if (!raw) return { canPin: true, hoursRemaining: 0, minutesRemaining: 0 };
-    const ts = Date.parse(raw);
-    if (!Number.isFinite(ts)) {
-      return { canPin: true, hoursRemaining: 0, minutesRemaining: 0 };
-    }
-    const elapsed = Date.now() - ts;
-    if (elapsed >= BUZZ_PIN_COOLDOWN_MS) {
-      return { canPin: true, hoursRemaining: 0, minutesRemaining: 0 };
-    }
-    const remMs = BUZZ_PIN_COOLDOWN_MS - elapsed;
-    return {
-      canPin: false,
-      hoursRemaining: Math.floor(remMs / (60 * 60 * 1000)),
-      minutesRemaining: Math.ceil((remMs % (60 * 60 * 1000)) / (60 * 1000)),
-    };
-  } catch {
-    return { canPin: true, hoursRemaining: 0, minutesRemaining: 0 };
-  }
-}
-
-export function recordBuzzPinTimestamp(uid: string): void {
-  if (typeof window === "undefined" || !uid) return;
-  try {
-    window.localStorage.setItem(
-      `${BUZZ_PIN_COOLDOWN_KEY_PREFIX}${uid}`,
-      new Date().toISOString(),
-    );
-  } catch {
-    // ignore storage limits
-  }
-}
-
-// Guaranteed 10-Buzz Pin (Fair Honey Spotlight)
+// Guaranteed 10-Buzz VIP Pin (replaces 15-min Spotlight)
 export function getLocalVipPin(uid: string): LocalVipPinEntry | null {
   const backup = readLocalBackup(uid);
   if (!backup.vipPin || backup.vipPin.vip_buzz_remaining <= 0) return null;
-  // Auto-expire stale local pin after 48 hours so nothing stalls forever
-  const activatedMs = Date.parse(backup.vipPin.activated_at);
-  if (Number.isFinite(activatedMs) && Date.now() - activatedMs > 48 * 60 * 60 * 1000) {
-    return null;
-  }
   return backup.vipPin;
 }
 
@@ -1043,7 +855,6 @@ export function activateLocalVipPin(
       updated_at: new Date().toISOString(),
     };
     writeStore(store);
-    recordBuzzPinTimestamp(uid);
   }
   return entry;
 }
@@ -1078,30 +889,37 @@ export function mergeClipsWithLocalBackup(
   uid: string,
   serverClips: ClipItem[],
 ): ClipItem[] {
-  // Single universal source of truth: ONLY show real Supabase clips.
-  // Never inject fake `local-...` or deleted ghost clips that don't exist on other browsers!
   const backup = readLocalBackup(uid);
-  const localById = new Map<string, ClipItem>();
-  for (const lc of backup.clips) {
-    if (lc.clip_id && !lc.clip_id.startsWith("local-")) {
-      localById.set(lc.clip_id, lc);
+  if (backup.clips.length === 0) return serverClips;
+
+  const byId = new Map<string, ClipItem>();
+  for (const clip of serverClips) {
+    byId.set(clip.clip_id, clip);
+  }
+
+  for (const localClip of backup.clips) {
+    const existing = byId.get(localClip.clip_id);
+    if (!existing) {
+      const sameLogical = serverClips.some(
+        (sc) =>
+          sc.video_url === localClip.video_url &&
+          sc.mission_number === localClip.mission_number,
+      );
+      if (!sameLogical) {
+        byId.set(localClip.clip_id, localClip);
+      }
+    } else {
+      byId.set(localClip.clip_id, {
+        ...existing,
+        help_prompt: existing.help_prompt || localClip.help_prompt,
+        mission_week: existing.mission_week ?? localClip.mission_week,
+      });
     }
   }
 
-  return serverClips
-    .map((clip) => {
-      const cached = localById.get(clip.clip_id);
-      if (!cached) return clip;
-      return {
-        ...clip,
-        help_prompt: clip.help_prompt || cached.help_prompt,
-        mission_week: clip.mission_week ?? cached.mission_week,
-      };
-    })
-    .sort(
-      (a, b) =>
-        new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
-    );
+  return Array.from(byId.values()).sort(
+    (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+  );
 }
 
 export function mergeKudosWithLocalAwards(
@@ -1182,22 +1000,53 @@ export function mergeFeedbackWithLocalBackup(
 }
 
 /**
- * Returns server-aggregated university totals directly (single DB source of truth
- * across all devices — zero per-device localStorage score split).
+ * Merges server-aggregated university totals with ONLY unsynced local deltas
+ * and local fake-comment penalties (-30 pts) so Podium and Profile stay 100% synced.
  */
 export function mergeUniversitiesWithLocalPoints(
   uid: string,
   myUniversity: string | null | undefined,
   serverUnis: UniversityRankingEntry[],
 ): UniversityRankingEntry[] {
-  void uid;
-  const uni = (myUniversity ?? "").trim().toLowerCase();
-  return serverUnis.map((entry, idx) => ({
-    ...entry,
-    rank: entry.rank || idx + 1,
-    is_my_university:
-      entry.is_my_university ||
-      Boolean(uni && entry.university.trim().toLowerCase() === uni),
+  const backup = readLocalBackup(uid);
+  const uni = (myUniversity ?? "").trim();
+  const pendingDelta = getLocalPendingBonusPoints(uid);
+
+  const cloned = serverUnis.map((entry) => {
+    const penalty = Number(
+      backup.universityPenaltyPoints[entry.university] ?? 0,
+    );
+    return {
+      ...entry,
+      weekly_buzz_more: Math.max(0, entry.weekly_buzz_more - penalty),
+    };
+  });
+
+  if (uni && pendingDelta > 0) {
+    const existing = cloned.find(
+      (u) =>
+        u.is_my_university ||
+        u.university.trim().toLowerCase() === uni.toLowerCase(),
+    );
+    if (existing) {
+      existing.weekly_buzz_more += pendingDelta;
+      existing.is_my_university = true;
+    } else {
+      cloned.push({
+        rank: cloned.length + 1,
+        university: uni,
+        weekly_buzz_more: pendingDelta,
+        total_honey: 0,
+        contributor_count: 1,
+        is_my_university: true,
+      });
+    }
+  }
+
+  cloned.sort((a, b) => b.weekly_buzz_more - a.weekly_buzz_more);
+  return cloned.map((u, idx) => ({
+    ...u,
+    rank: idx + 1,
   }));
 }
 
@@ -1208,13 +1057,18 @@ export function mergeWalletWithLocalBackup(
   serverWeeklySupportCount: number,
   mergedMyClips: ClipItem[],
 ): { wallet: WalletSummary; weeklySupportCount: number } {
-  void uid;
+  const backup = readLocalBackup(uid);
+  const pendingDelta = getLocalPendingBonusPoints(uid);
 
-  // Single universal DB source of truth: identical counts, Honey, and Points
-  // across Chrome, Safari, iPhone, iPad, and every peer's leaderboard view.
+  const weekSupports = backup.supports.filter((s) => s.week_id === weekId);
+  const todaySupports = weekSupports.filter(
+    (s) => s.bangkok_date === serverWallet.bangkok_date,
+  );
+
   const weeklySupportCount = Math.max(
     serverWeeklySupportCount,
     serverWallet.weekly_buzz_earned,
+    weekSupports.length,
   );
 
   const campaignWeek =
@@ -1234,17 +1088,24 @@ export function mergeWalletWithLocalBackup(
     mergedBacklogSubmitted,
   );
 
-  const unifiedWeeklyPts = serverWallet.weekly_buzz_more;
+  // Unified score: server unified score + unsynced local pending delta
+  const unifiedWeeklyPts = serverWallet.weekly_buzz_more + pendingDelta;
   const unifiedSeasonPts = Math.max(
-    serverWallet.season_buzz_more,
+    serverWallet.season_buzz_more + pendingDelta,
     unifiedWeeklyPts,
   );
 
   const wallet: WalletSummary = {
     ...serverWallet,
-    daily_buzz_count: serverWallet.daily_buzz_count,
+    daily_buzz_count: Math.max(
+      serverWallet.daily_buzz_count,
+      todaySupports.length,
+    ),
     weekly_buzz_earned: weeklySupportCount,
-    honey_spendable: Math.max(0, serverWallet.honey_spendable),
+    honey_spendable: Math.max(
+      0,
+      serverWallet.honey_spendable - (backup.gachaHoneySpent || 0),
+    ),
     weekly_buzz_more: unifiedWeeklyPts,
     season_buzz_more: unifiedSeasonPts,
     backlog_submitted_this_week: mergedBacklogSubmitted,
@@ -1283,107 +1144,36 @@ function appendGachaTicker(log: GachaPullLog): GachaPullLog[] {
   return next;
 }
 
-export function getDailyHabitState(
-  uid: string,
-  dailyBuzzCount: number,
-): DailyHabitState {
-  const today = getBangkokDateString();
-  const yesterday = getYesterdayBangkokDate(today);
-  const backup = readLocalBackup(uid);
-
-  const checkedInToday = backup.lastCheckInDate === today;
-  const effectiveStreak =
-    backup.lastCheckInDate === today || backup.lastCheckInDate === yesterday
-      ? backup.streakCount
-      : 0;
-  const nextStreakIfCheckIn = checkedInToday
-    ? effectiveStreak
-    : effectiveStreak + 1;
-  const nextCheckInReward = getCheckInRewardForStreak(nextStreakIfCheckIn);
-
-  const todaySupportsLocal = backup.supports.filter(
-    (s) => s.bangkok_date === today,
-  ).length;
-  const effectiveDailyBuzz = Math.max(dailyBuzzCount, todaySupportsLocal);
-
-  const honeyGivenToday = Object.values(backup.honeyAwards).filter((a) => {
-    try {
-      const dt = new Date(a.created_at);
-      const parts = new Intl.DateTimeFormat("en-CA", {
-        timeZone: "Asia/Bangkok",
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-      }).formatToParts(dt);
-      const dStr = `${parts.find((p) => p.type === "year")?.value}-${parts.find((p) => p.type === "month")?.value}-${parts.find((p) => p.type === "day")?.value}`;
-      return dStr === today;
-    } catch {
-      return false;
-    }
-  }).length;
-
-  const cheeredTodayCount =
-    backup.cheeredToday.date === today ? backup.cheeredToday.uids.length : 0;
-  const kindnessProgress = Math.min(1, honeyGivenToday + cheeredTodayCount);
-
-  const quests: DailyQuestItem[] = [
-    {
-      id: "checkin",
-      titleTh: "เช็กอินรับไฟประจำวัน",
-      titleEn: "Daily Check-In",
-      progress: checkedInToday ? 1 : 0,
-      target: 1,
-      done: checkedInToday,
-    },
-    {
-      id: "buzz_2",
-      titleTh: "ช่วยดันคลิปเพื่อน 2 คลิป",
-      titleEn: "Support 2 peer clips",
-      progress: Math.min(2, effectiveDailyBuzz),
-      target: 2,
-      done: effectiveDailyBuzz >= 2,
-    },
-    {
-      id: "kindness_1",
-      titleTh: "ส่งกำลังใจ / แจก Honey 1 ครั้ง",
-      titleEn: "Award 1 Honey or Cheer a peer",
-      progress: kindnessProgress,
-      target: 1,
-      done: kindnessProgress >= 1,
-    },
-  ];
-
-  const completedQuestCount = quests.filter((q) => q.done).length;
-  const allQuestsDone = completedQuestCount === quests.length;
-  const dailyBoxClaimed = backup.dailyQuestClaimDate === today;
-
-  return {
-    today,
-    checkedInToday,
-    streakCount: effectiveStreak,
-    nextCheckInReward,
-    quests,
-    completedQuestCount,
-    allQuestsDone,
-    dailyBoxClaimed,
-    freeGachaSpins: backup.freeGachaSpins || 0,
-    gachaBoostRemaining: backup.gachaBoostRemaining || 0,
-    gachaVipFreeTickets: backup.gachaVipFreeTickets || 0,
-    gachaUnlockedBadgeIds: backup.gachaUnlockedBadgeIds || [],
-    gachaHoneySpent: backup.gachaHoneySpent || 0,
-    recentTicker: readGachaTicker(),
-  };
-}
-
 export function performDailyCheckIn(
   uid: string,
   university: string | null | undefined,
+  persistedHabit?: {
+    streakCount?: number | null;
+    lastCheckInDate?: string | null;
+  },
 ): { checkedIn: boolean; streakCount: number; pointsAwarded: number } {
   if (!uid) return { checkedIn: false, streakCount: 0, pointsAwarded: 0 };
   const today = getBangkokDateString();
   const yesterday = getYesterdayBangkokDate(today);
   const store = readStore();
-  const current = normalizeEntry(store[uid]);
+  const localCurrent = normalizeEntry(store[uid]);
+  const persistedDate = persistedHabit?.lastCheckInDate ?? null;
+  const localDate = localCurrent.lastCheckInDate;
+  const latestDate =
+    persistedDate && (!localDate || persistedDate >= localDate)
+      ? persistedDate
+      : localDate;
+  const latestStreak =
+    persistedDate === localDate
+      ? Math.max(localCurrent.streakCount, persistedHabit?.streakCount ?? 0)
+      : latestDate === persistedDate
+        ? persistedHabit?.streakCount ?? 0
+        : localCurrent.streakCount;
+  const current: UserLocalBackup = {
+    ...localCurrent,
+    lastCheckInDate: latestDate,
+    streakCount: latestStreak,
+  };
 
   if (current.lastCheckInDate === today) {
     return {
@@ -1445,19 +1235,6 @@ export function claimDailyQuestBox(
   writeStore(store);
 
   return { claimed: true, pointsAwarded, freeSpinsAdded };
-}
-
-export interface GachaSpinResult {
-  ok: boolean;
-  error?: "INSUFFICIENT_FUNDS";
-  usedFreeSpin: boolean;
-  honeyCost: number;
-  prize?: GachaPrizeDef;
-  pointsAwarded: number;
-  unlockedBadgeId?: string;
-  unlockedBadgeNameTh?: string;
-  unlockedBadgeNameEn?: string;
-  ticker: GachaPullLog[];
 }
 
 export function spinHoneyGacha(
@@ -1622,7 +1399,6 @@ export function activateFreeGachaVipPin(
     updated_at: new Date().toISOString(),
   };
   writeStore(store);
-  recordBuzzPinTimestamp(uid);
   return entry;
 }
 
@@ -2160,170 +1936,88 @@ export function claimShadowClipsForUser(
 
 
 
-export interface ServerPrestigeMetaInput {
-  pinnedBadgeIds?: string[];
-  claimedAchievementIds?: string[];
-  streakCount?: number;
-  lastCheckInDate?: string | null;
-  gachaHoneySpent?: number;
-  storyShareDays?: string[];
-  dailyQuestClaimDate?: string | null;
-  serverBonusPoints?: number;
-}
-
-/**
- * Hydrates local cache from authoritative Supabase `_gsa_meta` on login / browser switch
- * so Chrome, Safari, iPhone, and iPad all show identical streak, pinned badges,
- * claimed achievements, story share days, and spendable Honey.
- */
-export function hydrateLocalBackupFromServerMeta(
-  uid: string,
-  meta: ServerPrestigeMetaInput | null | undefined,
-): void {
-  if (typeof window === "undefined" || !uid || !meta) return;
-  const store = readStore();
-  const current = normalizeEntry(store[uid]);
-
-  const serverPinned = Array.isArray(meta.pinnedBadgeIds)
-    ? meta.pinnedBadgeIds.filter((x) => typeof x === "string" && x.trim().length > 0).slice(0, 3)
-    : [];
-  const nextPinned =
-    serverPinned.length > 0 ? serverPinned : current.pinnedBadgeIds;
-
-  const serverClaimed = Array.isArray(meta.claimedAchievementIds)
-    ? meta.claimedAchievementIds.filter((x) => typeof x === "string" && x.trim().length > 0)
-    : [];
-  const nextClaimed = Array.from(
-    new Set([...current.claimedAchievementIds, ...serverClaimed]),
-  ).slice(0, 40);
-
-  const serverLastCheckIn =
-    typeof meta.lastCheckInDate === "string" && meta.lastCheckInDate.length === 10
-      ? meta.lastCheckInDate
-      : null;
-  const nextLastCheckIn =
-    serverLastCheckIn &&
-    (!current.lastCheckInDate || serverLastCheckIn >= current.lastCheckInDate)
-      ? serverLastCheckIn
-      : current.lastCheckInDate;
-
-  const nextStreak = Math.max(
-    current.streakCount || 0,
-    Math.max(0, Math.floor(Number(meta.streakCount ?? 0) || 0)),
-  );
-
-  const nextGachaHoneySpent = Math.max(
-    current.gachaHoneySpent || 0,
-    Math.max(0, Math.floor(Number(meta.gachaHoneySpent ?? 0) || 0)),
-  );
-
-  const serverQuestDate =
-    typeof meta.dailyQuestClaimDate === "string" && meta.dailyQuestClaimDate.length === 10
-      ? meta.dailyQuestClaimDate
-      : null;
-  const nextQuestDate =
-    serverQuestDate &&
-    (!current.dailyQuestClaimDate || serverQuestDate >= current.dailyQuestClaimDate)
-      ? serverQuestDate
-      : current.dailyQuestClaimDate;
-
-  // Purge any legacy fake `local-...` ghost clips from storage
-  const cleanClips = current.clips.filter(
-    (c) => Boolean(c.clip_id) && !c.clip_id.startsWith("local-"),
-  );
-
-  store[uid] = {
-    ...current,
-    clips: cleanClips,
-    pinnedBadgeIds: nextPinned,
-    claimedAchievementIds: nextClaimed,
-    streakCount: nextStreak,
-    lastCheckInDate: nextLastCheckIn,
-    gachaHoneySpent: nextGachaHoneySpent,
-    dailyQuestClaimDate: nextQuestDate,
-    updated_at: new Date().toISOString(),
-  };
-  writeStore(store);
-
-  if (typeof meta.serverBonusPoints === "number" && meta.serverBonusPoints > 0) {
-    setSyncedBonusBaseline(uid, meta.serverBonusPoints);
-  }
-
-  if (Array.isArray(meta.storyShareDays) && meta.storyShareDays.length > 0) {
-    try {
-      const existingRaw = JSON.parse(
-        window.localStorage.getItem(`${STORY_SHARE_DAYS_KEY}:${uid}`) ?? "[]",
-      ) as unknown;
-      const existing = Array.isArray(existingRaw)
-        ? existingRaw.filter((x): x is string => typeof x === "string")
-        : [];
-      const mergedDays = Array.from(
-        new Set([...existing, ...meta.storyShareDays]),
-      )
-        .sort()
-        .slice(-30);
-      window.localStorage.setItem(
-        `${STORY_SHARE_DAYS_KEY}:${uid}`,
-        JSON.stringify(mergedDays),
-      );
-      const today = getBangkokDateString();
-      if (mergedDays.includes(today)) {
-        window.localStorage.setItem(`${STORY_SHARE_BONUS_KEY}:${uid}`, today);
-      }
-    } catch {
-      // ignore storage errors
-    }
-  }
-}
-
 let bonusSyncInFlight = false;
 let initialGrossSyncedUid: string | null = null;
-let lastMetaDigestByUid: Record<string, string> = {};
+let queuedFrameSync: { uid: string; frame: AvatarFrameId } | null = null;
+let queuedProgressSyncUid: string | null = null;
+const BONUS_SYNC_DEVICE_KEY = "gsa_buzz_bonus_sync_device_v1";
+const PROGRESS_SYNC_KEY = "gsa_buzz_progress_sync_v1";
 
-/** Pushes local bonus points & habit metadata to Supabase (one universal state across every browser). */
-export async function syncLocalBonusPointsToServer(uid: string): Promise<void> {
-  if (typeof window === "undefined" || !uid || bonusSyncInFlight) return;
+function getProgressSyncSignature(uid: string): string {
+  const backup = readLocalBackup(uid);
+  return JSON.stringify({
+    pinnedBadgeIds: backup.pinnedBadgeIds,
+    claimedAchievementIds: backup.claimedAchievementIds,
+    gachaHoneySpent: backup.gachaHoneySpent,
+    storyShareDays: backup.storyShareDays,
+    dailyQuestClaimDate: backup.dailyQuestClaimDate,
+    referredBy: backup.referredBy,
+  });
+}
+
+function getLastProgressSyncSignature(uid: string): string | null {
+  try {
+    return window.localStorage.getItem(`${PROGRESS_SYNC_KEY}:${uid}`);
+  } catch {
+    return null;
+  }
+}
+
+function setLastProgressSyncSignature(uid: string, signature: string): void {
+  try {
+    window.localStorage.setItem(`${PROGRESS_SYNC_KEY}:${uid}`, signature);
+  } catch {
+    // The server remains authoritative if local storage is unavailable.
+  }
+}
+
+function getBonusSyncDeviceId(uid: string): string {
+  const key = `${BONUS_SYNC_DEVICE_KEY}:${uid}`;
+  try {
+    const current = window.localStorage.getItem(key);
+    if (current && /^[a-z0-9-]{8,80}$/i.test(current)) return current;
+    const next =
+      typeof crypto !== "undefined" && "randomUUID" in crypto
+        ? crypto.randomUUID()
+        : `device-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+    window.localStorage.setItem(key, next);
+    return next;
+  } catch {
+    return `device-${uid.slice(0, 8)}-${Date.now().toString(36)}`;
+  }
+}
+
+/** Pushes this device's local bonus-point total to the cross-device sync endpoint. */
+export async function syncLocalBonusPointsToServer(
+  uid: string,
+  equippedFrame?: AvatarFrameId,
+  dailyHabit?: { streakCount: number; lastCheckInDate: string | null },
+): Promise<void> {
+  if (typeof window === "undefined" || !uid) return;
+  if (bonusSyncInFlight) {
+    if (equippedFrame) queuedFrameSync = { uid, frame: equippedFrame };
+    queuedProgressSyncUid = uid;
+    return;
+  }
   const pending = getLocalPendingBonusPoints(uid);
   const gross = getLocalGrossBonusPoints(uid);
   const backup = readLocalBackup(uid);
-
-  let storyDays: string[] = [];
-  try {
-    const raw = JSON.parse(
-      window.localStorage.getItem(`${STORY_SHARE_DAYS_KEY}:${uid}`) ?? "[]",
-    ) as unknown;
-    if (Array.isArray(raw)) {
-      storyDays = raw.filter((x): x is string => typeof x === "string").slice(-30);
-    }
-  } catch {
-    storyDays = [];
-  }
-
-  const metaPayload = {
-    streakCount: backup.streakCount || 0,
-    lastCheckInDate: backup.lastCheckInDate || undefined,
-    claimedAchievementIds: backup.claimedAchievementIds,
-    gachaHoneySpent: backup.gachaHoneySpent || 0,
-    storyShareDays: storyDays,
-    dailyQuestClaimDate: backup.dailyQuestClaimDate || undefined,
-    ...(backup.pinnedBadgeIds.length > 0
-      ? { pinnedBadgeIds: backup.pinnedBadgeIds }
-      : {}),
-  };
-
-  const digest = JSON.stringify(metaPayload);
-  const hasMetaUpdate =
-    lastMetaDigestByUid[uid] !== digest &&
-    (metaPayload.streakCount > 0 ||
-      Boolean(metaPayload.lastCheckInDate) ||
-      metaPayload.claimedAchievementIds.length > 0 ||
-      metaPayload.gachaHoneySpent > 0 ||
-      metaPayload.storyShareDays.length > 0 ||
-      Boolean(metaPayload.dailyQuestClaimDate) ||
-      Boolean(metaPayload.pinnedBadgeIds));
-
+  const progressSignature = getProgressSyncSignature(uid);
+  const hasProgressSync = progressSignature !== getLastProgressSyncSignature(uid);
+  const hasHabitSync = Boolean(
+    dailyHabit?.lastCheckInDate && /^\d{4}-\d{2}-\d{2}$/.test(dailyHabit.lastCheckInDate),
+  );
   const needsInitialSync = gross > 0 && initialGrossSyncedUid !== uid;
-  if (pending <= 0 && !needsInitialSync && !hasMetaUpdate) return;
+  if (
+    pending <= 0 &&
+    !needsInitialSync &&
+    !equippedFrame &&
+    !hasHabitSync &&
+    !hasProgressSync
+  ) return;
+  const baseline = getSyncedBonusBaseline(uid);
+  const deviceTotal =
+    pending > 0 ? Math.min(gross, baseline + Math.min(pending, 5000)) : gross;
   bonusSyncInFlight = true;
   try {
     const res = await fetch("/api/points/sync", {
@@ -2331,31 +2025,62 @@ export async function syncLocalBonusPointsToServer(uid: string): Promise<void> {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         delta: Math.min(pending, 5000),
-        totalBonusPoints: gross,
-        ...metaPayload,
+        totalBonusPoints: deviceTotal,
+        deviceId: getBonusSyncDeviceId(uid),
+        ...(equippedFrame ? { equippedFrame } : {}),
+        ...(hasHabitSync
+          ? {
+              streakCount: dailyHabit?.streakCount,
+              lastCheckInDate: dailyHabit?.lastCheckInDate,
+            }
+          : {}),
+        pinnedBadgeIds: backup.pinnedBadgeIds,
+        claimedAchievementIds: backup.claimedAchievementIds,
+        gachaHoneySpent: backup.gachaHoneySpent,
+        storyShareDays: backup.storyShareDays,
+        ...(backup.dailyQuestClaimDate
+          ? { dailyQuestClaimDate: backup.dailyQuestClaimDate }
+          : {}),
+        ...(backup.referredBy ? { referredBy: backup.referredBy } : {}),
       }),
     });
     const json = (await res.json().catch(() => ({}))) as {
       ok?: boolean;
       syncedBonusPoints?: number;
+      progressSynced?: boolean;
+      syncedProgress?: {
+        pinnedBadgeIds?: unknown;
+        claimedAchievementIds?: unknown;
+        gachaHoneySpent?: number | null;
+        storyShareDays?: unknown;
+        dailyQuestClaimDate?: string | null;
+        referredBy?: string | null;
+      };
     };
     if (json.ok) {
       initialGrossSyncedUid = uid;
-      lastMetaDigestByUid[uid] = digest;
-      if (gross > 0 || Number(json.syncedBonusPoints ?? 0) > 0) {
-        setSyncedBonusBaseline(
-          uid,
-          Math.max(
-            gross - Math.max(0, pending - 5000),
-            Number(json.syncedBonusPoints ?? 0),
-          ),
-        );
+      setSyncedBonusBaseline(
+        uid,
+        Math.max(baseline, Math.min(deviceTotal, Number(json.syncedBonusPoints ?? deviceTotal))),
+      );
+      if (json.progressSynced && json.syncedProgress) {
+        mergeServerProgressMetadata(uid, json.syncedProgress);
+        setLastProgressSyncSignature(uid, getProgressSyncSignature(uid));
       }
     }
   } catch {
     // keep local until next attempt
   } finally {
     bonusSyncInFlight = false;
+    const queued = queuedFrameSync;
+    queuedFrameSync = null;
+    if (queued) {
+      queueMicrotask(() => void syncLocalBonusPointsToServer(queued.uid, queued.frame));
+    } else if (queuedProgressSyncUid) {
+      const queuedUid = queuedProgressSyncUid;
+      queueMicrotask(() => void syncLocalBonusPointsToServer(queuedUid));
+    }
+    queuedProgressSyncUid = null;
   }
 }
 
@@ -2413,7 +2138,7 @@ export function awardBeeReactionPoints(uid: string, myUniversity?: string | null
 }
 
 const STORY_SHARE_BONUS_KEY = "gsa_buzz_story_share_v1";
-const STORY_SHARE_DAYS_KEY = "gsa_buzz_story_share_days_v1";
+const STORY_SHARED_EVER_KEY = "gsa_buzz_story_shared_ever_v1";
 const EQUIPPED_FRAME_KEY = "gsa_buzz_equipped_frame_v1";
 export const STORY_SHARE_DAILY_POINTS = 10;
 
@@ -2429,104 +2154,76 @@ export function hasClaimedStoryShareToday(uid: string): boolean {
   }
 }
 
-export function getStoryShareDayCount(uid: string): number {
-  if (typeof window === "undefined" || !uid) return 0;
+export function hasEverSharedStory(uid: string): boolean {
+  if (typeof window === "undefined" || !uid) return false;
   try {
-    const raw = JSON.parse(
-      window.localStorage.getItem(`${STORY_SHARE_DAYS_KEY}:${uid}`) ?? "[]",
-    ) as unknown;
-    const days = Array.isArray(raw) ? raw.filter((x) => typeof x === "string") : [];
-    return days.length || (hasClaimedStoryShareToday(uid) ? 1 : 0);
+    return window.localStorage.getItem(`${STORY_SHARED_EVER_KEY}:${uid}`) === "1" ||
+      hasClaimedStoryShareToday(uid);
   } catch {
-    return hasClaimedStoryShareToday(uid) ? 1 : 0;
+    return false;
   }
 }
 
-export function hasEverSharedStory(uid: string): boolean {
-  return getStoryShareDayCount(uid) > 0;
-}
-
-export function getLocalEquippedFrame(uid: string): string {
+export function getLocalEquippedFrame(uid: string): AvatarFrameId {
   if (typeof window === "undefined" || !uid) return "none";
   try {
-    return window.localStorage.getItem(`${EQUIPPED_FRAME_KEY}:${uid}`) || "none";
+    return sanitizeAvatarFrameId(window.localStorage.getItem(`${EQUIPPED_FRAME_KEY}:${uid}`));
   } catch {
     return "none";
   }
 }
 
-export function setLocalEquippedFrame(uid: string, frameId: string): void {
+export function setLocalEquippedFrame(uid: string, frame: AvatarFrameId): void {
   if (typeof window === "undefined" || !uid) return;
   try {
-    window.localStorage.setItem(`${EQUIPPED_FRAME_KEY}:${uid}`, frameId);
+    window.localStorage.setItem(`${EQUIPPED_FRAME_KEY}:${uid}`, sanitizeAvatarFrameId(frame));
   } catch {
-    // ignore
+    // Keep the in-memory selection usable when storage is unavailable.
   }
 }
 
-/** Awards +10 University Points once per Bangkok day when sharing/saving an IG Story card & tracks days toward Story Halo frame (2 days). */
+/** Awards +10 University Points once per Bangkok day and unlocks Story Halo on first share/save. */
 export function recordStoryShareBonus(
   uid: string,
   myUniversity?: string | null,
-): { awarded: boolean; points: number; unlockedStoryFrame: boolean; totalDays: number } {
+): { awarded: boolean; points: number; unlockedStoryFrame: boolean } {
   if (typeof window === "undefined" || !uid) {
-    return { awarded: false, points: 0, unlockedStoryFrame: false, totalDays: 0 };
+    return { awarded: false, points: 0, unlockedStoryFrame: false };
+  }
+  const unlockedStoryFrame = !hasEverSharedStory(uid);
+  try {
+    window.localStorage.setItem(`${STORY_SHARED_EVER_KEY}:${uid}`, "1");
+  } catch {
+    // The daily bonus still requires writable storage below.
+  }
+  if (hasClaimedStoryShareToday(uid)) {
+    return { awarded: false, points: 0, unlockedStoryFrame };
   }
   const today = getBangkokDateString();
-  let days: string[] = [];
-  try {
-    const raw = JSON.parse(
-      window.localStorage.getItem(`${STORY_SHARE_DAYS_KEY}:${uid}`) ?? "[]",
-    ) as unknown;
-    if (Array.isArray(raw)) {
-      days = raw.filter((x): x is string => typeof x === "string");
-    }
-  } catch {
-    days = [];
-  }
-  const prevCount = days.length;
-  if (!days.includes(today)) {
-    days.push(today);
-    try {
-      window.localStorage.setItem(
-        `${STORY_SHARE_DAYS_KEY}:${uid}`,
-        JSON.stringify(days.slice(-30)),
-      );
-    } catch {
-      // ignore
-    }
-  }
-  const unlockedStoryFrame = prevCount < 2 && days.length >= 2;
-
-  if (hasClaimedStoryShareToday(uid)) {
-    return { awarded: false, points: 0, unlockedStoryFrame, totalDays: days.length };
-  }
   try {
     window.localStorage.setItem(`${STORY_SHARE_BONUS_KEY}:${uid}`, today);
   } catch {
-    return { awarded: false, points: 0, unlockedStoryFrame, totalDays: days.length };
+    return { awarded: false, points: 0, unlockedStoryFrame };
   }
+
   const store = readStore();
   const current = normalizeEntry(store[uid]);
-  const uni = (myUniversity ?? "").trim();
-  const prevUni = uni ? Number(current.universityBonusPoints[uni] ?? 0) : 0;
+  const university = (myUniversity ?? "").trim();
+  const previousUniversityPoints = university
+    ? Number(current.universityBonusPoints[university] ?? 0)
+    : 0;
   store[uid] = {
     ...current,
-    cheerBonusPoints: (current.cheerBonusPoints || 0) + STORY_SHARE_DAILY_POINTS,
-    universityBonusPoints: uni
+    cheerBonusPoints: current.cheerBonusPoints + STORY_SHARE_DAILY_POINTS,
+    storyShareDays: Array.from(new Set([...current.storyShareDays, today])).slice(-30),
+    universityBonusPoints: university
       ? {
           ...current.universityBonusPoints,
-          [uni]: prevUni + STORY_SHARE_DAILY_POINTS,
+          [university]: previousUniversityPoints + STORY_SHARE_DAILY_POINTS,
         }
       : current.universityBonusPoints,
     updated_at: new Date().toISOString(),
   };
   writeStore(store);
-  return {
-    awarded: true,
-    points: STORY_SHARE_DAILY_POINTS,
-    unlockedStoryFrame,
-    totalDays: days.length,
-  };
+  return { awarded: true, points: STORY_SHARE_DAILY_POINTS, unlockedStoryFrame };
 }
-
