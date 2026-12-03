@@ -22,6 +22,7 @@ import {
   Lock,
   Plus,
   Send,
+  Sparkles,
   Ticket,
   Trash2,
   X,
@@ -877,6 +878,31 @@ export function SubmitMissionSheet({
                       </button>
                     </div>
 
+                    {/* Reassuring Zero-Friction Hint: Existing clips are welcome! */}
+                    <div className="flex items-start gap-2.5 rounded-[18px] bg-primary-container/65 px-3.5 py-2.5 text-xs text-on-primary-container">
+                      <Sparkles
+                        className="mt-0.5 h-4 w-4 shrink-0 stroke-[2]"
+                        aria-hidden="true"
+                      />
+                      <p className="thai-safe leading-relaxed font-medium">
+                        {isTh ? (
+                          <>
+                            <strong className="font-bold">
+                              ไม่ต้องถ่ายใหม่!
+                            </strong>{" "}
+                            เอาคลิปเก่าที่เคยลงแล้วบน TikTok / IG Reels / Shorts มาก๊อปลิงก์วางได้เลยใน 10 วิ เพื่อให้เพื่อนๆ ช่วยกันปั๊มใจและดันคะแนนมหาลัย
+                          </>
+                        ) : (
+                          <>
+                            <strong className="font-bold">
+                              No need to film a new video!
+                            </strong>{" "}
+                            Just paste a link to any existing TikTok, IG Reels, or YouTube Shorts clip you already posted.
+                          </>
+                        )}
+                      </p>
+                    </div>
+
                     {/* Primary Video URL Field (Auto-Detects Platform from Link) */}
                     <div className="flex flex-col gap-1.5">
                       <div className="flex items-center justify-between gap-2 px-1">
@@ -885,8 +911,8 @@ export function SubmitMissionSheet({
                           className="thai-safe text-xs font-bold text-on-surface"
                         >
                           {isTh
-                            ? "ลิงก์คลิป (TikTok / IG Reels / Shorts)"
-                            : "Video URL (TikTok / IG Reels / Shorts)"}
+                            ? "ลิงก์คลิปเก่าหรือคลิปใหม่ (TikTok / IG Reels / Shorts)"
+                            : "Existing or new video URL (TikTok / IG Reels / Shorts)"}
                         </label>
                         {isPrimaryUrlValid ? (
                           <span className="thai-safe inline-flex items-center gap-1 rounded-full bg-secondary-container px-2 py-0.5 text-[11px] font-bold text-on-secondary-container">
@@ -923,8 +949,8 @@ export function SubmitMissionSheet({
                           onChange={(e) => handleUrlChange(0, e.target.value)}
                           placeholder={
                             isTh
-                              ? "วางลิงก์ TikTok, IG Reels หรือ YouTube Shorts..."
-                              : "Paste a TikTok, IG Reels, or YouTube Shorts URL..."
+                              ? "วางลิงก์คลิปเก่าหรือใหม่จาก TikTok / Reels / Shorts..."
+                              : "Paste any existing or new TikTok / Reels / Shorts URL..."
                           }
                           autoCorrect="off"
                           autoCapitalize="none"

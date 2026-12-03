@@ -884,30 +884,30 @@ export function BuzzHubClient({
               <p className="thai-safe mt-4 text-base font-semibold">
                 {feedTab === "mine"
                   ? isTh
-                    ? "คุณยังไม่ได้ส่งคลิปในสัปดาห์นี้"
+                    ? "ยังไม่มีคลิปในคิวของคุณสัปดาห์นี้"
                     : "You haven't submitted a clip yet"
                   : isTh
                     ? "คุณช่วยดูครบทุกคลิปในคิวแล้ว"
                     : "You've caught up on every clip"}
               </p>
-              <p className="thai-safe mt-1.5 max-w-xs text-xs text-white/70">
+              <p className="thai-safe mt-1.5 max-w-xs text-xs leading-relaxed text-white/80">
                 {isSupporter
                   ? isTh
                     ? "ขอบคุณกองเชียร์! กลับไปเช็กคะแนนจังหวัดของคุณบนแผนที่สด 77 จังหวัดได้เลย"
                     : "Thanks for rallying! Check your province's live ranking on the 77-Province Map."
                   : feedTab === "mine"
                     ? isTh
-                      ? "วางลิงก์คลิปของคุณเพื่อให้เพื่อนในรุ่นช่วยกันดันยอด"
-                      : "Submit your video link so peers can help boost it"
+                      ? "ไม่ต้องถ่ายใหม่! เอาคลิปเก่าที่เคยลงแล้วบน TikTok / Reels / Shorts มาก๊อปลิงก์วางให้เพื่อนช่วยดันยอดได้เลยใน 10 วิ"
+                      : "No need to film a new video! Paste any existing TikTok, Reels, or Shorts link you already posted."
                     : isTh
-                      ? "กลับมาเช็กใหม่เมื่อเพื่อนส่งคลิปเพิ่ม หรือส่งคลิปของคุณเอง"
-                      : "Check back as peers post new clips or submit your own"}
+                      ? "ไม่ต้องถ่ายใหม่! เอาคลิปเก่าที่เคยลงไว้แล้วมาวางให้เพื่อนช่วยปั๊มใจได้เลย"
+                      : "No need to film new — paste any existing clip link so peers can boost it!"}
               </p>
 
               <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
                 {isSupporter ? (
                   <Link
-                    href="/community#territory-map"
+                    href="/map"
                     className="thai-safe inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-honey px-5 text-xs font-semibold text-on-honey-container hover:bg-honey-hover"
                   >
                     <MapPin className="h-4 w-4 stroke-[2.2]" aria-hidden="true" />
@@ -925,11 +925,11 @@ export function BuzzHubClient({
                     <span>
                       {feedTab === "mine"
                         ? isTh
-                          ? "ส่งคลิปแรกของคุณ"
-                          : "Submit your first clip"
+                          ? "วางลิงก์คลิปเก่า / คลิปใหม่เลย"
+                          : "Paste existing or new clip"
                         : isTh
-                          ? "ส่งคลิปของคุณ"
-                          : "Submit clip"}
+                          ? "วางลิงก์คลิปของคุณ"
+                          : "Submit clip link"}
                     </span>
                   </button>
                 )}

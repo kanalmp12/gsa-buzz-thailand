@@ -102,7 +102,11 @@ export function TicketStatusBar({ compact = false }: { compact?: boolean }) {
                 : "All tickets used this week"}
           </p>
           <p className="thai-safe text-xs text-on-surface-variant">
-            Week {wallet.current_campaign_week} · {t.ticketBar.endsIn} {countdownText}
+            {totalReadyTickets > 0
+              ? isTh
+                ? "เอาคลิปเก่าที่เคยลงแล้วมาวางได้เลย ไม่ต้องถ่ายใหม่!"
+                : "Paste any existing clip — no need to film new!"
+              : `Week ${wallet.current_campaign_week} · ${t.ticketBar.endsIn} ${countdownText}`}
           </p>
         </div>
       </div>
